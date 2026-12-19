@@ -1,12 +1,13 @@
 /**
- * A painted map of the valley (elevation, water, forest, snow), drawn once
- * from the height field and reused by the freight board and the minimap.
+ * A painted map of the valley (elevation, water, forest, snow, and the roads
+ * across it), drawn once from the height field and reused by the minimap.
  */
 import { clamp } from '../core/math';
-import { forestAt, getHeightField } from '../world/terrain';
-import { WORLD_HALF } from '../world/worldData';
+import { forestAt, getHeightField, getRoads } from '../world/terrain';
+import { WORLD_HALF, type RoadSurface } from '../world/worldData';
 
 let cached: HTMLCanvasElement | null = null;
+const ROAD_INK: Record<RoadSurface, string> = { sealed: '#f3ecd8', gravel: '#e0cfa2', dirt: '#b99766' };
 export const MAP_PX = 256;
 
 export function valleyImage(): HTMLCanvasElement {
@@ -44,6 +45,16 @@ export function valleyImage(): HTMLCanvasElement {
       img.data[k + 3] = 255;
     }
   ctx.putImageData(img, 0, 0);
+  // the roads: a dark edge so they read on grass and on snow, then the colour of what they are made of
+  ctx.lineJoin = ctx.lineCap = 'round';
+  for (const [width, ink] of [[3.2, true], [1.5, false]] as const)
+    for (const r of getRoads().roads) {
+      ctx.strokeStyle = ink ? 'rgba(23,27,30,0.55)' : ROAD_INK[r.def.surface];
+      ctx.lineWidth = width;
+      ctx.beginPath();
+      r.st.forEach((p, i) => (i ? ctx.lineTo(toMap(p.x, MAP_PX), toMap(p.z, MAP_PX)) : ctx.moveTo(toMap(p.x, MAP_PX), toMap(p.z, MAP_PX))));
+      ctx.stroke();
+    }
   cached = cv;
   return cv;
 }

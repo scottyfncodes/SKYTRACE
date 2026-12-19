@@ -130,6 +130,11 @@ export class Input {
     this.throttleRef = this.touchThrottle;
   }
 
+  /** A thumb is on the stick. */
+  get stickHeld(): boolean {
+    return this.stickId !== null;
+  }
+
   /** Keep the touch throttle slider in sync with the simulated throttle. */
   syncThrottle(v: number): void {
     this.throttleRef = v;

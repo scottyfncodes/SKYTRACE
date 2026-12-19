@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, fbm, rng } from '../core/math';
 import { canyonDist, forestAt, getHeightField, TERRAIN_SEGMENTS, type HeightField } from './terrain';
 import { tintFarmland } from './countryside';
-import { CANYON, ROADS, STRIPS, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, stripDistance, type Pt, type Surface } from './worldData';
+import { CANYON, STRIPS, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, stripDistance, type Pt, type Surface } from './worldData';
 
 export const PALETTE = {
   skyTop: 0x3f8fdc,
@@ -71,7 +71,6 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   scene.add(terrain);
   scene.add(buildSkirt(heightField));
   scene.add(buildWater());
-  scene.add(buildRoads(heightField));
   const clouds = buildClouds();
   scene.add(clouds);
 
@@ -223,7 +222,7 @@ function buildWater(): THREE.Mesh {
   return m;
 }
 
-/** A strip of ground laid along a line and draped over the terrain (roads, landing strips). */
+/** A strip of ground laid along a line and draped over the terrain (landing strips and their paint). */
 export function ribbon(pts: readonly Pt[], width: number, hf: HeightField, lift: number, color: number, opacity = 1): THREE.Mesh {
   // subdivide the polyline so the ribbon drapes over terrain
   const samples: [number, number][] = [];
@@ -263,16 +262,6 @@ export function ribbon(pts: readonly Pt[], width: number, hf: HeightField, lift:
   geo.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
   return new THREE.Mesh(geo, mat);
-}
-
-function buildRoads(hf: HeightField): THREE.Group {
-  const g = new THREE.Group();
-  for (const r of ROADS) {
-    const color = r.kind === 'road' ? 0xa28c66 : r.kind === 'haul' ? 0x8f9a66 : 0x857c5a;
-    const opacity = r.kind === 'road' ? 1 : r.kind === 'haul' ? 0.85 : 0.7;
-    g.add(ribbon(r.pts, r.width, hf, 0.45, color, opacity));
-  }
-  return g;
 }
 
 function cloudTexture(): THREE.CanvasTexture {

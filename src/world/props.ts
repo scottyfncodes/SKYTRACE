@@ -297,29 +297,6 @@ export function buildProps(hf: HeightField): WorldProps {
   smokes.push({ mesh: genPuff, base: new THREE.Vector3(680 + 5, hf.sample(680, -420) + 6, -420 - 2), phase: 2, rate: 0.5 });
   g.add(place(mine, hf, 680, -420, Math.PI));
 
-  // ---- river landing ----
-  const dock = new THREE.Group();
-  const deck = box(18, 0.6, 8, 0x8a7458);
-  deck.position.y = 1.2;
-  dock.add(deck);
-  for (let i = 0; i < 6; i++) {
-    const pile = box(0.5, 2.2, 0.5, 0x5f4c3a);
-    pile.position.set(-7 + i * 3, 0, 3.6);
-    dock.add(pile);
-  }
-  for (let i = 0; i < 4; i++) {
-    const crate = box(2.2, 1.8, 2.2, 0x6a6a5a);
-    crate.position.set(-5 + i * 3, 1.5, -1.5);
-    dock.add(crate);
-  }
-  const tarp = box(12, 0.5, 4, 0x5d6b4a);
-  tarp.position.set(-0.5, 3.3, -1.5);
-  dock.add(tarp);
-  const barge = box(22, 1.6, 5, 0x3a3a38);
-  barge.position.set(2, 0.2, 8);
-  dock.add(barge);
-  g.add(place(dock, hf, 520, 505, -0.5, 1.4));
-
   // ---- stone ring ----
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * Math.PI * 2;

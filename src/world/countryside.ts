@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, fbm, rng } from '../core/math';
-import { forestAt, type HeightField } from './terrain';
-import { BASE, FLATS, ROADS, WORLD_HALF, keepClear } from './worldData';
+import { forestAt, getRoads, type HeightField } from './terrain';
+import { BASE, FLATS, WORLD_HALF, keepClear as clearOfStrips } from './worldData';
+
+/** Nothing is planted or left lying on a strip, in the way in to one, or on a road. */
+const keepClear = (x: number, z: number, side: number, lane: number): boolean => clearOfStrips(x, z, side, lane) || !!getRoads().nearest(x, z, 11);
 
 /**
  * The lived-in land between the landmarks: a patchwork of fields with
@@ -159,31 +162,26 @@ export function buildCountryside(hf: HeightField): Countryside {
   }
   g.add(instanced(new THREE.DodecahedronGeometry(1, 0), new THREE.MeshLambertMaterial({ flatShading: true }), boulders));
 
-  // telegraph poles and wires down the main road
-  const main = ROADS.find((x) => x.kind === 'road')!;
+  // telegraph poles and wires down the valley road, from the airfield as far as the bridge
   const poles: Parameters<typeof instanced>[2] = [];
   // (null: a break in the line, where it stops short of a landing strip)
   const tops: (THREE.Vector3 | null)[] = [];
-  let carry = 0;
-  for (let k = 0; k < main.pts.length - 1; k++) {
-    const [ax, az] = main.pts[k];
-    const [bx, bz] = main.pts[k + 1];
-    const len = Math.hypot(bx - ax, bz - az);
-    const nx = -(bz - az) / len;
-    const nz = (bx - ax) / len;
-    for (let s = carry; s < len; s += 48) {
-      const x = ax + ((bx - ax) * s) / len + nx * 9;
-      const z = az + ((bz - az) * s) / len + nz * 9;
-      const h = hf.sample(x, z);
-      carry = s + 48 - len;
-      // no poles or wires beside a strip or across the way in to one
-      if (keepClear(x, z, 60, 260)) {
-        tops.push(null);
-        continue;
-      }
-      poles.push({ x, y: h, z, s: [1, 1, 1], r: Math.atan2(bx - ax, bz - az), c: new THREE.Color(0x5b4632) });
-      tops.push(new THREE.Vector3(x, h + 9.4, z));
+  let next = 24;
+  for (const st of getRoads().road('valley').st) {
+    if (st.bridge) break;
+    if (st.s < next) continue;
+    next += 48;
+    // nine metres off the right-hand edge
+    const x = st.x - st.tz * 9;
+    const z = st.z + st.tx * 9;
+    const h = hf.sample(x, z);
+    // no poles or wires beside a strip or across the way in to one
+    if (clearOfStrips(x, z, 60, 260)) {
+      tops.push(null);
+      continue;
     }
+    poles.push({ x, y: h, z, s: [1, 1, 1], r: Math.atan2(st.tx, st.tz), c: new THREE.Color(0x5b4632) });
+    tops.push(new THREE.Vector3(x, h + 9.4, z));
   }
   const pole = mergeGeometries([new THREE.CylinderGeometry(0.16, 0.22, 10, 6).translate(0, 5, 0), new THREE.BoxGeometry(2.4, 0.18, 0.18).translate(0, 9.4, 0)], false);
   if (!pole) throw new Error('pole geometry failed to merge');

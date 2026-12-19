@@ -1,21 +1,36 @@
 /**
- * The flight display: where the freight is going, how fast and how high,
- * how hard you are coming down, what the hold is doing, and the valley map.
+ * The display under way: where the freight is going, how fast, what the
+ * load is doing and the valley map. In the air it adds height and how hard
+ * you are coming down; on the road, the hill, how far over it is leaning and
+ * the fastest the bends ahead allow.
  */
 import { clamp, wrapAngle } from '../core/math';
 import { RUINED, cells, itemAt, trimState, type HoldSpec, type Item } from '../freight/cargo';
 import { compass, kmh, type Wind } from '../freight/weather';
-import { BRAKE_AT, type PlaneState } from '../vehicle/plane';
-import { STRIPS, WORLD_HALF, type StripDef, type StripId } from '../world/worldData';
+import { PLACES, STRIPS, WORLD_HALF, type PlaceId } from '../world/worldData';
 import { cgOffset } from './board';
 import { $, ratingMark } from './dom';
 import { MAP_PX, toMap, valleyImage } from './map';
 
+export interface HudTarget {
+  name: string;
+  rating: 1 | 2 | 3 | 4;
+}
+
 export interface HudModel {
-  plane: PlaneState;
-  /** Stall speed with this load (m/s). */
-  stall: number;
-  target: StripDef | null;
+  /** Where the vehicle is and the way it points. */
+  at: { x: number; z: number; yaw: number };
+  /** Flying: airspeed and the stall at this weight (m/s), height over the ground, and how fast that is changing. */
+  air: { speed: number; stall: number; stalling: boolean; agl: number; vs: number; onGround: boolean } | null;
+  /**
+   * Driving: speed (m/s), the fastest the bends ahead allow (Infinity: none),
+   * the hill (rise per metre), how far over it is leaning as a share of what
+   * tips it (to the right positive), and what is under the wheels.
+   */
+  road: { speed: number; limit: number; grade: number; lean: number; ground: string } | null;
+  target: HudTarget | null;
+  /** The way to go for it (a heading): straight there by air, the way the road runs by truck. */
+  bearing: number;
   /** The second line of the destination plate, and whether a tip is running out. */
   info: string;
   hurry: boolean;
@@ -23,18 +38,26 @@ export interface HudModel {
   hold: HoldSpec;
   items: readonly Item[];
   trim: { long: number; lat: number };
-  wanted: ReadonlySet<StripId>;
-  open: ReadonlySet<StripId>;
-  /** Lever position 0..1 (the bottom eighth is the brakes). */
+  /** Where the freight aboard is bound next, and the places open to the outfit. */
+  wanted: ReadonlySet<PlaceId>;
+  open: ReadonlySet<PlaceId>;
+  /** The road ahead to the destination. */
+  route: readonly { x: number; z: number }[];
+  /** Lever position 0..1, how much of the bottom of its travel is the brakes, and whether they are on. */
   lever: number;
+  band: number;
+  braking: boolean;
 }
 
-/** The speed tape runs from 0 to this (km/h). */
+/** The speed tape runs from 0 to this (km/h): in the air, and on the road. */
 const TAPE = 200;
+const TAPE_ROAD = 100;
 /** The climb needle is pinned at this (m/s). */
 const VSI = 6;
 /** Coming down slower than this near the ground is a landing a load forgives (m/s). */
 export const SOFT = 1.7;
+/** Leaning this far toward tipping is worth a warning. */
+export const LEAN_WARN = 0.8;
 
 /** Writes only what changed: the display is touched sixty times a second. */
 class Cache {
@@ -92,51 +115,29 @@ export class Hud {
   update(m: HudModel, dt: number): void {
     this.now += dt;
     if (this.noticeUntil && this.now >= this.noticeUntil) this.clearNotice();
-    const p = m.plane;
     const c = this.c;
+    c.set('mode', m.road ? 'road' : 'air', (v) => {
+      $('hud').classList.toggle('road', v === 'road');
+      $('i-hold-lab').textContent = v === 'road' ? 'Bed' : 'Hold';
+      $('stick-lab').textContent = v === 'road' ? 'Steer' : 'Stick';
+    });
 
     // destination plate
     const t = m.target;
     c.set('dest-name', t ? t.name : 'No freight aboard', (v) => ($('dest-name').textContent = v));
-    c.set('dest-mark', t ? String(t.rating) : '', (v) => ($('dest-mark').innerHTML = v ? ratingMark(Number(v) as StripDef['rating'], true) : ''));
+    c.set('dest-mark', t ? String(t.rating) : '', (v) => ($('dest-mark').innerHTML = v ? ratingMark(Number(v) as HudTarget['rating'], true) : ''));
     c.set('dest-info', m.info, (v) => ($('dest-info').textContent = v));
     c.set('dest-hurry', m.hurry ? '1' : '', (v) => $('dest-info').classList.toggle('hurry', !!v));
     const arrow = $('dest-arrow');
     c.set('dest-arrow-on', t ? '1' : '', (v) => (arrow.style.visibility = v ? 'visible' : 'hidden'));
-    if (t) {
-      // which way to turn: the bearing to the strip, seen from the nose
-      const bearing = Math.atan2(-(t.x - p.x), -(t.z - p.z));
-      const rel = wrapAngle(bearing - p.yaw);
-      c.set('dest-arrow', (-(rel * 180) / Math.PI).toFixed(0), (v) => (arrow.style.transform = `rotate(${v}deg)`));
-    }
+    // which way to turn, seen from the nose
+    if (t) c.set('dest-arrow', (-(wrapAngle(m.bearing - m.at.yaw) * 180) / Math.PI).toFixed(0), (v) => (arrow.style.transform = `rotate(${v}deg)`));
 
-    // speed, with the stall marked where it is at this weight
-    const k = kmh(p.speed);
-    c.set('speed', String(k), (v) => ($('i-speed').textContent = v));
-    c.set('stall-w', ((kmh(m.stall) / TAPE) * 100).toFixed(1), (v) => ($('i-stall').style.width = `${v}%`));
-    c.set('safe', ((kmh(m.stall * 1.2) / TAPE) * 100).toFixed(1), (v) => {
-      const el = $('i-safe');
-      el.style.left = `${v}%`;
-      el.style.width = `${((kmh(m.stall * 0.3) / TAPE) * 100).toFixed(1)}%`;
-    });
-    c.set('needle', (clamp(k / TAPE, 0, 1) * 100).toFixed(1), (v) => ($('i-needle').style.left = `${v}%`));
-    c.set('stalling', !p.onGround && p.stall > 0.5 ? '1' : '', (v) => document.querySelector('.inst-speed')!.classList.toggle('stalling', !!v));
+    if (m.air) this.air(m.air);
+    if (m.road) this.road(m.road);
 
-    // height over the ground under the wheels, and how fast it is changing
-    c.set('height', String(Math.max(0, Math.round(p.agl))), (v) => ($('i-height').textContent = v));
-    const vs = p.onGround ? 0 : p.vy;
-    c.set('vs', (Math.abs(vs) < 0.05 ? 0 : vs).toFixed(1), (v) => ($('i-vsn').textContent = v));
-    c.set('vs-needle', (50 - clamp(vs / VSI, -1, 1) * 50).toFixed(1), (v) => ($('i-vs').style.top = `${v}%`));
-    // near the ground the descent is what matters: say whether a load would forgive it
-    const low = !p.onGround && p.agl < 40 && vs < -0.3;
-    c.set('vs-tone', low ? (-vs <= SOFT ? 'soft' : -vs > 3 ? 'hard' : '') : '', (v) => {
-      const el = document.querySelector('.inst-climb')!;
-      el.classList.toggle('soft', v === 'soft');
-      el.classList.toggle('hard', v === 'hard');
-    });
-
-    // the hold
-    const sig = m.items.map((it) => `${it.cell}${it.strapped ? 's' : 'l'}${it.condition < RUINED ? 'r' : it.condition < 0.95 ? 'h' : 'o'}`).join(',');
+    // the hold, or the bed
+    const sig = `${cells(m.hold)}:${m.items.map((it) => `${it.cell}${it.strapped ? 's' : 'l'}${it.condition < RUINED ? 'r' : it.condition < 0.95 ? 'h' : 'o'}`).join(',')}`;
     c.set('hold', sig, () => {
       let html = '';
       for (let i = 0; i < cells(m.hold); i++) {
@@ -148,24 +149,24 @@ export class Hud {
     const cg = $('i-hold').querySelector<HTMLElement>('.cg');
     if (cg) {
       cg.style.display = m.items.length ? '' : 'none';
-      cg.style.transform = cgOffset(m.trim, 13, 9.5);
+      cg.style.transform = cgOffset(m.trim, m.road ? 10 : 13, 9.5);
       const state = trimState(m.trim);
       c.set('cg-state', state, (v) => (cg.className = `cg ${v === 'ok' ? '' : v}`));
     }
 
     // the lever
-    c.set('lever', `${(m.lever * 100).toFixed(1)}${p.throttle < BRAKE_AT ? 'b' : ''}`, (raw) => {
+    c.set('lever', `${(m.lever * 100).toFixed(1)}${m.braking ? 'b' : ''}`, (raw) => {
       const v = parseFloat(raw);
       const knob = $('thr-knob');
       knob.style.bottom = `calc(${v}% - ${((v / 100) * 24).toFixed(1)}px)`;
-      knob.classList.toggle('brake', p.throttle < BRAKE_AT);
-      $('thr-fill').style.height = `${Math.max(0, v - 12)}%`;
-      $('thr-track').setAttribute('aria-valuenow', String(Math.round(p.throttle * 100)));
+      knob.classList.toggle('brake', m.braking);
+      $('thr-fill').style.height = `${Math.max(0, v - m.band * 100)}%`;
+      $('thr-track').setAttribute('aria-valuenow', String(Math.round(v)));
     });
 
-    // wind: where from, how hard
+    // under the map: in the air the wind, where from and how hard; on the road what the wheels are on
     const from = ((Math.atan2(-m.wind.x, m.wind.z) * 180) / Math.PI + 360) % 360;
-    c.set('wind', m.wind.speed < 1.4 ? 'Calm' : `Wind ${compass(from)} ${kmh(m.wind.speed)}`, (v) => ($('wind-read').textContent = v));
+    c.set('wind', m.road ? m.road.ground : m.wind.speed < 1.4 ? 'Calm' : `Wind ${compass(from)} ${kmh(m.wind.speed)}`, (v) => ($('wind-read').textContent = v));
 
     this.mapClock -= dt;
     if (this.mapClock <= 0) {
@@ -174,7 +175,63 @@ export class Hud {
     }
   }
 
-  /** The valley, north up: the strips, where the freight is going, the aeroplane, and the wind across it. */
+  private air(a: NonNullable<HudModel['air']>): void {
+    const c = this.c;
+    // speed, with the stall marked where it is at this weight
+    const k = kmh(a.speed);
+    c.set('speed', String(k), (v) => ($('i-speed').textContent = v));
+    c.set('stall-w', ((kmh(a.stall) / TAPE) * 100).toFixed(1), (v) => ($('i-stall').style.width = `${v}%`));
+    c.set('safe', `a${((kmh(a.stall * 1.2) / TAPE) * 100).toFixed(1)}`, (v) => {
+      const el = $('i-safe');
+      el.style.left = `${v.slice(1)}%`;
+      el.style.width = `${((kmh(a.stall * 0.3) / TAPE) * 100).toFixed(1)}%`;
+    });
+    c.set('needle', (clamp(k / TAPE, 0, 1) * 100).toFixed(1), (v) => ($('i-needle').style.left = `${v}%`));
+    c.set('speed-red', a.stalling ? '1' : '', (v) => document.querySelector('.inst-speed')!.classList.toggle('stalling', !!v));
+
+    // height over the ground under the wheels, and how fast it is changing
+    c.set('height', String(Math.max(0, Math.round(a.agl))), (v) => ($('i-height').textContent = v));
+    const vs = a.onGround ? 0 : a.vs;
+    c.set('vs', (Math.abs(vs) < 0.05 ? 0 : vs).toFixed(1), (v) => ($('i-vsn').textContent = v));
+    c.set('vs-needle', (50 - clamp(vs / VSI, -1, 1) * 50).toFixed(1), (v) => ($('i-vs').style.top = `${v}%`));
+    // near the ground the descent is what matters: say whether a load would forgive it
+    const low = !a.onGround && a.agl < 40 && vs < -0.3;
+    c.set('vs-tone', low ? (-vs <= SOFT ? 'soft' : -vs > 3 ? 'hard' : '') : '', (v) => {
+      const el = document.querySelector('.inst-climb')!;
+      el.classList.toggle('soft', v === 'soft');
+      el.classList.toggle('hard', v === 'hard');
+    });
+  }
+
+  private road(r: NonNullable<HudModel['road']>): void {
+    const c = this.c;
+    // speed, with everything faster than the bends ahead allow marked off
+    const k = kmh(r.speed);
+    c.set('speed', String(k), (v) => ($('i-speed').textContent = v));
+    c.set('stall-w', '0', (v) => ($('i-stall').style.width = `${v}%`));
+    const limit = clamp(kmh(r.limit) / TAPE_ROAD, 0, 1) * 100;
+    c.set('safe', `r${limit.toFixed(1)}`, (v) => {
+      const el = $('i-safe');
+      el.style.left = `${v.slice(1)}%`;
+      el.style.width = `${(100 - parseFloat(v.slice(1))).toFixed(1)}%`;
+    });
+    c.set('needle', (clamp(k / TAPE_ROAD, 0, 1) * 100).toFixed(1), (v) => ($('i-needle').style.left = `${v}%`));
+    c.set('speed-red', r.speed > r.limit + 0.5 ? '1' : '', (v) => document.querySelector('.inst-speed')!.classList.toggle('stalling', !!v));
+
+    const pct = Math.round(r.grade * 100);
+    c.set('grade', `${pct > 0 ? '+' : ''}${pct}`, (v) => ($('i-grade').textContent = v));
+    // the lean: a needle that swings the way the truck does, with the last of its travel marked
+    const share = Math.abs(r.lean);
+    c.set('lean', String(Math.min(199, Math.round(share * 100))), (v) => ($('i-leann').textContent = v));
+    c.set('lean-needle', (50 + clamp(r.lean, -1.05, 1.05) * 45).toFixed(1), (v) => ($('i-lean').style.left = `${v}%`));
+    c.set('lean-tone', share >= 1 ? 'hard' : share >= LEAN_WARN ? 'warn' : '', (v) => {
+      const el = document.querySelector('.inst-lean')!;
+      el.classList.toggle('hard', v === 'hard');
+      el.classList.toggle('warn', v === 'warn');
+    });
+  }
+
+  /** The valley, north up: the roads and the strips, where the freight is going, the vehicle, and in the air the wind across it. */
   private drawMap(m: HudModel): void {
     const cv = this.map;
     const css = cv.clientWidth || 92;
@@ -182,15 +239,30 @@ export class Hud {
     const S = Math.round(css * dpr);
     if (cv.width !== S) cv.width = cv.height = S;
     const ctx = cv.getContext('2d')!;
-    // a window on the valley that keeps the aeroplane and its destination in view
-    const p = m.plane;
     const span = WORLD_HALF * 2;
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(valleyImage(), 0, 0, MAP_PX, MAP_PX, 0, 0, S, S);
     ctx.fillStyle = 'rgba(23,27,30,0.18)';
     ctx.fillRect(0, 0, S, S);
     const px = (v: number) => toMap(v, S);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    if (m.road && m.route.length > 1) {
+      // the way there by road
+      ctx.strokeStyle = '#171b1e';
+      ctx.lineWidth = 4.5 * dpr;
+      ctx.beginPath();
+      m.route.forEach((p, i) => (i ? ctx.lineTo(px(p.x), px(p.z)) : ctx.moveTo(px(p.x), px(p.z))));
+      ctx.stroke();
+      ctx.strokeStyle = '#ffa23a';
+      ctx.lineWidth = 2.2 * dpr;
+      ctx.stroke();
+    }
+
     for (const s of STRIPS) {
+      // by road a strip is only a landmark
+      if (m.road) continue;
       const x = px(s.x);
       const y = px(s.z);
       const wanted = m.wanted.has(s.id);
@@ -198,7 +270,6 @@ export class Hud {
       // the strip, as a short line the way it runs
       ctx.strokeStyle = '#171b1e';
       ctx.lineWidth = (wanted ? 5 : 4) * dpr;
-      ctx.lineCap = 'round';
       const hx = ((s.dx * s.length) / 2 / span) * S * 2.4;
       const hy = ((s.dz * s.length) / 2 / span) * S * 2.4;
       ctx.beginPath();
@@ -216,10 +287,24 @@ export class Hud {
         ctx.stroke();
       }
     }
-    // the aeroplane
+    if (m.road)
+      for (const p of PLACES) {
+        // a yard: a square on the road
+        if (!p.yard) continue;
+        const x = px(p.yard.x);
+        const y = px(p.yard.z);
+        const wanted = m.wanted.has(p.id);
+        const r = (wanted ? 3.6 : 2.6) * dpr;
+        ctx.fillStyle = '#171b1e';
+        ctx.fillRect(x - r - dpr, y - r - dpr, (r + dpr) * 2, (r + dpr) * 2);
+        ctx.fillStyle = wanted ? '#ffa23a' : m.open.has(p.id) ? '#efe6cf' : '#8d897c';
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      }
+
+    // the vehicle
     ctx.save();
-    ctx.translate(px(p.x), px(p.z));
-    ctx.rotate(-p.yaw);
+    ctx.translate(px(m.at.x), px(m.at.z));
+    ctx.rotate(-m.at.yaw);
     ctx.fillStyle = '#efe6cf';
     ctx.strokeStyle = '#171b1e';
     ctx.lineWidth = 1.5 * dpr;
@@ -232,8 +317,9 @@ export class Hud {
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+
     // the wind: an arrow in the corner, pointing where the air is going
-    if (m.wind.speed >= 1.4) {
+    if (m.air && m.wind.speed >= 1.4) {
       const a = Math.atan2(m.wind.x, -m.wind.z);
       ctx.save();
       ctx.translate(S - 11 * dpr, 11 * dpr);
@@ -244,8 +330,6 @@ export class Hud {
       ctx.fill();
       ctx.strokeStyle = '#efe6cf';
       ctx.lineWidth = 2 * dpr;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
       ctx.beginPath();
       ctx.moveTo(0, 5.5 * dpr);
       ctx.lineTo(0, -5.5 * dpr);

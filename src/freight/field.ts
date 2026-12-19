@@ -2,7 +2,10 @@
  * The ground a vehicle meets: what each strip's surface does to wheels, what
  * the open country does, and which way to leave a strip today. Pure, tested.
  */
+import { lerp } from '../core/math';
 import type { Ground } from '../vehicle/plane';
+import type { Footing } from '../vehicle/truck';
+import type { GroundKind, GroundPoint } from '../world/ground';
 import { STRIPS, WATER_LEVEL, onStrip, stripPoint, stripYaw, type StripDef, type Surface } from '../world/worldData';
 import type { Wind } from './weather';
 
@@ -25,6 +28,29 @@ export function groundAt(x: number, z: number, height: (x: number, z: number) =>
   if (h <= SHORE) return WATER;
   const steep = Math.hypot(height(x + 4, z) - height(x - 4, z), height(x, z + 4) - height(x, z - 4)) / 8;
   return { roll: 0.09, brake: 3.4, rough: Math.min(1, 0.5 + steep * 3), water: false };
+}
+
+/**
+ * What each kind of ground does to a truck's tyres: grip dry and wet, what it
+ * costs to roll on, how much more of that a heavy truck pays when it is wet
+ * (mud), and how hard it shakes the bed.
+ */
+export const FOOTING: Record<GroundKind, { dry: number; wet: number; roll: number; sink: number; rough: number }> = {
+  sealed: { dry: 0.9, wet: 0.62, roll: 0.015, sink: 0, rough: 0 },
+  gravel: { dry: 0.62, wet: 0.42, roll: 0.03, sink: 0, rough: 0.1 },
+  dirt: { dry: 0.56, wet: 0.34, roll: 0.045, sink: 0.035, rough: 0.2 },
+  grass: { dry: 0.52, wet: 0.3, roll: 0.07, sink: 0.045, rough: 0.45 },
+  sand: { dry: 0.45, wet: 0.45, roll: 0.12, sink: 0.03, rough: 0.3 },
+  water: { dry: 0.3, wet: 0.3, roll: 0.5, sink: 0, rough: 1 },
+};
+export const GROUND_WORD: Record<GroundKind, string> = { sealed: 'Sealed', gravel: 'Gravel', dirt: 'Dirt', grass: 'Grass', sand: 'Sand', water: 'Water' };
+/** The ground in a word, as it is today: dirt in the rain is mud. */
+export const groundWord = (kind: GroundKind, wet: number): string => (wet > 0.3 && kind === 'dirt' ? 'Mud' : `${wet > 0.3 && kind !== 'water' ? 'Wet ' : ''}${wet > 0.3 ? GROUND_WORD[kind].toLowerCase() : GROUND_WORD[kind]}`);
+
+/** What a truck's tyres find at a point, `wet` from 0 dry to 1 running with it. */
+export function footing(g: GroundPoint, wet: number): Footing {
+  const f = FOOTING[g.kind];
+  return { h: g.h, mu: lerp(f.dry, f.wet, wet), roll: f.roll, sink: f.sink * wet, rough: f.rough, loose: g.kind !== 'sealed', water: g.kind === 'water' };
 }
 
 export const RATING: Record<StripDef['rating'], { name: string; mark: string }> = {

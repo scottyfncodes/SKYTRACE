@@ -3,8 +3,8 @@
  * with a rubber stamp on it.
  */
 import { standingOf, standingTitle, toNextStanding, type Company } from '../freight/company';
-import { GRADE, WRECK_WORDS, type Bill, type Line, type Receipt } from '../freight/ledger';
-import { STRIP_BY_ID } from '../world/worldData';
+import { WRECK_WORDS, gradeWords, type Bill, type Line, type Receipt } from '../freight/ledger';
+import { PLACE_BY_ID } from '../world/worldData';
 import { $, esc, money } from './dom';
 
 function lines(rows: readonly Line[]): string {
@@ -33,21 +33,24 @@ function standingLine(c: Company): string {
   return togo > 0 ? `${standingTitle(level)}. ${togo} more ${togo === 1 ? 'delivery' : 'deliveries'} to ${standingTitle(level + 1)}.` : `${standingTitle(level)}. There is nobody the valley trusts more.`;
 }
 
-export function showReceipt(r: Receipt, c: Company): void {
-  const strip = STRIP_BY_ID[r.strip];
+/** `onward`: what the freight still aboard needs next, said once under the standing. */
+export function showReceipt(r: Receipt, c: Company, onward = ''): void {
   $('p-kind').textContent = r.delivered ? 'Delivery receipt' : 'Arrival';
-  $('p-title').textContent = strip.name;
+  $('p-title').textContent = PLACE_BY_ID[r.place].name;
   const bounced = r.bounces ? `, ${r.bounces} ${r.bounces === 1 ? 'bounce' : 'bounces'}` : '';
   $('p-sub').textContent = r.delivered ? `${r.delivered} ${r.delivered === 1 ? 'load' : 'loads'} handed over${bounced}` : `Nothing aboard for here${bounced}`;
   $('p-lines').innerHTML = lines(r.lines);
   total(r.total >= 0 ? 'Paid' : 'Owed', r.total);
-  if (r.grade) stamp(GRADE[r.grade].stamp, GRADE[r.grade].line, r.grade === 'greaser' || r.grade === 'smooth' ? 'good' : r.grade === 'hard' ? 'bad' : '');
-  else $('p-stamp').className = 'stamp';
+  if (r.grade) {
+    const words = gradeWords(r.vehicle, r.grade);
+    stamp(words.stamp, words.line, r.grade === 'greaser' || r.grade === 'smooth' ? 'good' : r.grade === 'hard' ? 'bad' : '');
+  } else $('p-stamp').className = 'stamp';
   $('p-stamp').hidden = !r.grade;
   $('p-standing').textContent = standingLine(c);
+  const more = [r.opened.length ? `Now open to you: ${r.opened.join(', ')}.` : '', onward].filter(Boolean);
   const opened = $('p-opened');
-  opened.hidden = r.opened.length === 0;
-  opened.textContent = r.opened.length ? `Now open to you: ${r.opened.join(', ')}.` : '';
+  opened.hidden = more.length === 0;
+  opened.textContent = more.join(' ');
   $('p-ok').textContent = 'To the freight board';
   $('paper').hidden = false;
 }
@@ -55,13 +58,13 @@ export function showReceipt(r: Receipt, c: Company): void {
 export function showBill(b: Bill, c: Company): void {
   $('p-kind').textContent = 'Wreck report';
   $('p-title').textContent = WRECK_WORDS[b.why];
-  $('p-sub').textContent = 'The pilot walked away. The freight did not.';
+  $('p-sub').textContent = b.vehicle === 'truck' ? 'The driver climbed out. The freight stayed where it fell.' : 'The pilot walked away. The freight did not.';
   $('p-lines').innerHTML = lines(b.lines);
   total('Owed', b.total);
   $('p-stamp').hidden = false;
   stamp('Written off', '', 'bad');
   $('p-standing').textContent = c.cash < 0 ? `The outfit is ${money(-c.cash)} in the red. Deliveries pay it down.` : standingLine(c);
   $('p-opened').hidden = true;
-  $('p-ok').textContent = `Back to ${STRIP_BY_ID[c.at].name}`;
+  $('p-ok').textContent = `Back to ${PLACE_BY_ID[c.at].name}`;
   $('paper').hidden = false;
 }

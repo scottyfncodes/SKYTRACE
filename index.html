@@ -8,7 +8,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="SKYTRACE" />
     <meta name="theme-color" content="#171b1e" />
-    <meta name="description" content="SKYTRACE: FREIGHT. Load a bush plane, mind the weight and the wind, and put it down on five strips that get shorter and steeper." />
+    <meta name="description" content="SKYTRACE: FREIGHT. Load a bush plane and a six-wheel flatbed, mind the weight, the wind and the wet, and get the freight there whole." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
@@ -19,7 +19,7 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="gl" role="img" aria-label="The valley: a bush plane, five landing strips, mountains, forest and a lake"></canvas>
+      <canvas id="gl" role="img" aria-label="The valley: a bush plane, a flatbed truck, landing strips, roads, mountains, forest and a lake"></canvas>
 
       <div id="loading"><b>SKYTRACE</b><span>FREIGHT</span><small>Fuelling up</small></div>
 
@@ -28,7 +28,7 @@
         <div class="title-tag">
           <p class="typed title-co">Varrow Air Freight</p>
           <h1 class="wordmark">SKYTRACE<span>FREIGHT</span></h1>
-          <p class="title-line">One aeroplane, five strips, and whatever fits in the hold.</p>
+          <p class="title-line">One aeroplane, one flatbed, and a valley waiting on its freight.</p>
           <p id="title-facts" class="typed title-facts" hidden></p>
           <button id="btn-start" class="btn primary" type="button">Freight board</button>
           <div class="title-links">
@@ -51,6 +51,7 @@
             </div>
             <dl class="facts">
               <div><dt>Wind</dt><dd id="b-wind"></dd></div>
+              <div><dt>Sky</dt><dd id="b-sky"></dd></div>
               <div><dt id="b-standing-lab">Standing</dt><dd id="b-standing"></dd></div>
               <div><dt>Cash</dt><dd id="b-cash"></dd></div>
             </dl>
@@ -66,19 +67,20 @@
             </section>
             <section class="loadsheet" aria-label="Load sheet">
               <div class="col-head">
-                <h3>Load sheet</h3>
+                <h3 id="b-sheet-title">Load sheet</h3>
+                <div id="b-vehicle" class="seg" role="group" aria-label="Which vehicle is loading" hidden><button type="button" data-vehicle="heron">Heron</button><button type="button" data-vehicle="truck">Flatbed</button></div>
                 <p id="b-weight" class="typed"></p>
               </div>
               <div class="load-grid">
                 <div class="hold-wrap">
-                  <span class="hold-end">Nose</span>
+                  <span id="b-front" class="hold-end">Nose</span>
                   <div id="b-hold" class="hold" role="group" aria-label="Hold, seen from above"></div>
                   <span class="hold-end">Tail</span>
                 </div>
                 <div class="load-facts">
                   <div id="b-item" class="item-panel"></div>
                   <div class="run">
-                    <div class="run-head"><span>Takeoff run</span><b id="b-run-n"></b></div>
+                    <div class="run-head"><span id="b-run-lab">Takeoff run</span><b id="b-run-n"></b></div>
                     <div class="run-bar"><i id="b-run-fill"></i></div>
                     <p id="b-run-note" class="typed"></p>
                   </div>
@@ -123,14 +125,23 @@
             <b id="i-vsn">0.0</b>
             <div class="vsi"><i class="vsi-soft"></i><i class="vsi-zero"></i><i id="i-vs" class="vsi-needle"></i></div>
           </div>
+          <div class="inst-cell inst-grade">
+            <span class="lab">Hill %</span>
+            <b id="i-grade">0</b>
+          </div>
+          <div class="inst-cell inst-lean">
+            <span class="lab">Lean %</span>
+            <b id="i-leann">0</b>
+            <div class="lean"><i class="lean-end"></i><i class="lean-end right"></i><i class="lean-zero"></i><i id="i-lean" class="lean-needle"></i></div>
+          </div>
           <div class="inst-cell inst-hold">
-            <span class="lab">Hold</span>
+            <span id="i-hold-lab" class="lab">Hold</span>
             <div id="i-hold" class="mini-hold"></div>
           </div>
         </div>
         <button id="btn-action" class="btn action" type="button" hidden></button>
         <p id="coach" class="coach" hidden></p>
-        <div id="stick-zone" class="stick-zone"><div id="stick-knob" class="stick-knob"></div><span class="ctl-lab">Stick</span></div>
+        <div id="stick-zone" class="stick-zone"><div id="stick-knob" class="stick-knob"></div><span id="stick-lab" class="ctl-lab">Stick</span></div>
         <div id="throttle" class="throttle">
           <div id="thr-track" class="thr-track" role="slider" aria-label="Power lever" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
             <i class="thr-brake"></i>
@@ -160,7 +171,7 @@
       <section id="workshop" class="screen overlay" hidden aria-label="Workshop">
         <div class="form">
           <header class="form-head">
-            <h2>Workshop</h2>
+            <h2 id="w-title">Workshop</h2>
             <p id="w-cash" class="typed"></p>
           </header>
           <ul id="w-list" class="jobs"></ul>
@@ -180,7 +191,7 @@
             <div class="opt"><span id="o-assist">Landing assist</span><div class="seg" role="group" aria-labelledby="o-assist"><button type="button" data-opt="assist" data-val="on">On</button><button type="button" data-opt="assist" data-val="off">Off</button></div></div>
             <div class="opt"><span id="o-sound">Sound</span><div class="seg" role="group" aria-labelledby="o-sound"><button type="button" data-opt="sound" data-val="on">On</button><button type="button" data-opt="sound" data-val="off">Off</button></div></div>
           </div>
-          <p id="s-keys" class="typed keys">Keys: arrows or WASD fly, E and Q move the lever, Esc pauses.</p>
+          <p id="s-keys" class="typed keys">Keys: arrows or WASD fly and drive. In the air E and Q move the lever. On the road W is power, S the brakes and then reverse. Esc pauses.</p>
           <div class="form-actions">
             <button id="s-resume" class="btn primary" type="button">Resume</button>
             <button id="s-quit" class="btn quiet" type="button" hidden>Back to the title</button>

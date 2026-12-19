@@ -12,13 +12,12 @@ export type Pt = readonly [number, number];
 
 export const BASE = { x: -820, z: 760, heading: -Math.PI / 2 /* yaw facing east: forward = (-sin yaw, -cos yaw) */ } as const;
 
-/** Flat regions blended into the terrain. */
-export const FLATS: ReadonlyArray<{ x: number; z: number; r: number; blend: number; lift?: number }> = [
+/** Flat regions blended into the terrain: at the height the land already has there, or at `alt`. */
+export const FLATS: ReadonlyArray<{ x: number; z: number; r: number; blend: number; alt?: number }> = [
   { x: BASE.x, z: BASE.z, r: 170, blend: 120 },
   { x: -350, z: 650, r: 120, blend: 90 }, // village
   { x: 720, z: 380, r: 130, blend: 90 }, // quarry
-  { x: 520, z: 500, r: 28, blend: 22 }, // dock
-  { x: 680, z: -420, r: 45, blend: 50 }, // mine portal
+  { x: 680, z: -420, r: 45, blend: 50, alt: 24 }, // Blackwater Mine: a pit at the head of the gorge
   { x: -200, z: -640, r: 30, blend: 30 }, // tower
   { x: -600, z: 150, r: 50, blend: 40 }, // standing stones
   { x: 205, z: -640, r: 13, blend: 12 }, // Mount Kell: the north ridge ledge
@@ -52,9 +51,8 @@ export const RIVER: readonly Pt[] = [
 export const LAKE = { x: -850, z: 250, r: 130 } as const;
 
 /**
- * Harrow Gorge: a winding canyon cut into the eastern plateau, the Gorge Road
- * along its floor from the quarry up to the old mine. Too narrow to turn
- * round in, and the wind funnels down it.
+ * Harrow Gorge: a winding canyon cut into the eastern plateau. The Gorge Road
+ * runs down its floor from the quarry to Blackwater Mine, dropping all the way.
  */
 export const CANYON = {
   pts: [
@@ -69,11 +67,12 @@ export const CANYON = {
   /** Half-width of the flat floor, and where the walls top out (m from the centre line). */
   floor: 20,
   rim: 66,
-  /** Floor height (m) at the south mouth and at the north end. */
-  floorSouth: 14,
-  floorNorth: 20,
-  /** The floor ramps up to this at the south mouth, level with the quarry. */
-  mouth: 74,
+  /** The floor leaves the quarry at this height and has come down to this by the time it reaches the mine (m). */
+  mouth: 77,
+  head: 24,
+  /** How far along the gorge the descent starts and ends (0 the south mouth, 1 the north end). */
+  rampFrom: 0.05,
+  rampTo: 0.84,
   /** The rims stand this much above the plateau. */
   rimLift: 34,
 } as const;
@@ -100,41 +99,62 @@ export const CLEARINGS: ReadonlyArray<{ x: number; z: number; r: number }> = [
   { x: -200, z: -640, r: 40 },
 ];
 
+export type RoadSurface = 'sealed' | 'gravel' | 'dirt';
+
+/** A road as it is drawn on the map; `roads.ts` builds it. */
 export interface RoadDef {
   id: string;
-  pts: readonly Pt[];
+  name: string;
+  surface: RoadSurface;
   width: number;
-  kind: 'road' | 'track' | 'haul';
+  /** The steepest it is built (rise per metre). */
+  grade: number;
+  pts: readonly Pt[];
+  /** A span carried over the low ground between two points on its line, at this height (m). */
+  bridge?: { from: Pt; to: Pt; deck: number };
 }
 
+/** Listed trunk first: a road whose end meets one above it is built to that road's height. */
 export const ROADS: readonly RoadDef[] = [
   {
-    id: 'main',
-    kind: 'road',
-    width: 9,
+    // airfield, village, the river bridge, then up the valley side to the quarry
+    id: 'valley',
+    name: 'Valley Road',
+    surface: 'sealed',
+    width: 8,
+    grade: 0.12,
     pts: [
-      // from the freight apron at the airfield, clear of the runway
-      [-812, 724],
-      [-690, 722],
+      [-822, 706],
+      [-770, 694],
+      [-690, 698],
+      [-600, 714],
       [-520, 720],
       [-350, 650],
       [-150, 620],
       [0, 600],
-      [200, 575],
-      [350, 555],
-      [430, 505],
-      [600, 440],
-      // to the freight shed at the quarry, short of the strip
-      [664, 400],
+      [150, 566],
+      [235, 515],
+      [265, 483],
+      [335, 368],
+      [352, 318],
+      [400, 262],
+      [480, 226],
+      [570, 216],
+      [630, 250],
+      [651, 317],
     ],
+    bridge: { from: [265, 483], to: [335, 368], deck: 29 },
   },
   {
-    // the Gorge Road: along the canyon floor, quarry to mine
-    id: 'mine',
-    kind: 'road',
+    // down the floor of Harrow Gorge to Blackwater Mine
+    id: 'gorge',
+    name: 'Gorge Road',
+    surface: 'gravel',
     width: 7,
+    grade: 0.12,
     pts: [
-      [722, 360],
+      [651, 317],
+      [700, 308],
       [735, 300],
       [768, 190],
       [742, 80],
@@ -142,41 +162,41 @@ export const ROADS: readonly RoadDef[] = [
       [748, -160],
       [702, -255],
       [688, -360],
-      [684, -405],
+      [684, -398],
     ],
   },
   {
+    // out of the top of the quarry yard and across the plateau to the sawmill
     id: 'haul',
-    kind: 'haul',
+    name: 'Haul Road',
+    surface: 'gravel',
     width: 7,
+    grade: 0.1,
     pts: [
-      [690, 340],
-      [560, 190],
+      [651, 317],
+      [674, 262],
+      [658, 205],
+      [600, 150],
+      [520, 110],
       [430, 30],
-      [330, -90],
-      [255, -160],
+      [345, -85],
+      [292, -148],
     ],
   },
   {
-    id: 'foresttrack',
-    kind: 'track',
+    // the short way down from the sawmill to the bridge: narrow, steep, and mud after rain
+    id: 'forest',
+    name: 'Forest Track',
+    surface: 'dirt',
     width: 5,
+    grade: 0.16,
     pts: [
-      [245, -150],
+      [292, -148],
+      [264, -60],
       [255, 10],
-      [320, 160],
-      [410, 330],
-      [455, 460],
-      [520, 495],
-    ],
-  },
-  {
-    id: 'dockspur',
-    kind: 'track',
-    width: 5,
-    pts: [
-      [430, 505],
-      [455, 470],
+      [310, 150],
+      [336, 250],
+      [348, 322],
     ],
   },
 ];
@@ -293,3 +313,55 @@ export function stripDistance(s: StripDef, x: number, z: number): number {
 
 /** World yaw of travel toward B (yaw 0 faces north, -z; forward is (-sin yaw, -cos yaw)). */
 export const stripYaw = (s: StripDef, towardB = true): number => (towardB ? Math.atan2(-s.dx, -s.dz) : Math.atan2(s.dx, s.dz));
+
+/**
+ * A place freight comes from and goes to. Some have a landing strip, some a
+ * yard on the road, some both: at those, freight changes vehicles.
+ */
+export type PlaceId = StripId | 'village' | 'mine';
+
+export interface PlaceDef {
+  id: PlaceId;
+  name: string;
+  /** Who is at the end of it (for the map). */
+  place: string;
+  x: number;
+  z: number;
+  /** How hard it is to get freight in and out, by whichever way is harder. */
+  rating: 1 | 2 | 3 | 4;
+  /** Standing needed before freight is offered to or from here. */
+  standing: number;
+  strip: StripDef | null;
+  /** Where a truck loads and unloads: a point on the road. */
+  yard: { x: number; z: number } | null;
+  /** The road in, in a few words. */
+  road: string;
+}
+
+/** A truck stopped within this of a yard's centre has arrived (m), and the gravel pad is this wide. */
+export const YARD_RADIUS = 22;
+
+const YARDS: Partial<Record<StripId, { x: number; z: number; road: string }>> = {
+  airfield: { x: -822, z: 706, road: 'Sealed road to the village and the bridge' },
+  quarry: { x: 651, z: 317, road: 'The bank down to the bridge, the gorge to the mine' },
+  sawmill: { x: 292, z: -148, road: 'Haul road to the quarry, forest track to the bridge' },
+};
+
+export const PLACES: readonly PlaceDef[] = [
+  ...STRIPS.map((s): PlaceDef => {
+    const y = YARDS[s.id];
+    return { id: s.id, name: s.name, place: s.place, x: s.x, z: s.z, rating: s.rating, standing: s.standing, strip: s, yard: y ? { x: y.x, z: y.z } : null, road: y ? y.road : '' };
+  }),
+  { id: 'village', name: 'Varrow Village', place: 'Village', x: -345, z: 655, rating: 1, standing: 1, strip: null, yard: { x: -345, z: 655 }, road: 'On the sealed road, west of the bridge' },
+  { id: 'mine', name: 'Blackwater Mine', place: 'Mine', x: 684, z: -398, rating: 3, standing: 2, strip: null, yard: { x: 684, z: -398 }, road: 'Gravel, down Harrow Gorge from the quarry' },
+];
+
+export const PLACE_BY_ID = Object.fromEntries(PLACES.map((p) => [p.id, p])) as Record<PlaceId, PlaceDef>;
+/** A place from an id that came off a cargo tag (cargo knows places only by name). */
+export const placeNamed = (id: string): PlaceDef => PLACE_BY_ID[id as PlaceId];
+
+/** The yard a point is in, if any. */
+export function yardAt(x: number, z: number, margin = 0): PlaceDef | null {
+  for (const p of PLACES) if (p.yard && Math.hypot(x - p.yard.x, z - p.yard.z) <= YARD_RADIUS + margin) return p;
+  return null;
+}

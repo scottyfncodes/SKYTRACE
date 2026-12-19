@@ -1,6 +1,7 @@
 /**
  * The sky over the valley: a wind that backs and freshens from one leg to the
- * next, gusts on top of it, haze, and the air the terrain makes of it (lift
+ * next, gusts on top of it, haze, rain that comes for a few legs and goes,
+ * and the air the terrain makes of it (lift
  * where the wind climbs a slope, sink and rough air in the lee). Pure and
  * deterministic, so the same leg always has the same weather.
  */
@@ -15,6 +16,8 @@ export interface Sky {
   gust: number;
   /** 0 clear .. 1 thick. */
   haze: number;
+  /** 0 dry .. 1 pouring. */
+  rain: number;
 }
 
 export interface Wind {
@@ -29,13 +32,21 @@ export const windCap = (leg: number): number => 3 + leg * 0.5;
 
 /** The weather for a leg. The first two are kind; after that it wanders, and blows harder as the legs add up. */
 export function skyFor(leg: number): Sky {
-  if (leg < 2) return { from: 250, speed: 1.5 + leg, gust: 0.1, haze: 0 };
+  if (leg < 2) return { from: 250, speed: 1.5 + leg, gust: 0.1, haze: 0, rain: 0 };
   const speed = Math.min(windCap(leg), clamp(4.6 + 3.2 * Math.sin(leg * 0.83) + 1.8 * Math.sin(leg * 0.37 + 1.3), 0.5, 9.5));
   const from = (((250 + 70 * Math.sin(leg * 0.41) + 150 * Math.sin(leg * 0.13 + 2)) % 360) + 360) % 360;
   const gust = clamp((0.15 + 0.3 * (0.5 + 0.5 * Math.sin(leg * 1.7 + 0.5))) * (speed / 6), 0, 0.6);
-  const haze = clamp(0.5 * Math.sin(leg * 0.29 + 4) + 0.1, 0, 0.55);
-  return { from, speed, gust, haze };
+  // a wet spell of a few legs, then a dozen dry ones
+  const rain = clamp(1.6 * Math.sin(leg * 0.47 + 5.2) - 0.9, 0, 1);
+  const haze = Math.max(clamp(0.5 * Math.sin(leg * 0.29 + 4) + 0.1, 0, 0.55), rain * 0.5);
+  return { from, speed, gust, haze, rain };
 }
+
+/** How wet the ground is, 0 dry .. 1 running with it: even a shower makes a road slick. */
+export const wetness = (sky: Pick<Sky, 'rain'>): number => clamp(sky.rain * 1.8, 0, 1);
+
+/** The rain in a word, for the paperwork ('' when dry). */
+export const rainWord = (sky: Pick<Sky, 'rain'>): string => (sky.rain <= 0 ? '' : sky.rain < 0.35 ? 'Showers' : sky.rain < 0.7 ? 'Rain' : 'Heavy rain');
 
 /** "From 315" blows toward 135. The gusts come and go with time. */
 export function windAt(sky: Sky, t: number): Wind {

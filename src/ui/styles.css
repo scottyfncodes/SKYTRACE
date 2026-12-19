@@ -512,6 +512,11 @@ button:focus-visible,
   text-align: right;
   white-space: nowrap;
 }
+.tag-meta b {
+  /* what this load needs that the vehicle loading cannot give it */
+  font-weight: 700;
+  color: var(--ink);
+}
 .tag:disabled {
   cursor: default;
 }
@@ -574,6 +579,8 @@ button:focus-visible,
   gap: 3px;
 }
 .hold {
+  /* from one row to the next: the balance dot moves this far for a row's worth of trim */
+  --row: 50px;
   position: relative;
   display: grid;
   grid-template-columns: repeat(2, 66px);
@@ -583,6 +590,47 @@ button:focus-visible,
   border: 2px solid var(--ink);
   border-radius: 34px 34px 12px 12px / 22px 22px 12px 12px;
   background: repeating-linear-gradient(0deg, transparent 0 9px, rgba(30, 36, 40, 0.07) 9px 10px);
+}
+/* the flatbed's bed: a headboard behind the cab, open at the tail, and open down the sides until they are fitted */
+.hold.bed {
+  --row: 42px;
+  grid-auto-rows: 38px;
+  border-radius: 2px;
+  border-style: solid dashed dashed;
+  border-top-width: 7px;
+}
+.hold.bed.sides {
+  border-style: solid solid dashed;
+  border-left-width: 4px;
+  border-right-width: 4px;
+}
+.hold.bed .cell,
+.hold.bed .cell.full b {
+  font-size: 12px;
+  line-height: 1;
+}
+.hold.bed .cell.strapped::before {
+  top: 1px;
+  height: 3px;
+}
+.hold.bed .cell.strapped::after {
+  bottom: 1px;
+  height: 3px;
+}
+/* which vehicle is loading: a small switch in a narrow heading, with a full-size place to put a thumb */
+.col-head .seg {
+  overflow: visible;
+}
+.col-head .seg button {
+  position: relative;
+  min-height: 28px;
+  min-width: 78px;
+  font-size: 13px;
+}
+.col-head .seg button::after {
+  content: '';
+  position: absolute;
+  inset: -9px 0;
 }
 .cell {
   position: relative;
@@ -678,9 +726,19 @@ button:focus-visible,
   overflow-y: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--s2);
-  align-content: center;
+}
+/* centred while it fits; from the top, and scrolling, when it does not */
+.load-facts > * {
+  flex-shrink: 0;
+}
+.load-facts > :first-child {
+  margin-top: auto;
+}
+.load-facts > :last-child {
+  margin-bottom: auto;
 }
 .item-panel {
   min-height: 74px;
@@ -1281,6 +1339,71 @@ button:focus-visible,
 .inst-climb.soft b {
   color: var(--hud-green);
 }
+/* on the road: the hill and the lean take the place of height and climb */
+.inst-grade,
+.inst-lean,
+.hud.road .inst-height,
+.hud.road .inst-climb {
+  display: none;
+}
+.hud.road .inst-grade,
+.hud.road .inst-lean {
+  display: grid;
+}
+.hud.road .tape-safe {
+  /* faster than the bends ahead allow */
+  background: var(--hud-red);
+  opacity: 1;
+  border-radius: 0 1px 1px 0;
+}
+.inst-grade b {
+  min-width: 3ch;
+}
+.inst-lean {
+  width: 112px;
+}
+.inst-lean.warn b {
+  color: var(--signal);
+}
+.inst-lean.hard b {
+  color: var(--hud-red);
+}
+.lean {
+  position: relative;
+  width: 100%;
+  height: 8px;
+  margin-top: 3px;
+  background: var(--plate-2);
+  border-radius: 1px;
+}
+.lean-end {
+  /* the last of its travel before the wheels lift */
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 14%;
+  background: var(--hud-red);
+}
+.lean-end.right {
+  inset: 0 0 0 auto;
+}
+.lean-zero {
+  position: absolute;
+  left: 50%;
+  top: -2px;
+  bottom: -2px;
+  width: 1px;
+  background: var(--plate-dim);
+}
+.lean-needle {
+  position: absolute;
+  left: 50%;
+  top: -3px;
+  bottom: -3px;
+  width: 3px;
+  margin-left: -1.5px;
+  background: var(--plate-ink);
+  box-shadow: 0 0 0 1px var(--plate);
+}
 .vsi {
   position: relative;
   width: 10px;
@@ -1326,6 +1449,12 @@ button:focus-visible,
   padding: 3px;
   border: 1.5px solid var(--plate-dim);
   border-radius: 9px 9px 3px 3px / 6px 6px 3px 3px;
+}
+.hud.road .mini-hold {
+  grid-auto-rows: 8px;
+  border-radius: 1px;
+  border-style: solid dashed dashed;
+  border-top-width: 4px;
 }
 .mini-hold i {
   border: 1px dashed rgba(239, 230, 207, 0.25);
@@ -1470,6 +1599,13 @@ button:focus-visible,
   height: 0;
   background: rgba(239, 230, 207, 0.2);
 }
+.hud.road .thr-brake {
+  /* a truck is driven on its brakes: more of the lever is theirs */
+  height: 30%;
+}
+.hud.road .thr-fill {
+  bottom: 30%;
+}
 .thr-knob {
   /* travels the whole track; in the red it is the brake, and says so */
   position: absolute;
@@ -1540,6 +1676,34 @@ button:focus-visible,
   }
   .slip {
     padding: var(--s3) var(--s4);
+  }
+  .hold.bed {
+    --row: 37px;
+    grid-auto-rows: 33px;
+  }
+  /* the loading panel has to fit beside the bed without scrolling */
+  .load-facts {
+    gap: var(--s1);
+  }
+  .item-panel {
+    min-height: 0;
+    gap: 2px;
+  }
+  .item-panel p {
+    font-size: 14px;
+    line-height: 1.2;
+  }
+  .item-acts .chip {
+    position: relative;
+    min-height: 36px;
+  }
+  .item-acts .chip::after {
+    content: '';
+    position: absolute;
+    inset: -4px 0;
+  }
+  .run-bar {
+    margin: 2px 0;
   }
 }
 @media (max-width: 760px) and (orientation: landscape) {
