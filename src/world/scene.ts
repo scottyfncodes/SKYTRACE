@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { clamp, fbm, rng } from '../core/math';
-import { canyonDist, forestAt, getHeightField, type HeightField } from './terrain';
+import { canyonDist, forestAt, getHeightField, TERRAIN_SEGMENTS, type HeightField } from './terrain';
 import { tintFarmland } from './countryside';
-import { CANYON, ROADS, RUNWAY, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, type Pt } from './worldData';
+import { CANYON, ROADS, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, type Pt } from './worldData';
 
 export const PALETTE = {
   skyTop: 0x3f8fdc,
@@ -21,7 +21,7 @@ export interface SceneBundle {
   heightField: HeightField;
   clouds: THREE.Group;
   update(dt: number, t: number): void;
-  /** 1: a clear day; lower closes the haze in (low cloud on the mountain). */
+  /** 1: a clear day; lower closes the haze in. */
   setVisibility(v: number): void;
 }
 
@@ -72,7 +72,6 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   scene.add(buildSkirt(heightField));
   scene.add(buildWater());
   scene.add(buildRoads(heightField));
-  scene.add(buildRunway(heightField));
   const clouds = buildClouds();
   scene.add(clouds);
 
@@ -97,7 +96,7 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
 }
 
 function buildTerrain(hf: HeightField): THREE.Mesh {
-  const seg = 240;
+  const seg = TERRAIN_SEGMENTS;
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -208,7 +207,8 @@ function buildWater(): THREE.Mesh {
   return m;
 }
 
-function ribbon(pts: readonly Pt[], width: number, hf: HeightField, lift: number, color: number, opacity = 1): THREE.Mesh {
+/** A strip of ground laid along a line and draped over the terrain (roads, landing strips). */
+export function ribbon(pts: readonly Pt[], width: number, hf: HeightField, lift: number, color: number, opacity = 1): THREE.Mesh {
   // subdivide the polyline so the ribbon drapes over terrain
   const samples: [number, number][] = [];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -255,28 +255,6 @@ function buildRoads(hf: HeightField): THREE.Group {
     const color = r.kind === 'road' ? 0xa28c66 : r.kind === 'haul' ? 0x8f9a66 : 0x857c5a;
     const opacity = r.kind === 'road' ? 1 : r.kind === 'haul' ? 0.85 : 0.7;
     g.add(ribbon(r.pts, r.width, hf, 0.45, color, opacity));
-  }
-  return g;
-}
-
-function buildRunway(hf: HeightField): THREE.Group {
-  const g = new THREE.Group();
-  const strip = ribbon(
-    [
-      [RUNWAY.x1, RUNWAY.z],
-      [RUNWAY.x2, RUNWAY.z],
-    ],
-    RUNWAY.width,
-    hf,
-    0.5,
-    0x5c5a55,
-  );
-  g.add(strip);
-  const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e2cf });
-  for (let x = RUNWAY.x1 + 12; x < RUNWAY.x2 - 8; x += 18) {
-    const d = new THREE.Mesh(new THREE.BoxGeometry(8, 0.2, 0.9), dashMat);
-    d.position.set(x, hf.sample(x, RUNWAY.z) + 0.75, RUNWAY.z);
-    g.add(d);
   }
   return g;
 }

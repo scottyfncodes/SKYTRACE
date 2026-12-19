@@ -2,8 +2,13 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../core/math';
 import { forestAt, type HeightField } from './terrain';
-import { nearTrail } from '../land/trail';
 import { BASE, FORESTS, VILLAGE_HOUSES } from './worldData';
+
+/** The forest as it is drawn, and how tall the tree standing at a point is (0: open ground). */
+export interface Forest {
+  mesh: THREE.InstancedMesh;
+  heightAt(x: number, z: number): number;
+}
 
 const matCache = new Map<number, THREE.MeshLambertMaterial>();
 export function mat(color: number, extra?: Partial<THREE.MeshLambertMaterialParameters>): THREE.MeshLambertMaterial {
@@ -52,8 +57,8 @@ export function place(obj: THREE.Object3D, hf: HeightField, x: number, z: number
 }
 
 // ---------------- trees ----------------
-/** The forest, as instanced trees. None on the tracks (they are ridden), nor inside `clear` (a camp). */
-export function buildTrees(hf: HeightField, clear: readonly { x: number; z: number; r: number }[] = []): THREE.InstancedMesh {
+/** The forest, as instanced trees, with a lookup so a vehicle hits the trees that are drawn and no others. */
+export function buildTrees(hf: HeightField): Forest {
   const canopy = new THREE.ConeGeometry(1, 1, 6);
   canopy.translate(0, 0.5, 0);
   const cCol = new Float32Array(canopy.attributes.position.count * 3).fill(1);
@@ -82,7 +87,7 @@ export function buildTrees(hf: HeightField, clear: readonly { x: number; z: numb
         const jz = z + (r() - 0.5) * spacing;
         if (Math.abs(jx) > 1190 || Math.abs(jz) > 1190) continue;
         const d = forestAt(jx, jz);
-        if (d > 0.12 && r() < d * 0.95 && !nearTrail(jx, jz, 7) && !clear.some((c) => Math.hypot(jx - c.x, jz - c.z) < c.r)) spots.push({ x: jx, z: jz, d });
+        if (d > 0.12 && r() < d * 0.95) spots.push({ x: jx, z: jz, d });
       }
     }
   }
@@ -98,9 +103,17 @@ export function buildTrees(hf: HeightField, clear: readonly { x: number; z: numb
   const dark = new THREE.Color(0x2d5428);
   const light = new THREE.Color(0x5a8a3a);
   const autumn = new THREE.Color(0x8a7a30);
+  const CELL = 16;
+  const grid = new Map<number, { x: number; z: number; r: number; h: number }[]>();
+  const key = (i: number, j: number) => i * 4096 + j;
   chosen.forEach((sp, i) => {
     const h = 8 + r() * 9;
     const w = 3 + r() * 2.2 + h * 0.12;
+    const k = key(Math.floor(sp.x / CELL), Math.floor(sp.z / CELL));
+    const tree = { x: sp.x, z: sp.z, r: w * 0.6, h: h * 0.85 };
+    const list = grid.get(k);
+    if (list) list.push(tree);
+    else grid.set(k, [tree]);
     p.set(sp.x, hf.sample(sp.x, sp.z) - 0.3, sp.z);
     q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * Math.PI * 2);
     s.set(w, h, w);
@@ -113,7 +126,16 @@ export function buildTrees(hf: HeightField, clear: readonly { x: number; z: numb
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
   mesh.frustumCulled = false;
-  return mesh;
+  const heightAt = (x: number, z: number): number => {
+    const ci = Math.floor(x / CELL);
+    const cj = Math.floor(z / CELL);
+    let top = 0;
+    for (let i = ci - 1; i <= ci + 1; i++)
+      for (let j = cj - 1; j <= cj + 1; j++)
+        for (const t of grid.get(key(i, j)) ?? []) if (t.h > top && Math.hypot(t.x - x, t.z - z) < t.r) top = t.h;
+    return top;
+  };
+  return { mesh, heightAt };
 }
 
 // ---------------- structures ----------------
@@ -121,8 +143,6 @@ export interface WorldProps {
   group: THREE.Group;
   towerLight: THREE.Mesh;
   smokes: { mesh: THREE.Mesh; base: THREE.Vector3; phase: number; rate: number }[];
-  windsock: THREE.Mesh;
-  shedDoor: THREE.Mesh;
 }
 
 export function buildProps(hf: HeightField): WorldProps {
@@ -145,13 +165,6 @@ export function buildProps(hf: HeightField): WorldProps {
   cab.position.y = 10.5;
   towerHut.add(cab);
   g.add(place(towerHut, hf, BASE.x + 55, BASE.z - 36));
-  const pole = box(0.3, 8, 0.3, 0xcfcfcf);
-  const windsock = new THREE.Mesh(new THREE.ConeGeometry(0.9, 4.5, 6), mat(0xe2622b));
-  windsock.rotation.z = Math.PI / 2;
-  windsock.position.set(2.2, 7.6, 0);
-  const ws = new THREE.Group();
-  ws.add(pole, windsock);
-  g.add(place(ws, hf, BASE.x - 70, BASE.z + 24));
   for (let i = 0; i < 5; i++) {
     const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 1.3, 8), mat(0x9a3b2f));
     drum.position.y = 0.65;
@@ -185,7 +198,7 @@ export function buildProps(hf: HeightField): WorldProps {
   const qz = 380;
   const gravel = new THREE.Mesh(new THREE.CircleGeometry(120, 24), mat(0xcdbf9f));
   gravel.rotation.x = -Math.PI / 2;
-  g.add(place(gravel, hf, qy, qz, 0, -0.6));
+  g.add(place(gravel, hf, qy, qz, 0, -0.25));
   const crusher = new THREE.Group();
   crusher.add(box(8, 22, 8, 0x7a6f5e));
   const conveyor = box(30, 1.2, 2, 0x5a5047);
@@ -219,18 +232,7 @@ export function buildProps(hf: HeightField): WorldProps {
   }
   const spoil = new THREE.Mesh(new THREE.ConeGeometry(30, 16, 10), mat(0xd3c7a8));
   spoil.position.y = 7;
-  g.add(place(spoil, hf, qy + 70, qz + 50));
-
-  // ---- Keld Forest shed ----
-  const shed = new THREE.Group();
-  shed.add(box(40, 6, 12, 0x4c4a44));
-  const shedRoof = gable(41, 3, 13, 0x7b7f82);
-  shedRoof.position.y = 6;
-  shed.add(shedRoof);
-  const shedDoor = box(5, 4.5, 0.4, 0x2d2b28);
-  shedDoor.position.set(14, 0, 6.2);
-  shed.add(shedDoor);
-  g.add(place(shed, hf, 240, -170, 0.35));
+  g.add(place(spoil, hf, qy + 85, qz + 95));
 
   // ---- ridge relay tower ----
   const tower = new THREE.Group();
@@ -263,7 +265,7 @@ export function buildProps(hf: HeightField): WorldProps {
   const towerHutB = box(5, 3, 4, 0x8a8a80);
   towerHutB.position.set(6, 0, 0);
   tower.add(towerHutB);
-  g.add(place(tower, hf, -120, -640));
+  g.add(place(tower, hf, -200, -640));
 
   // ---- Blackwater adit ----
   const mine = new THREE.Group();
@@ -348,7 +350,7 @@ export function buildProps(hf: HeightField): WorldProps {
     g.add(place(wall, hf, x, z, rot, 0.3));
   }
 
-  return { group: g, towerLight, smokes, windsock, shedDoor };
+  return { group: g, towerLight, smokes };
 }
 
 export function updateProps(p: WorldProps, t: number): void {
@@ -361,63 +363,5 @@ export function updateProps(p: WorldProps, t: number): void {
     s.mesh.scale.set(sc, sc, sc);
     (s.mesh.material as THREE.MeshLambertMaterial).opacity = 0.45 * (1 - u);
   }
-  p.windsock.rotation.y = Math.sin(t * 0.8) * 0.25;
 }
 
-/**
- * Lets the chase view through the forest: the few trees right around the
- * camera are hidden while it is down among them (riding the bike off the
- * trail), and come back when it moves on.
- */
-export class TreeClearance {
-  private cell = 20;
-  private grid = new Map<string, number[]>();
-  private pos: Float32Array;
-  private saved = new Map<number, THREE.Matrix4>();
-  private zero = new THREE.Matrix4().makeScale(0, 0, 0);
-
-  constructor(private mesh: THREE.InstancedMesh) {
-    const m = new THREE.Matrix4();
-    const p = new THREE.Vector3();
-    this.pos = new Float32Array(mesh.count * 2);
-    for (let i = 0; i < mesh.count; i++) {
-      mesh.getMatrixAt(i, m);
-      p.setFromMatrixPosition(m);
-      this.pos[i * 2] = p.x;
-      this.pos[i * 2 + 1] = p.z;
-      const k = `${Math.floor(p.x / this.cell)},${Math.floor(p.z / this.cell)}`;
-      const list = this.grid.get(k);
-      if (list) list.push(i);
-      else this.grid.set(k, [i]);
-    }
-  }
-
-  /** Hide the trees within `r` of (x, z); `r` 0 puts every one back. */
-  update(x: number, z: number, r: number): void {
-    const want = new Set<number>();
-    if (r > 0) {
-      const cx = Math.floor(x / this.cell);
-      const cz = Math.floor(z / this.cell);
-      const n = Math.ceil(r / this.cell);
-      for (let i = cx - n; i <= cx + n; i++)
-        for (let j = cz - n; j <= cz + n; j++)
-          for (const t of this.grid.get(`${i},${j}`) ?? []) if (Math.hypot(this.pos[t * 2] - x, this.pos[t * 2 + 1] - z) < r) want.add(t);
-    }
-    let changed = false;
-    for (const [t, m] of this.saved)
-      if (!want.has(t)) {
-        this.mesh.setMatrixAt(t, m);
-        this.saved.delete(t);
-        changed = true;
-      }
-    for (const t of want)
-      if (!this.saved.has(t)) {
-        const m = new THREE.Matrix4();
-        this.mesh.getMatrixAt(t, m);
-        this.saved.set(t, m);
-        this.mesh.setMatrixAt(t, this.zero);
-        changed = true;
-      }
-    if (changed) this.mesh.instanceMatrix.needsUpdate = true;
-  }
-}

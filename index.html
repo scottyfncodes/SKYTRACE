@@ -7,174 +7,196 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="SKYTRACE" />
-    <meta name="theme-color" content="#1f6fc0" />
-    <meta name="description" content="SKYTRACE: aerial rescue and firefighting. Plan the response, fly the mission, lower the basket, stop the fire." />
+    <meta name="theme-color" content="#171b1e" />
+    <meta name="description" content="SKYTRACE: FREIGHT. Load a bush plane, mind the weight and the wind, and put it down on five strips that get shorter and steeper." />
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-180.png" />
-    <title>SKYTRACE · Rescue &amp; Firefighting</title>
+    <title>SKYTRACE: FREIGHT</title>
     <!-- HaveAnApp Pulse: anonymous, cookieless usage counts. -->
     <script defer src="https://haveanapp-pulse-collect.vercel.app/p.js" data-app="skytrace" data-returning="on"></script>
     <script>window.pulse=window.pulse||function(){(pulse.q=pulse.q||[]).push(arguments)}</script>
   </head>
   <body>
     <div id="app">
-      <canvas id="gl"></canvas>
+      <canvas id="gl" role="img" aria-label="The valley: a bush plane, five landing strips, mountains, forest and a lake"></canvas>
 
-      <div id="loading"><div class="ld-mark">✚</div><div>SKYTRACE</div><small>Warming up the rotors…</small></div>
+      <div id="loading"><b>SKYTRACE</b><span>FREIGHT</span><small>Fuelling up</small></div>
 
       <!-- ===== TITLE ===== -->
-      <section id="title" class="screen title hidden" aria-label="Title">
-        <div class="t-brand">
-          <div class="t-logo"><span class="t-cross" aria-hidden="true">✚</span>SKYTRACE</div>
-          <div class="t-sub">AERIAL RESCUE &amp; FIREFIGHTING</div>
-          <div class="t-ops" aria-label="Every operation"><span>RECON</span><i>›</i><span>EXECUTE</span><i>›</i><span>ESCAPE</span></div>
-          <p class="t-line">Find them. Lift them out. Fly everyone home.</p>
-          <button id="btn-quick" class="launch-btn quick" type="button"><small>NEXT CALL</small><span id="quick-name">FLY</span></button>
-        </div>
-        <div class="t-calls">
-          <div class="t-calls-head"><span>EMERGENCY CALLS</span><em id="t-saved"></em></div>
-          <div id="call-list" class="call-list"></div>
-          <button id="btn-title-settings" class="text-btn" type="button">Controls &amp; sound</button>
+      <section id="title" class="screen title" hidden aria-label="Title">
+        <div class="title-tag">
+          <p class="typed title-co">Varrow Air Freight</p>
+          <h1 class="wordmark">SKYTRACE<span>FREIGHT</span></h1>
+          <p class="title-line">One aeroplane, five strips, and whatever fits in the hold.</p>
+          <p id="title-facts" class="typed title-facts" hidden></p>
+          <button id="btn-start" class="btn primary" type="button">Freight board</button>
+          <div class="title-links">
+            <button id="btn-title-settings" class="btn quiet" type="button">Controls and sound</button>
+            <button id="btn-new" class="btn quiet" type="button" hidden>Start a new outfit</button>
+          </div>
         </div>
       </section>
 
-      <!-- ===== PRE-FLIGHT ===== -->
-      <section id="preflight" class="screen preflight hidden" aria-label="Pre-Flight">
-        <header class="pf-head">
-          <button id="btn-pf-back" class="round-btn" type="button" aria-label="Back">‹</button>
-          <div class="pf-alert"><i class="siren" aria-hidden="true"></i><span id="pf-alert-text">NEW RESCUE</span></div>
-          <div class="pf-step">PRE-FLIGHT</div>
-        </header>
-        <div class="pf-body">
-          <div class="pf-left">
-            <div class="pf-situation">
-              <div>
-                <h1 id="pf-title">MOUNTAIN RESCUE</h1>
-                <p id="pf-situation" class="pf-sit"></p>
-                <p id="pf-place" class="pf-place"></p>
-              </div>
-            </div>
-            <div id="pf-conditions" class="pf-conditions" aria-label="Conditions"></div>
-            <div class="pf-map"><canvas id="pf-map" aria-label="Map"></canvas></div>
-          </div>
-          <div class="pf-right">
-            <div id="pf-recommended" class="pf-recommended"></div>
-            <h3>AIRCRAFT</h3>
-            <div id="pf-vehicles" class="pf-row"></div>
-            <h3>CREW</h3>
-            <div id="pf-crew" class="pf-row"></div>
-            <h3>EQUIPMENT <small id="pf-slots"></small></h3>
-            <div id="pf-equip" class="pf-row"></div>
-          </div>
-        </div>
-        <footer class="pf-foot">
-          <div id="pf-notes" class="pf-notes" aria-live="polite"></div>
-          <button id="btn-launch" class="launch-btn" type="button">LAUNCH MISSION</button>
-        </footer>
-      </section>
-
-      <!-- ===== FLIGHT HUD ===== -->
-      <section id="hud" class="screen hud hidden" aria-label="Flight">
-        <div class="hud-top">
-          <div id="objective" class="objective" role="status" aria-live="polite"><div class="obj-text"><span id="phases" class="phases hidden" aria-label="Phase"><i data-p="recon">RECON</i><i data-p="execute">EXECUTE</i><i data-p="escape">ESCAPE</i></span><b id="obj-title"></b><small id="obj-detail"></small></div></div>
-          <div id="nav" class="nav"><i id="nav-arrow" class="nav-arrow"></i><b id="nav-dist"></b><small id="nav-label"></small></div>
-          <div class="hud-right">
-            <div id="people" class="people" aria-label="Survivors"></div>
-            <div id="firestat" class="firestat hidden" aria-label="Fire">
-              <div class="fs-top"><b id="fs-name"></b><em id="fs-word"></em></div>
-              <div class="bar"><i id="fs-fill"></i></div>
-              <div class="fs-bottom"><span id="fs-load"></span><small id="fs-hold"></small></div>
-            </div>
-            <div class="fuel" aria-label="Fuel"><span>FUEL</span><div class="bar"><i id="fuel-fill"></i></div></div>
-            <button id="btn-pause" class="round-btn pause" type="button" aria-label="Pause">II</button>
-          </div>
-        </div>
-        <div id="radio" class="radio" aria-live="polite"><b id="radio-who"></b><span id="radio-text"></span></div>
-        <div id="banner" class="banner" aria-live="assertive"><b id="banner-text"></b><small id="banner-sub"></small></div>
-        <div id="warn" class="warn"></div>
-        <div id="toast" class="toast" aria-live="polite"></div>
-        <div id="scan" class="scan hidden" aria-live="polite"><b id="scan-label">IDENTIFYING</b><div class="bar"><i id="scan-fill"></i></div></div>
-        <div id="hint" class="hint"></div>
-        <canvas id="minimap" class="minimap" aria-hidden="true"></canvas>
-        <div id="readout" class="readout"></div>
-
-        <div id="stick-zone" class="stick-zone"><div id="stick-knob" class="stick-knob"></div><span class="stick-label" id="stick-label">STEER · CLIMB</span></div>
-        <div id="throttle" class="throttle">
-          <label id="thr-label">SPEED</label>
-          <div class="thr-track"><i id="thr-fill"></i><span id="thr-handle" class="thr-handle"></span><span id="thr-basket" class="thr-basket"></span></div>
-          <small id="thr-hint">HOVER</small>
-        </div>
-        <button id="btn-action" class="action-btn hidden" type="button"></button>
-        <button id="btn-drop" class="drop-btn hidden" type="button"></button>
-      </section>
-
-      <!-- launch / landing cards, and the big moments -->
-      <div id="card" class="moment hidden" aria-live="assertive"><small id="card-kicker"></small><b id="card-title"></b><span id="card-line"></span></div>
-      <div id="flash" class="flash"></div>
-
-      <!-- ===== PAUSE ===== -->
-      <section id="pause" class="screen overlay hidden" aria-label="Paused">
+      <!-- ===== FREIGHT BOARD ===== -->
+      <section id="board" class="screen board" hidden aria-label="Freight board">
         <div class="sheet">
-          <h2 id="pause-title">PAUSED</h2>
-          <p id="pause-objective" class="pause-objective"></p>
-          <div class="sheet-actions">
-            <button id="btn-resume" class="launch-btn" type="button">RESUME</button>
-            <button id="btn-restart" class="ghost-btn" type="button">RESTART MISSION</button>
-            <button id="btn-abort" class="ghost-btn" type="button">BACK TO EMERGENCY CALLS</button>
-          </div>
-          <div class="settings" aria-label="Settings">
-            <div class="set-row">
-              <span class="set-name">CLIMB</span>
-              <div class="seg" role="radiogroup" aria-label="Vertical stick direction">
-                <button type="button" role="radio" data-vert="standard" aria-checked="true" class="on">STICK UP</button>
-                <button type="button" role="radio" data-vert="inverted" aria-checked="false">STICK DOWN</button>
+          <header class="sheet-head">
+            <div class="where">
+              <span id="b-mark" class="mark"></span>
+              <div>
+                <h2 id="b-strip"></h2>
+                <p id="b-note" class="typed"></p>
               </div>
             </div>
-            <div class="set-row">
-              <span class="set-name">STEER WITH</span>
-              <div class="seg" role="radiogroup" aria-label="Which thumb steers">
-                <button type="button" role="radio" data-steer="left" aria-checked="true" class="on">LEFT THUMB</button>
-                <button type="button" role="radio" data-steer="right" aria-checked="false">RIGHT THUMB</button>
+            <dl class="facts">
+              <div><dt>Wind</dt><dd id="b-wind"></dd></div>
+              <div><dt>Standing</dt><dd id="b-standing"></dd></div>
+              <div><dt>Cash</dt><dd id="b-cash"></dd></div>
+            </dl>
+            <button id="b-settings" class="btn quiet" type="button">Settings</button>
+          </header>
+          <div class="sheet-body">
+            <section class="offers" aria-label="Freight waiting">
+              <div class="col-head">
+                <h3>Freight waiting</h3>
+                <button id="b-workshop" class="btn quiet" type="button" hidden>Workshop</button>
               </div>
-            </div>
-            <div class="set-row">
-              <span class="set-name">HOVER ASSIST</span>
-              <div class="seg" role="radiogroup" aria-label="Hover assist">
-                <button type="button" role="radio" data-assist="on" aria-checked="true" class="on">ON</button>
-                <button type="button" role="radio" data-assist="off" aria-checked="false">OFF</button>
+              <ul id="b-offers"></ul>
+            </section>
+            <section class="loadsheet" aria-label="Load sheet">
+              <div class="col-head">
+                <h3>Load sheet</h3>
+                <p id="b-weight" class="typed"></p>
               </div>
-            </div>
-            <div class="set-row">
-              <span class="set-name">SOUND</span>
-              <div class="seg">
-                <button type="button" id="btn-sound" class="on">ON</button>
-                <button type="button" id="btn-voice" class="on">RADIO VOICE</button>
+              <div class="load-grid">
+                <div class="hold-wrap">
+                  <span class="hold-end">Nose</span>
+                  <div id="b-hold" class="hold" role="group" aria-label="Hold, seen from above"></div>
+                  <span class="hold-end">Tail</span>
+                </div>
+                <div class="load-facts">
+                  <div id="b-item" class="item-panel"></div>
+                  <div class="run">
+                    <div class="run-head"><span>Takeoff run</span><b id="b-run-n"></b></div>
+                    <div class="run-bar"><i id="b-run-fill"></i></div>
+                    <p id="b-run-note" class="typed"></p>
+                  </div>
+                  <p id="b-balance" class="balance"></p>
+                </div>
               </div>
-            </div>
-            <p class="muted">Keyboard: arrows / WASD steer and climb · Shift / Ctrl speed (in a hover: reel in / let out) · Space hover &amp; hoist (on a fire: drop) · F drop · Esc pause</p>
+              <button id="b-go" class="btn primary go" type="button"><span id="b-go-main">Take off</span><small id="b-go-sub"></small></button>
+            </section>
           </div>
         </div>
       </section>
 
-      <!-- ===== DEBRIEF ===== -->
-      <section id="debrief" class="screen overlay hidden" aria-label="Debrief">
-        <div class="sheet debrief">
-          <div class="db-main">
-            <div id="db-headline" class="db-headline">RESCUE COMPLETE</div>
-            <div id="db-mission" class="db-mission"></div>
-            <div id="db-stars" class="db-stars" aria-label="Stars"></div>
-            <div id="db-score" class="db-score"></div>
-            <ul id="db-lines" class="db-lines"></ul>
+      <!-- ===== FLIGHT ===== -->
+      <div id="hud" class="hud" hidden>
+        <button id="dest" class="placard dest" type="button">
+          <span id="dest-mark" class="mark"></span>
+          <span class="dest-text"><b id="dest-name"></b><span id="dest-info"></span></span>
+          <svg id="dest-arrow" class="dest-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 20 21 12 16 4 21Z" /></svg>
+        </button>
+        <div id="notice" class="notice" role="status" aria-live="polite"></div>
+        <div class="hud-tr">
+          <div class="placard mapbox">
+            <canvas id="minimap" aria-hidden="true"></canvas>
+            <span id="wind-read" class="wind-read"></span>
           </div>
-          <div class="db-side">
-            <div id="db-compare" class="db-compare"></div>
-            <div id="db-unlocks" class="db-unlocks"></div>
-            <div class="sheet-actions">
-              <button id="btn-db-next" class="launch-btn" type="button">NEXT RESCUE</button>
-              <button id="btn-db-again" class="ghost-btn" type="button">FLY IT AGAIN</button>
-              <button id="btn-db-menu" class="ghost-btn" type="button">EMERGENCY CALLS</button>
-            </div>
+          <button id="btn-pause" class="placard pause" type="button" aria-label="Pause">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+          </button>
+        </div>
+        <div class="inst placard" aria-hidden="true">
+          <div class="inst-cell inst-speed">
+            <span class="lab">Speed km/h</span>
+            <b id="i-speed">0</b>
+            <div class="tape"><i id="i-stall" class="tape-stall"></i><i id="i-safe" class="tape-safe"></i><i id="i-needle" class="tape-needle"></i></div>
+          </div>
+          <div class="inst-cell inst-height">
+            <span class="lab">Height m</span>
+            <b id="i-height">0</b>
+          </div>
+          <div class="inst-cell inst-climb">
+            <span class="lab">Climb m/s</span>
+            <b id="i-vsn">0.0</b>
+            <div class="vsi"><i class="vsi-soft"></i><i class="vsi-zero"></i><i id="i-vs" class="vsi-needle"></i></div>
+          </div>
+          <div class="inst-cell inst-hold">
+            <span class="lab">Hold</span>
+            <div id="i-hold" class="mini-hold"></div>
+          </div>
+        </div>
+        <button id="btn-action" class="btn action" type="button" hidden></button>
+        <p id="coach" class="coach" hidden></p>
+        <div id="stick-zone" class="stick-zone"><div id="stick-knob" class="stick-knob"></div><span class="ctl-lab">Stick</span></div>
+        <div id="throttle" class="throttle">
+          <div id="thr-track" class="thr-track" role="slider" aria-label="Power lever" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <i class="thr-brake"></i>
+            <i id="thr-fill" class="thr-fill"></i>
+            <span id="thr-knob" class="thr-knob"></span>
+          </div>
+          <span class="ctl-lab">Power</span>
+        </div>
+      </div>
+
+      <!-- ===== PAPERWORK: receipt and wreck report ===== -->
+      <section id="paper" class="screen paper" hidden aria-label="Paperwork">
+        <div class="slip">
+          <header class="slip-head">
+            <p id="p-kind" class="typed"></p>
+            <h2 id="p-title"></h2>
+            <p id="p-sub" class="typed"></p>
+          </header>
+          <table class="lines"><tbody id="p-lines"></tbody><tfoot><tr><th id="p-total-label" scope="row"></th><td></td><td id="p-total"></td></tr></tfoot></table>
+          <div id="p-stamp" class="stamp" aria-hidden="true"></div>
+          <p id="p-standing" class="p-standing"></p>
+          <p id="p-opened" class="p-opened" hidden></p>
+          <button id="p-ok" class="btn primary" type="button"></button>
+        </div>
+      </section>
+
+      <!-- ===== WORKSHOP ===== -->
+      <section id="workshop" class="screen overlay" hidden aria-label="Workshop">
+        <div class="form">
+          <header class="form-head">
+            <h2>Workshop</h2>
+            <p id="w-cash" class="typed"></p>
+          </header>
+          <ul id="w-list" class="jobs"></ul>
+          <button id="w-close" class="btn primary" type="button">Done</button>
+        </div>
+      </section>
+
+      <!-- ===== PAUSE AND SETTINGS ===== -->
+      <section id="pause" class="screen overlay" hidden aria-label="Settings">
+        <div class="form">
+          <header class="form-head">
+            <h2 id="s-title">Paused</h2>
+          </header>
+          <div class="opts">
+            <div class="opt"><span id="o-steer">Stick under</span><div class="seg" role="group" aria-labelledby="o-steer"><button type="button" data-opt="steer" data-val="left">Left thumb</button><button type="button" data-opt="steer" data-val="right">Right thumb</button></div></div>
+            <div class="opt"><span id="o-vert">Stick up</span><div class="seg" role="group" aria-labelledby="o-vert"><button type="button" data-opt="verticalMode" data-val="standard">Climbs</button><button type="button" data-opt="verticalMode" data-val="inverted">Dives</button></div></div>
+            <div class="opt"><span id="o-assist">Landing assist</span><div class="seg" role="group" aria-labelledby="o-assist"><button type="button" data-opt="assist" data-val="on">On</button><button type="button" data-opt="assist" data-val="off">Off</button></div></div>
+            <div class="opt"><span id="o-sound">Sound</span><div class="seg" role="group" aria-labelledby="o-sound"><button type="button" data-opt="sound" data-val="on">On</button><button type="button" data-opt="sound" data-val="off">Off</button></div></div>
+          </div>
+          <p id="s-keys" class="typed keys">Keys: arrows or WASD fly, E and Q move the lever, Esc pauses.</p>
+          <div class="form-actions">
+            <button id="s-resume" class="btn primary" type="button">Resume</button>
+            <button id="s-quit" class="btn quiet" type="button" hidden>Back to the title</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== CONFIRM ===== -->
+      <section id="confirm" class="screen overlay" hidden aria-label="Confirm">
+        <div class="form small">
+          <h2 id="c-title"></h2>
+          <p id="c-text"></p>
+          <div class="form-actions">
+            <button id="c-yes" class="btn primary danger" type="button"></button>
+            <button id="c-no" class="btn quiet" type="button">Keep flying</button>
           </div>
         </div>
       </section>

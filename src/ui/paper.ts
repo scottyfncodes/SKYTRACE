@@ -1,0 +1,67 @@
+/**
+ * The paperwork: a delivery receipt or a wreck report, as a slip of paper
+ * with a rubber stamp on it.
+ */
+import { standingOf, standingTitle, toNextStanding, type Company } from '../freight/company';
+import { GRADE, WRECK_WORDS, type Bill, type Line, type Receipt } from '../freight/ledger';
+import { STRIP_BY_ID } from '../world/worldData';
+import { $, esc, money } from './dom';
+
+function lines(rows: readonly Line[]): string {
+  return rows.map((l) => `<tr><th scope="row">${esc(l.label)}</th><td class="note">${esc(l.note ?? '')}</td><td class="amt${l.amount < 0 ? ' neg' : ''}">${money(l.amount)}</td></tr>`).join('');
+}
+
+function stamp(text: string, sub: string, tone: 'good' | 'bad' | ''): void {
+  const el = $('p-stamp');
+  el.className = `stamp ${tone}`;
+  el.innerHTML = `${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}`;
+  // restart the animation: the stamp comes down once the slip is in front of you
+  void el.offsetWidth;
+  el.classList.add('thump');
+}
+
+function total(label: string, n: number): void {
+  $('p-total-label').textContent = label;
+  const el = $('p-total');
+  el.textContent = money(n);
+  el.className = n < 0 ? 'neg' : '';
+}
+
+function standingLine(c: Company): string {
+  const level = standingOf(c);
+  const togo = toNextStanding(c);
+  return togo > 0 ? `${standingTitle(level)}. ${togo} more ${togo === 1 ? 'delivery' : 'deliveries'} to ${standingTitle(level + 1)}.` : `${standingTitle(level)}. There is nobody the valley trusts more.`;
+}
+
+export function showReceipt(r: Receipt, c: Company): void {
+  const strip = STRIP_BY_ID[r.strip];
+  $('p-kind').textContent = r.delivered ? 'Delivery receipt' : 'Arrival';
+  $('p-title').textContent = strip.name;
+  const bounced = r.bounces ? `, ${r.bounces} ${r.bounces === 1 ? 'bounce' : 'bounces'}` : '';
+  $('p-sub').textContent = r.delivered ? `${r.delivered} ${r.delivered === 1 ? 'load' : 'loads'} handed over${bounced}` : `Nothing aboard for here${bounced}`;
+  $('p-lines').innerHTML = lines(r.lines);
+  total(r.total >= 0 ? 'Paid' : 'Owed', r.total);
+  if (r.grade) stamp(GRADE[r.grade].stamp, GRADE[r.grade].line, r.grade === 'greaser' || r.grade === 'smooth' ? 'good' : r.grade === 'hard' ? 'bad' : '');
+  else $('p-stamp').className = 'stamp';
+  $('p-stamp').hidden = !r.grade;
+  $('p-standing').textContent = standingLine(c);
+  const opened = $('p-opened');
+  opened.hidden = r.opened.length === 0;
+  opened.textContent = r.opened.length ? `Now open to you: ${r.opened.join(', ')}.` : '';
+  $('p-ok').textContent = 'To the freight board';
+  $('paper').hidden = false;
+}
+
+export function showBill(b: Bill, c: Company): void {
+  $('p-kind').textContent = 'Wreck report';
+  $('p-title').textContent = WRECK_WORDS[b.why];
+  $('p-sub').textContent = 'The pilot walked away. The freight did not.';
+  $('p-lines').innerHTML = lines(b.lines);
+  total('Owed', b.total);
+  $('p-stamp').hidden = false;
+  stamp('Written off', '', 'bad');
+  $('p-standing').textContent = c.cash < 0 ? `The outfit is ${money(-c.cash)} in the red. Deliveries pay it down.` : standingLine(c);
+  $('p-opened').hidden = true;
+  $('p-ok').textContent = `Back to ${STRIP_BY_ID[c.at].name}`;
+  $('paper').hidden = false;
+}
