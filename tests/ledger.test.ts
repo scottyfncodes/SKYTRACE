@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../src/freight/cargo';
 import { START_CASH, newCompany, standingOf } from '../src/freight/company';
-import { CHAIN_MAX, FUEL, GREASER_BONUS, LOSS, REBUILD, RECOVERY, TOW, chainBonus, gradeOf, settle, tow, worth, wreck, type FlightLog } from '../src/freight/ledger';
+import { CHAIN_MAX, FUEL, GRADE, GRADE_ROAD, GREASER_BONUS, LOSS, REBUILD, RECOVERY, RIGHTING, ROAD_FUEL, TOW, chainBonus, gradeOf, gradeWords, loseLoad, settle, settleRoad, stopGradeOf, tow, worth, wreck, type FlightLog } from '../src/freight/ledger';
 
 let id = 1;
-const load = (over: Partial<Item> = {}): Item => ({ id: id++, name: 'Crate', trait: 'rigid', mass: 100, to: 'quarry', from: 'airfield', pay: 100, rush: 0, age: 60, cell: id % 6, strapped: true, condition: 1, slide: 0, slideV: 0, slosh: 0, sloshV: 0, stress: 0, ...over });
+const load = (over: Partial<Item> = {}): Item => ({ id: id++, name: 'Crate', trait: 'rigid', mass: 100, to: 'quarry', from: 'airfield', pay: 100, rush: 0, age: 60, cell: id % 6, strapped: true, condition: 1, slide: 0, slideV: 0, sway: 0, swayV: 0, slosh: 0, sloshV: 0, stress: 0, ...over });
 const flight = (over: Partial<FlightLog> = {}): FlightLog => ({ airTime: 60, worst: { vs: 1.2, side: 0 }, bounces: 0, ...over });
 const amount = (r: { lines: { label: string; amount: number }[] }, label: string): number | undefined => r.lines.find((l) => l.label === label)?.amount;
 
@@ -110,6 +110,71 @@ describe('a delivery', () => {
   });
 });
 
+describe('a delivery by road', () => {
+  it('grades the stop by the hardest braking on the way into it, in a driver\'s words', () => {
+    expect(stopGradeOf(1.5)).toBe('greaser');
+    expect(stopGradeOf(3)).toBe('smooth');
+    expect(stopGradeOf(4.5)).toBe('firm');
+    expect(stopGradeOf(7)).toBe('hard');
+    expect(gradeWords('truck', 'greaser')).toBe(GRADE_ROAD.greaser);
+    expect(gradeWords('heron', 'greaser')).toBe(GRADE.greaser);
+    expect(GRADE_ROAD.greaser.stamp).not.toBe(GRADE.greaser.stamp);
+  });
+
+  it('pays the same freight the same money, burns less fuel a second, and says how it came', () => {
+    const c = newCompany();
+    c.vehicle = 'truck';
+    c.items = [load({ pay: 100, to: 'village' }), load({ pay: 300, to: 'quarry' })];
+    const r = settleRoad(c, { driveTime: 100, stop: 3 }, 'village');
+    expect(r.vehicle).toBe('truck');
+    expect(r.place).toBe('village');
+    expect(r.grade).toBe('smooth');
+    expect(r.delivered).toBe(1);
+    expect(amount(r, 'Fuel')).toBe(-Math.round(100 * ROAD_FUEL));
+    expect(ROAD_FUEL).toBeLessThan(FUEL);
+    expect(r.total).toBe(100 - 12);
+    expect(c.at).toBe('village');
+    expect(c.visits.village).toBe(1);
+    expect(c.items.map((i) => i.to)).toEqual(['quarry']);
+  });
+
+  it('adds a bonus for a stop nobody felt, and records it only after a real drive', () => {
+    const c = newCompany();
+    c.items = [load({ pay: 200, to: 'village' })];
+    const r = settleRoad(c, { driveTime: 90, stop: 1.2 }, 'village');
+    expect(amount(r, 'Eased in')).toBe(200 * GREASER_BONUS);
+    expect(c.greasers).toBe(1);
+    // rolling across the yard is not a drive
+    c.items = [load({ pay: 200, to: 'airfield' })];
+    settleRoad(c, { driveTime: 8, stop: 0.5 }, 'airfield');
+    expect(c.greasers).toBe(1);
+  });
+
+  it('charges for what fell off on the way, once, on the next piece of paper', () => {
+    const c = newCompany();
+    c.items = [load({ pay: 100, to: 'village' })];
+    loseLoad(c, { name: 'Roofing iron', pay: 181 });
+    expect(c.losses).toEqual([{ label: 'Roofing iron', amount: -Math.round(181 * LOSS) }]);
+    const r = settleRoad(c, { driveTime: 50, stop: 3 }, 'village');
+    expect(r.lines.find((l) => l.label === 'Roofing iron')).toMatchObject({ note: 'Lost on the road', amount: -91 });
+    expect(r.total).toBe(100 - 91 - 6);
+    expect(c.losses).toEqual([]);
+    // what fell off was never handed over: it earns no standing
+    expect(c.standingPts).toBe(1);
+  });
+
+  it('an arrival with nothing for here still pays for the fuel and the wear', () => {
+    const c = newCompany();
+    c.wear = 12;
+    c.items = [load({ to: 'quarry' })];
+    const r = settleRoad(c, { driveTime: 100, stop: null }, 'village');
+    expect(r.delivered).toBe(0);
+    expect(r.grade).toBeNull();
+    expect(r.total).toBe(-12 - 12);
+    expect(c.items).toHaveLength(1);
+  });
+});
+
 describe('a wreck', () => {
   it('loses the freight and pays for it, the recovery and the rebuild, and ends the run', () => {
     const c = newCompany();
@@ -127,6 +192,25 @@ describe('a wreck', () => {
     expect(c.at).toBe('airfield');
     expect(c.legs).toBe(1);
     expect(b.lines[2].note).toBe('Trucked back to Varrow Airfield');
+  });
+
+  it('on the road costs the freight, the winch and the repairs, less than an aeroplane, and goes back to the yard it left', () => {
+    const c = newCompany();
+    c.at = 'quarry';
+    c.vehicle = 'truck';
+    c.streak = 2;
+    c.items = [load({ pay: 300 })];
+    loseLoad(c, { name: 'Empty drums', pay: 95 });
+    const b = wreck(c, 'rolled', 'truck');
+    expect(b.vehicle).toBe('truck');
+    expect(b.lines.map((l) => [l.label, l.amount])).toEqual([['Crate', -150], ['Empty drums', -48], ['Recovery', -RECOVERY], ['Repairs', -RIGHTING]]);
+    expect(b.lines[2].note).toBe('Winched out, towed to Harrow Quarry');
+    expect(RIGHTING).toBeLessThan(REBUILD);
+    expect(c.at).toBe('quarry');
+    expect(c.items).toEqual([]);
+    expect(c.losses).toEqual([]);
+    expect(c.streak).toBe(0);
+    expect(c.vehicle).toBe('truck');
   });
 
   it('can put the outfit in debt, and it can still fly', () => {

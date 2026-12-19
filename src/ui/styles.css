@@ -348,6 +348,20 @@ button:focus-visible,
   letter-spacing: 0.04em;
   text-transform: uppercase;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* wording that only fits a wide header */
+.w-short {
+  display: none;
+}
+@media (max-width: 960px) {
+  .w-long {
+    display: none;
+  }
+  .w-short {
+    display: inline;
+  }
 }
 .where > div {
   min-width: 0;
@@ -739,6 +753,8 @@ button:focus-visible,
 }
 .load-facts > :last-child {
   margin-bottom: auto;
+  /* (the label face's descenders hang below its line box: keep them from starting a scroll) */
+  padding-bottom: 3px;
 }
 .item-panel {
   min-height: 74px;
@@ -796,6 +812,7 @@ button:focus-visible,
   align-items: baseline;
 }
 .run-head b {
+  white-space: nowrap;
   font: 700 14px/1.2 var(--f-type);
   font-variant-numeric: tabular-nums;
 }
@@ -824,6 +841,9 @@ button:focus-visible,
 .run.over .run-head b,
 .run.over .typed {
   color: var(--red);
+}
+.run.heed .typed {
+  color: var(--amber);
 }
 .run .typed {
   font-size: 13px;
@@ -1703,15 +1723,50 @@ button:focus-visible,
     inset: -4px 0;
   }
   .run-bar {
-    margin: 2px 0;
+    height: 12px;
+    margin: 1px 0;
+  }
+}
+@media (max-height: 380px) {
+  .hold.bed {
+    --row: 34px;
+    grid-auto-rows: 30px;
   }
 }
 @media (max-width: 760px) and (orientation: landscape) {
+  .sheet-head {
+    gap: var(--s3);
+  }
+  .where h2 {
+    font-size: 19px;
+  }
   .facts {
     gap: var(--s3);
   }
   .hold {
     grid-template-columns: repeat(2, 58px);
+  }
+  /* the stamp takes the whole right of a narrow tag */
+  .tag.aboard .trait,
+  .tag.aboard .tag-to span:last-child {
+    display: none;
+  }
+  .tag.aboard::after {
+    font-size: 13px;
+    padding: 2px 6px 0;
+  }
+  /* the cell and the tag already say what it weighs and where it goes */
+  .item-panel p {
+    display: none;
+  }
+  .item-acts {
+    flex-wrap: nowrap;
+  }
+  .item-acts .chip {
+    flex: 1;
+    padding: 0 var(--s1);
+    font-size: 12px;
+    letter-spacing: 0.04em;
   }
 }
 @media (orientation: portrait) {

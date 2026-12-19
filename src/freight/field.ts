@@ -38,7 +38,7 @@ export function groundAt(x: number, z: number, height: (x: number, z: number) =>
 export const FOOTING: Record<GroundKind, { dry: number; wet: number; roll: number; sink: number; rough: number }> = {
   sealed: { dry: 0.9, wet: 0.62, roll: 0.015, sink: 0, rough: 0 },
   gravel: { dry: 0.62, wet: 0.42, roll: 0.03, sink: 0, rough: 0.1 },
-  dirt: { dry: 0.56, wet: 0.34, roll: 0.045, sink: 0.035, rough: 0.2 },
+  dirt: { dry: 0.56, wet: 0.38, roll: 0.045, sink: 0.035, rough: 0.2 },
   grass: { dry: 0.52, wet: 0.3, roll: 0.07, sink: 0.045, rough: 0.45 },
   sand: { dry: 0.45, wet: 0.45, roll: 0.12, sink: 0.03, rough: 0.3 },
   water: { dry: 0.3, wet: 0.3, roll: 0.5, sink: 0, rough: 1 },

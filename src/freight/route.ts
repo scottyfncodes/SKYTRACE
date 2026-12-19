@@ -4,7 +4,7 @@
  * going and still make what is ahead. Pure, tested.
  */
 import { clamp, lerp, wrapAngle } from '../core/math';
-import { G, bendSpeed, climbSpeed, stoppingDistance, type Load, type TruckInput, type TruckSpec, type TruckTune } from '../vehicle/truck';
+import { G, bendSpeed, climb, stoppingDistance, type Load, type Stall, type TruckInput, type TruckSpec, type TruckTune } from '../vehicle/truck';
 import type { RoadNetwork, Station } from '../world/roads';
 import type { RoadSurface } from '../world/worldData';
 import { FOOTING } from './field';
@@ -65,14 +65,15 @@ export interface Survey {
   bend: number;
   /** The longest it would take to stop from `from` anywhere on it (m). */
   stop: number;
-  /** The slowest it would climb any part of it (m/s; 0: it will not get up). */
+  /** The slowest it would hold a climb on any part of it (m/s; 0: somewhere it will not), and what gives out there. */
   climb: number;
+  stall: Stall | null;
 }
 
 /** What a way asks of a truck with this load in this weather. `from`: the speed stopping is measured from (m/s). */
 export function survey(way: readonly Stretch[], spec: TruckSpec, tune: TruckTune, load: Load, wet: number, from = 60 / 3.6): Survey | null {
   if (!way.length) return null;
-  const s: Survey = { length: way[way.length - 1].at, worst: way[0].surface, up: 0, down: 0, bend: Infinity, stop: 0, climb: Infinity };
+  const s: Survey = { length: way[way.length - 1].at, worst: way[0].surface, up: 0, down: 0, bend: Infinity, stop: 0, climb: Infinity, stall: null };
   for (const w of way) {
     const f = foot(w.surface, wet);
     const mu = f.mu * (w.surface === 'sealed' ? 1 : tune.grip);
@@ -81,7 +82,12 @@ export function survey(way: readonly Stretch[], spec: TruckSpec, tune: TruckTune
     s.down = Math.max(s.down, -w.grade);
     s.bend = Math.min(s.bend, bendSpeed(spec, load, mu, w.radius));
     s.stop = Math.max(s.stop, stoppingDistance(spec, tune, load, { ...f, mu }, from, w.grade));
-    if (w.grade > 0.02) s.climb = Math.min(s.climb, climbSpeed(spec, tune, load, { ...f, mu }, w.grade));
+    if (w.grade > 0.02) {
+      const up = climb(spec, tune, load, { ...f, mu }, w.grade);
+      s.climb = Math.min(s.climb, up.speed);
+      // too heavy is the one to hear about: no run at it cures that
+      if (up.stall && s.stall !== 'pull') s.stall = up.stall;
+    }
   }
   return s;
 }

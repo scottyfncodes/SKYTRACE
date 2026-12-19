@@ -75,9 +75,12 @@ export function buildTrees(hf: HeightField): Forest {
   const geo = mergeGeometries([trunk, canopy], false)!;
   const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 
-  // candidate positions on a jittered grid inside forest bounds
+  // candidate positions on a jittered grid inside forest bounds. Every candidate draws all its
+  // numbers whether or not a tree grows there, so felling for a road or a yard in one place
+  // never moves, resizes or recolours a tree anywhere else: the valley stays the valley.
   const r = rng(4242);
-  const spots: { x: number; z: number; d: number }[] = [];
+  interface Spot { x: number; z: number; d: number; pick: number; h: number; w: number; turn: number; tint: number; autumn: boolean }
+  const spots: Spot[] = [];
   const spacing = 12;
   for (const f of FORESTS) {
     const R = f.r * 1.15;
@@ -85,15 +88,18 @@ export function buildTrees(hf: HeightField): Forest {
       for (let x = f.x - R; x <= f.x + R; x += spacing) {
         const jx = x + (r() - 0.5) * spacing;
         const jz = z + (r() - 0.5) * spacing;
+        const grows = r();
+        const h = 8 + r() * 9;
+        const spot: Spot = { x: jx, z: jz, d: 0, pick: r(), h, w: 3 + r() * 2.2 + h * 0.12, turn: r() * Math.PI * 2, tint: r(), autumn: r() < 0.12 };
         if (Math.abs(jx) > 1190 || Math.abs(jz) > 1190) continue;
-        const d = forestAt(jx, jz);
-        if (d > 0.12 && r() < d * 0.95) spots.push({ x: jx, z: jz, d });
+        spot.d = forestAt(jx, jz);
+        if (spot.d > 0.12 && grows < spot.d * 0.95) spots.push(spot);
       }
     }
   }
-  // de-duplicate overlapping forests roughly by capping count
+  // overlapping forests can grow more than is worth drawing: thin them evenly
   const MAX = 7200;
-  const chosen = spots.length > MAX ? spots.filter((_, i) => i % Math.ceil(spots.length / MAX) === 0) : spots;
+  const chosen = spots.length > MAX ? spots.filter((sp) => sp.pick < MAX / spots.length) : spots;
   const mesh = new THREE.InstancedMesh(geo, material, chosen.length);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -106,20 +112,20 @@ export function buildTrees(hf: HeightField): Forest {
   const CELL = 16;
   const grid = new Map<number, { x: number; z: number; r: number; h: number }[]>();
   const key = (i: number, j: number) => i * 4096 + j;
+  const up = new THREE.Vector3(0, 1, 0);
   chosen.forEach((sp, i) => {
-    const h = 8 + r() * 9;
-    const w = 3 + r() * 2.2 + h * 0.12;
+    const { h, w } = sp;
     const k = key(Math.floor(sp.x / CELL), Math.floor(sp.z / CELL));
     const tree = { x: sp.x, z: sp.z, r: w * 0.6, h: h * 0.85 };
     const list = grid.get(k);
     if (list) list.push(tree);
     else grid.set(k, [tree]);
     p.set(sp.x, hf.sample(sp.x, sp.z) - 0.3, sp.z);
-    q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r() * Math.PI * 2);
+    q.setFromAxisAngle(up, sp.turn);
     s.set(w, h, w);
     m.compose(p, q, s);
     mesh.setMatrixAt(i, m);
-    col.copy(dark).lerp(light, r()).lerp(autumn, r() < 0.12 ? 0.6 : 0);
+    col.copy(dark).lerp(light, sp.tint).lerp(autumn, sp.autumn ? 0.6 : 0);
     col.multiplyScalar(0.85 + 0.3 * sp.d);
     mesh.setColorAt(i, col);
   });

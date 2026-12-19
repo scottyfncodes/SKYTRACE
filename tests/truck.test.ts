@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { EMPTY, FLATBED, G, STOCK, bendSpeed, cgHeight, climbSpeed, parkedTruck, rearShare, stepTruck, stoppingDistance, tipForce, type Footing, type Load, type TruckEnv, type TruckInput, type TruckState } from '../src/vehicle/truck';
+import { EMPTY, FLATBED, G, STOCK, bendSpeed, cgHeight, climb, climbSpeed, parkedTruck, rearShare, stepTruck, stoppingDistance, tipForce, type Footing, type Load, type TruckEnv, type TruckInput, type TruckState } from '../src/vehicle/truck';
 
 const FULL: Load = { mass: 2400, long: 0, lat: 0 };
 const SEALED = { mu: 0.9, roll: 0.015, sink: 0, rough: 0, loose: false };
 const WET_GRAVEL = { mu: 0.42, roll: 0.03, sink: 0, rough: 0.1, loose: true };
 const DIRT = { mu: 0.56, roll: 0.045, sink: 0, rough: 0.2, loose: true };
-const MUD = { mu: 0.34, roll: 0.045, sink: 0.035, rough: 0.2, loose: true };
+const MUD = { mu: 0.38, roll: 0.045, sink: 0.035, rough: 0.2, loose: true };
 
 /** A plane of ground climbing north at `grade`, tilted down to the east at `cross`. */
 function slab(surface: Omit<Footing, 'h' | 'water'>, grade = 0, cross = 0, edge?: (x: number, z: number) => number | null): TruckEnv {
@@ -74,7 +74,7 @@ describe('the flatbed going', () => {
 
   it('downhill in the wet the brakes do less: the grade takes its share of the grip', () => {
     const sum = stoppingDistance(FLATBED, STOCK, FULL, MUD, 12, -0.16);
-    expect(sum).toBeGreaterThan(stoppingDistance(FLATBED, STOCK, FULL, DIRT, 12, -0.16) * 1.25);
+    expect(sum).toBeGreaterThan(stoppingDistance(FLATBED, STOCK, FULL, DIRT, 12, -0.16) * 1.1);
     const hill = slab(MUD, 0.16);
     // pointing down it: yaw pi faces south, the low side
     const s = run({ ...parkedTruck(0, 0, Math.PI, 100), brake: 0, vz: 12, speed: 12 }, { ...idle, brake: 1 }, 30, hill, FULL, (x) => x.speed === 0);
@@ -97,11 +97,19 @@ describe('the flatbed going', () => {
     expect(rearShare(FLATBED, { ...FULL, long: 0.8 }, 0)).toBeGreaterThan(rearShare(FLATBED, { ...FULL, long: -0.8 }, 0));
   });
 
-  it('a full bed will not start up the steepest of the forest track in the mud; dry, it will', () => {
-    expect(climbSpeed(FLATBED, STOCK, FULL, MUD, 0.16)).toBe(0);
-    // on the track's easier grades it still goes
-    expect(climbSpeed(FLATBED, STOCK, FULL, MUD, 0.1)).toBeGreaterThan(3);
+  it('in the mud an empty truck spins on the steepest of the forest track, and weight over the back wheels gets up it', () => {
+    expect(climb(FLATBED, STOCK, EMPTY, MUD, 0.16)).toEqual({ speed: 0, stall: 'grip' });
+    expect(climb(FLATBED, STOCK, FULL, MUD, 0.16).stall).toBeNull();
+    expect(climbSpeed(FLATBED, STOCK, FULL, MUD, 0.16)).toBeGreaterThan(3);
+    // dry, either goes up
+    expect(climbSpeed(FLATBED, STOCK, EMPTY, DIRT, 0.16)).toBeGreaterThan(8);
     expect(climbSpeed(FLATBED, STOCK, FULL, DIRT, 0.16)).toBeGreaterThan(5);
+  });
+
+  it('piled far past what it is rated for, it is the engine that gives out, and no run-up cures that', () => {
+    const piled: Load = { mass: 9600, long: 0, lat: 0 };
+    expect(climb(FLATBED, STOCK, piled, DIRT, 0.16)).toEqual({ speed: 0, stall: 'pull' });
+    expect(climb(FLATBED, STOCK, piled, DIRT, 0.04).stall).toBeNull();
   });
 
   it('reverses when asked, and no faster than a crawl', () => {

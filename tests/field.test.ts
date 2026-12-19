@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { LIGHT_WIND, RATING, SURFACE, THRESHOLD, arrival, departure, groundAt } from '../src/freight/field';
-import { airAt, compass, kmh, meanWind, skyFor, windAt, windCap, windWords, type Sky, type Wind } from '../src/freight/weather';
+import { FOOTING, LIGHT_WIND, RATING, SURFACE, THRESHOLD, arrival, departure, footing, groundAt, groundWord } from '../src/freight/field';
+import { airAt, compass, kmh, meanWind, rainWord, skyFor, wetness, windAt, windCap, windWords, type Sky, type Wind } from '../src/freight/weather';
+import type { GroundKind } from '../src/world/ground';
 import { getHeightField } from '../src/world/terrain';
 import { STRIPS, STRIP_BY_ID, onStrip, stripCoords } from '../src/world/worldData';
 
@@ -150,15 +151,15 @@ describe('weather', () => {
   });
 
   it('blows from where it says: a west wind carries things east', () => {
-    const w = meanWind({ from: 270, speed: 5, gust: 0, haze: 0 });
+    const w = meanWind({ from: 270, speed: 5, gust: 0, haze: 0, rain: 0 });
     expect(w.x).toBeCloseTo(5);
     expect(w.z).toBeCloseTo(0);
-    const n = meanWind({ from: 0, speed: 5, gust: 0, haze: 0 });
+    const n = meanWind({ from: 0, speed: 5, gust: 0, haze: 0, rain: 0 });
     expect(n.z).toBeCloseTo(5);
   });
 
   it('gusts above the mean and never below it', () => {
-    const sky: Sky = { from: 270, speed: 6, gust: 0.5, haze: 0 };
+    const sky: Sky = { from: 270, speed: 6, gust: 0.5, haze: 0, rain: 0 };
     let top = 0;
     for (let t = 0; t < 120; t += 0.25) {
       const w = windAt(sky, t);
@@ -169,16 +170,16 @@ describe('weather', () => {
   });
 
   it('has words for it', () => {
-    expect(windWords({ from: 250, speed: 0.5, gust: 0, haze: 0 })).toBe('Calm');
-    expect(windWords({ from: 270, speed: 3, gust: 0.1, haze: 0 })).toBe('Light W 11 km/h');
-    expect(windWords({ from: 45, speed: 8, gust: 0.4, haze: 0 })).toBe('Strong NE 29 km/h, gusting');
+    expect(windWords({ from: 250, speed: 0.5, gust: 0, haze: 0, rain: 0 })).toBe('Calm');
+    expect(windWords({ from: 270, speed: 3, gust: 0.1, haze: 0, rain: 0 })).toBe('Light W 11 km/h');
+    expect(windWords({ from: 45, speed: 8, gust: 0.4, haze: 0, rain: 0 })).toBe('Strong NE 29 km/h, gusting');
     expect(compass(180)).toBe('S');
     expect(compass(359)).toBe('N');
     expect(kmh(10)).toBe(36);
   });
 
   it('rises where the wind climbs a slope and sinks in the lee', () => {
-    const sky: Sky = { from: 270, speed: 8, gust: 0, haze: 0 };
+    const sky: Sky = { from: 270, speed: 8, gust: 0, haze: 0, rain: 0 };
     const slope = (x: number): number => x * 0.3; // rising to the east: a west wind climbs it
     expect(airAt(sky, 0, 0, 60, 0, slope).y).toBeGreaterThan(1);
     expect(airAt(sky, 0, 0, 60, 0, (x) => -slope(x)).y).toBeLessThan(-1);
@@ -187,7 +188,7 @@ describe('weather', () => {
   });
 
   it('cannot sink through the ground: the last few metres are mostly along it', () => {
-    const sky: Sky = { from: 270, speed: 8, gust: 0, haze: 0 };
+    const sky: Sky = { from: 270, speed: 8, gust: 0, haze: 0, rain: 0 };
     const lee = (x: number): number => -x * 0.3;
     const high = airAt(sky, 0, 0, 40, 0, lee).y;
     const low = airAt(sky, 0, 0, 1.5, 0, lee).y;
@@ -196,6 +197,75 @@ describe('weather', () => {
   });
 
   it('is still when there is no wind', () => {
-    expect(airAt({ from: 0, speed: 0, gust: 0, haze: 0 }, 3, 10, 80, 10, height)).toEqual({ x: 0, y: 0, z: 0 });
+    expect(airAt({ from: 0, speed: 0, gust: 0, haze: 0, rain: 0 }, 3, 10, 80, 10, height)).toEqual({ x: 0, y: 0, z: 0 });
+  });
+});
+
+describe('rain', () => {
+  const legs = Array.from({ length: 60 }, (_, i) => skyFor(i));
+
+  it('leaves the first legs dry, then comes in spells of a few legs with long dry runs between', () => {
+    expect(legs.slice(0, 4).every((s) => s.rain === 0)).toBe(true);
+    const wet = legs.map((s) => s.rain > 0);
+    const share = wet.filter(Boolean).length / wet.length;
+    expect(share).toBeGreaterThan(0.15);
+    expect(share).toBeLessThan(0.45);
+    // spells, not spots: a wet leg has a wet neighbour
+    wet.forEach((w, i) => {
+      if (w && i > 0 && i < wet.length - 1) expect(wet[i - 1] || wet[i + 1], `leg ${i}`).toBe(true);
+    });
+    expect(Math.max(...legs.map((s) => s.rain))).toBeGreaterThan(0.6);
+    for (const s of legs) expect(s.haze).toBeGreaterThanOrEqual(s.rain * 0.5);
+  });
+
+  it('wets the ground quickly: a shower is enough to make a road slick', () => {
+    expect(wetness({ rain: 0 })).toBe(0);
+    expect(wetness({ rain: 0.2 })).toBeGreaterThan(0.3);
+    expect(wetness({ rain: 0.7 })).toBe(1);
+    expect([0, 0.2, 0.5, 0.9].map((rain) => rainWord({ rain }))).toEqual(['', 'Showers', 'Rain', 'Heavy rain']);
+  });
+
+  it('says only the figure where there is no room for the word', () => {
+    expect(windWords({ from: 270, speed: 3, gust: 0.1, haze: 0, rain: 0 }, true)).toBe('W 11 km/h');
+    expect(windWords({ from: 45, speed: 8, gust: 0.4, haze: 0, rain: 0 }, true)).toBe('NE 29 km/h, gusting');
+    expect(windWords({ from: 250, speed: 0.5, gust: 0, haze: 0, rain: 0 }, true)).toBe('Calm');
+  });
+});
+
+describe('what a truck\'s tyres find', () => {
+  const at = (kind: GroundKind, wet: number) => footing({ h: 12, kind, road: null }, wet);
+
+  it('grips best on the sealed road and worse on everything looser', () => {
+    const dry = (['sealed', 'gravel', 'dirt', 'grass', 'sand'] as const).map((k) => at(k, 0).mu);
+    for (let i = 1; i < dry.length; i++) expect(dry[i], String(i)).toBeLessThan(dry[i - 1]);
+    expect(at('sealed', 0).loose).toBe(false);
+    expect(at('gravel', 0).loose).toBe(true);
+    expect(at('dirt', 0).h).toBe(12);
+  });
+
+  it('loses grip in the rain everywhere but sand, and by degrees', () => {
+    for (const k of ['sealed', 'gravel', 'dirt', 'grass'] as const) {
+      expect(at(k, 1).mu, k).toBeLessThan(at(k, 0).mu * 0.75);
+      expect(at(k, 0.5).mu, k).toBeCloseTo((at(k, 0).mu + at(k, 1).mu) / 2);
+    }
+    expect(at('sand', 1).mu).toBe(at('sand', 0).mu);
+  });
+
+  it('turns dirt and grass to something a heavy truck sinks into, and leaves made roads firm', () => {
+    expect(at('dirt', 0).sink).toBe(0);
+    expect(at('dirt', 1).sink).toBeGreaterThan(0.03);
+    expect(at('grass', 1).sink).toBeGreaterThan(at('dirt', 1).sink);
+    expect(at('sealed', 1).sink).toBe(0);
+    expect(at('gravel', 1).sink).toBe(0);
+    expect(FOOTING.grass.rough).toBeGreaterThan(FOOTING.gravel.rough);
+    expect(at('water', 0).water).toBe(true);
+  });
+
+  it('names the ground as it is today: dirt in the rain is mud', () => {
+    expect(groundWord('dirt', 0)).toBe('Dirt');
+    expect(groundWord('dirt', 0.6)).toBe('Mud');
+    expect(groundWord('sealed', 0.6)).toBe('Wet sealed');
+    expect(groundWord('gravel', 0.2)).toBe('Gravel');
+    expect(groundWord('water', 0.9)).toBe('water');
   });
 });

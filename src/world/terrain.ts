@@ -136,9 +136,10 @@ export const STRIP_CUT = 70;
 function stripClearing(x: number, z: number): number {
   let k = 1;
   for (const s of STRIPS) {
-    if (Math.abs(x - s.x) + Math.abs(z - s.z) > s.length + STRIP_CUT * 2 + 80) continue;
+    const cut = s.cut ?? STRIP_CUT;
+    if (Math.abs(x - s.x) + Math.abs(z - s.z) > s.length + cut * 2 + 80) continue;
     const c = stripCoords(s, x, z);
-    const d = Math.hypot(Math.max(0, Math.abs(c.along) - s.length / 2 - STRIP_CUT), Math.max(0, Math.abs(c.across) - s.width / 2 - 10));
+    const d = Math.hypot(Math.max(0, Math.abs(c.along) - s.length / 2 - cut), Math.max(0, Math.abs(c.across) - s.width / 2 - 10));
     k = Math.min(k, smoothstep(4, 20, d));
     // and round the freight shed beside it
     const p = depotPoint(s);

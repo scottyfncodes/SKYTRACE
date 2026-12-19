@@ -89,7 +89,7 @@ describe('the weather', () => {
 
   it('a headwind shortens the takeoff run', () => {
     const calm = flyLeg('airfield', 'quarry');
-    const windy = flyLeg('airfield', 'quarry', { sky: { from: 270, speed: 7, gust: 0, haze: 0 } });
+    const windy = flyLeg('airfield', 'quarry', { sky: { from: 270, speed: 7, gust: 0, haze: 0, rain: 0 } });
     expect(windy.takeoffRoll).toBeLessThan(calm.takeoffRoll * 0.6);
   });
 });

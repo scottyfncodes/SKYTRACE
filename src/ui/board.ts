@@ -104,10 +104,12 @@ export function cgOffset(trim: { long: number; lat: number }, row: number | stri
 }
 
 /** The bar under the load sheet: how much of what there is this load will use. */
-function plan(label: string, value: string, share: number, note: string, over: boolean): void {
+function plan(label: string, value: string, share: number, note: string, over: boolean, heed = false): void {
   const el = document.querySelector<HTMLElement>('.run')!;
   el.classList.toggle('tight', share > 0.7 && !over);
   el.classList.toggle('over', over);
+  // a note to take seriously that is not a refusal
+  el.classList.toggle('heed', heed && !over);
   $('b-run-lab').textContent = label;
   $('b-run-n').textContent = value;
   $('b-run-fill').style.width = `${Math.min(100, share * 100)}%`;
@@ -149,8 +151,13 @@ function planRoad(m: BoardModel, trim: ReturnType<typeof trimOf>): void {
   const s = survey(stretches(roads, roads.route(yard, PLACE_BY_ID[stop].yard!)), FLATBED, tune, trim, wet)!;
   const pct = (g: number): number => Math.round(g * 100);
   const ground = groundWord(s.worst, wet).toLowerCase();
-  if (s.climb === 0) {
-    plan('Stops from 60 km/h', `${Math.round(s.stop)} m`, 1, `It will not climb the ${pct(s.up)}% on ${ground}. Leave something behind.`, true);
+  if (s.stall === 'pull') {
+    plan('Stops from 60 km/h', `${Math.round(s.stop)} m`, 1, `Too heavy for the ${pct(s.up)}% on ${ground}. Leave something behind.`, true);
+    return;
+  }
+  if (s.stall === 'grip') {
+    // wheels that spin on a hill get up it on the speed they brought with them
+    plan('Stops from 60 km/h', `${Math.round(s.stop)} m`, s.stop / STOP_FULL, `${km(s.length)}. No grip on the ${pct(s.up)}% in ${ground}: take a run at it.`, false, true);
     return;
   }
   const hill = s.down > 0.03 && s.down >= s.up ? `, ${pct(s.down)}% down` : s.up > 0.03 ? `, ${pct(s.up)}% up` : ', level';
@@ -167,7 +174,8 @@ export function renderBoard(m: BoardModel): void {
   $('b-mark').innerHTML = ratingMark(p.rating);
   $('b-strip').textContent = p.name;
   $('b-note').textContent = truck || !p.strip ? `${p.road}.` : `${SURFACE_WORD[p.strip.surface]}, ${p.strip.length} m. ${p.strip.note}.`;
-  $('b-wind').textContent = windWords(m.sky);
+  // the full wording where the header has room for it, the figure alone where it has not
+  $('b-wind').innerHTML = `<span class="w-long">${windWords(m.sky)}</span><span class="w-short">${windWords(m.sky, true)}</span>`;
   $('b-sky').textContent = rainWord(m.sky) || (m.sky.haze > 0.3 ? 'Haze' : 'Dry');
   const togo = toNextStanding(c);
   $('b-standing-lab').textContent = togo > 0 ? `Standing, ${togo} to go` : 'Standing';

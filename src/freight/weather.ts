@@ -67,11 +67,12 @@ export const compass = (deg: number): string => POINTS[Math.round((((deg % 360) 
 export const kmh = (ms: number): number => Math.round(ms * 3.6);
 
 /** The wind in words, for the paperwork. */
-export function windWords(sky: Sky): string {
+export function windWords(sky: Sky, brief = false): string {
   const k = kmh(sky.speed);
   if (k < 4) return 'Calm';
   const word = k < 15 ? 'Light' : k < 25 ? 'Fresh' : 'Strong';
-  return `${word} ${compass(sky.from)} ${k} km/h${sky.gust > 0.3 ? ', gusting' : ''}`;
+  // (where there is no room for the word, the figure says it)
+  return `${brief ? '' : `${word} `}${compass(sky.from)} ${k} km/h${sky.gust > 0.3 ? ', gusting' : ''}`;
 }
 
 /** Vertical air is felt up to this far above the ground (m). */

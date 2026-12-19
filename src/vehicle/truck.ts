@@ -183,12 +183,16 @@ export function stoppingDistance(spec: TruckSpec, tune: TruckTune, load: Load, f
   return a <= 0.05 ? Infinity : (v * v) / (2 * a);
 }
 
-/** The speed it settles at, flat out up a grade (m/s). 0: it will not climb it. */
-export function climbSpeed(spec: TruckSpec, tune: TruckTune, load: Load, foot: Pick<Footing, 'mu' | 'roll' | 'sink'>, grade: number): number {
+/** What stops it holding a climb: the tyres spinning, or more weight than the engine pulls. */
+export type Stall = 'grip' | 'pull';
+
+/** Flat out up a grade: the speed it settles at (m/s; 0: it will not hold the climb), and if not, what gives out. */
+export function climb(spec: TruckSpec, tune: TruckTune, load: Load, foot: Pick<Footing, 'mu' | 'roll' | 'sink'>, grade: number): { speed: number; stall: Stall | null } {
   const m = spec.emptyMass + load.mass;
   const need = m * G * (grade + foot.roll + (foot.sink * m) / spec.emptyMass);
   const grip = foot.mu * m * G * rearShare(spec, load, Math.atan(grade));
-  if (need >= Math.min(spec.pull, grip)) return 0;
+  if (need >= spec.pull) return { speed: 0, stall: 'pull' };
+  if (need >= grip) return { speed: 0, stall: 'grip' };
   // power against the hill and the air: solve P = (need + drag v²) v by stepping up
   let v = 0;
   for (let i = 0; i < 80; i++) {
@@ -196,8 +200,9 @@ export function climbSpeed(spec: TruckSpec, tune: TruckTune, load: Load, foot: P
     if ((need + spec.drag * next * next) * next > spec.power * tune.power) break;
     v = next;
   }
-  return v;
+  return { speed: v, stall: null };
 }
+export const climbSpeed = (spec: TruckSpec, tune: TruckTune, load: Load, foot: Pick<Footing, 'mu' | 'roll' | 'sink'>, grade: number): number => climb(spec, tune, load, foot, grade).speed;
 
 /** Share of the weight on the driven axles: more with a load, more with it aft, more going uphill. */
 export function rearShare(spec: TruckSpec, load: Load, pitch: number): number {
