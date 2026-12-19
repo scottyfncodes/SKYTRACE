@@ -46,12 +46,12 @@
               <span id="b-mark" class="mark"></span>
               <div>
                 <h2 id="b-strip"></h2>
-                <p id="b-note" class="typed"></p>
+                <p id="b-note"></p>
               </div>
             </div>
             <dl class="facts">
               <div><dt>Wind</dt><dd id="b-wind"></dd></div>
-              <div><dt>Standing</dt><dd id="b-standing"></dd></div>
+              <div><dt id="b-standing-lab">Standing</dt><dd id="b-standing"></dd></div>
               <div><dt>Cash</dt><dd id="b-cash"></dd></div>
             </dl>
             <button id="b-settings" class="btn quiet" type="button">Settings</button>
@@ -149,8 +149,7 @@
             <h2 id="p-title"></h2>
             <p id="p-sub" class="typed"></p>
           </header>
-          <table class="lines"><tbody id="p-lines"></tbody><tfoot><tr><th id="p-total-label" scope="row"></th><td></td><td id="p-total"></td></tr></tfoot></table>
-          <div id="p-stamp" class="stamp" aria-hidden="true"></div>
+          <table class="lines"><tbody id="p-lines"></tbody><tfoot><tr><th id="p-total-label" scope="row"></th><td class="stamp-cell"><span id="p-stamp" class="stamp" aria-hidden="true"></span></td><td id="p-total"></td></tr></tfoot></table>
           <p id="p-standing" class="p-standing"></p>
           <p id="p-opened" class="p-opened" hidden></p>
           <button id="p-ok" class="btn primary" type="button"></button>

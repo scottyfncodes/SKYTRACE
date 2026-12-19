@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../core/math';
 import { forestAt, type HeightField } from './terrain';
-import { BASE, FORESTS, VILLAGE_HOUSES } from './worldData';
+import { BASE, FORESTS, STRIP_BY_ID, VILLAGE_HOUSES, stripPoint } from './worldData';
 
 /** The forest as it is drawn, and how tall the tree standing at a point is (0: open ground). */
 export interface Forest {
@@ -193,19 +193,18 @@ export function buildProps(hf: HeightField): WorldProps {
   chapel.add(spireBase);
   g.add(place(chapel, hf, -250, 600, 0.3));
 
-  // ---- quarry ----
-  const qy = 720;
-  const qz = 380;
-  const gravel = new THREE.Mesh(new THREE.CircleGeometry(120, 24), mat(0xcdbf9f));
-  gravel.rotation.x = -Math.PI / 2;
-  g.add(place(gravel, hf, qy, qz, 0, -0.25));
+  // ---- quarry: the works stand along the strip, clear of its edges and ends ----
+  const quarry = STRIP_BY_ID.quarry;
+  const along = Math.atan2(-quarry.dz, quarry.dx);
+  const at = (a: number, across: number): { x: number; z: number } => stripPoint(quarry, a, across);
   const crusher = new THREE.Group();
   crusher.add(box(8, 22, 8, 0x7a6f5e));
   const conveyor = box(30, 1.2, 2, 0x5a5047);
   conveyor.position.set(16, 14, 0);
   conveyor.rotation.z = 0.35;
   crusher.add(conveyor);
-  g.add(place(crusher, hf, qy + 40, qz - 30, 0.4));
+  const cr = at(50, -78);
+  g.add(place(crusher, hf, cr.x, cr.z, along + 0.5));
   for (let i = 0; i < 2; i++) {
     const shed = new THREE.Group();
     const roof = box(22, 0.6, 12, 0x6f5f4c);
@@ -222,17 +221,19 @@ export function buildProps(hf: HeightField): WorldProps {
       shed.add(post);
     }
     const back = box(22, 5, 0.4, 0x7d6c57);
-    back.position.z = -6;
+    back.position.z = 6;
     shed.add(back);
     // vehicles parked under cover
     const v = box(5.5, 2.2, 2.4, i === 0 ? 0x3c4a52 : 0x4a4a3c);
     v.position.set(-4 + i * 7, 0, 0);
     shed.add(v);
-    g.add(place(shed, hf, qy - 50 + i * 36, qz + 40, i * 0.2));
+    const sp = at(-34 - i * 30, 54);
+    g.add(place(shed, hf, sp.x, sp.z, along));
   }
-  const spoil = new THREE.Mesh(new THREE.ConeGeometry(30, 16, 10), mat(0xd3c7a8));
-  spoil.position.y = 7;
-  g.add(place(spoil, hf, qy + 85, qz + 95));
+  const spoil = new THREE.Mesh(new THREE.ConeGeometry(26, 14, 10), mat(0xc7b995));
+  spoil.position.y = 6;
+  const heap = at(8, -84);
+  g.add(place(spoil, hf, heap.x, heap.z));
 
   // ---- ridge relay tower ----
   const tower = new THREE.Group();

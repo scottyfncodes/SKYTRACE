@@ -32,7 +32,7 @@ import { buildProps, buildTrees, updateProps, type Forest, type WorldProps } fro
 import { createScene, type SceneBundle } from '../world/scene';
 import { GroundShadow } from '../world/shadow';
 import { buildStrips, type StripView } from '../world/strips';
-import { STRIP_BY_ID, stripAt, stripNamed, stripYaw, type StripDef, type StripId, type Surface } from '../world/worldData';
+import { STRIPS, STRIP_BY_ID, stripAt, stripDistance, stripNamed, stripYaw, type StripDef, type StripId, type Surface } from '../world/worldData';
 import { ChaseCamera } from './camera';
 
 type Mode = 'title' | 'board' | 'flight' | 'paper';
@@ -572,9 +572,17 @@ export class FreightGame {
     if (strip && this.log.airTime > 2) return this.delivered(strip);
     const moved = Math.hypot(p.x - this.start.x, p.z - this.start.z) > 12;
     this.hud.action(!strip ? `Call a tow, ${money(TOW)}` : moved ? 'Back to the freight board' : '');
+    // just off the edge of one: it can still be taxied on
+    if (!strip && STRIPS.some((s) => stripDistance(s, p.x, p.z) < 60)) this.hud.notify('Off the strip: taxi back on', false, 0.5);
   }
 
   private contextAction(): void {
+    // Enter or Space on the title is the big button
+    if (this.mode === 'title' && $('pause').hidden && $('confirm').hidden) {
+      // (a focused button answers the key itself)
+      if (!(document.activeElement instanceof HTMLButtonElement)) $('btn-start').click();
+      return;
+    }
     if (this.mode !== 'flight' || this.paused || this.plane.crashed || this.stopped < 0.7) return;
     const p = this.plane;
     if (stripAt(p.x, p.z, 3)) return this.enterBoard();

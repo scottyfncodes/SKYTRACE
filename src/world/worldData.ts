@@ -53,8 +53,8 @@ export const LAKE = { x: -850, z: 250, r: 130 } as const;
 
 /**
  * Harrow Gorge: a winding canyon cut into the eastern plateau, the Gorge Road
- * along its floor from the quarry up to the old mine. Narrow enough that a
- * helicopter has to fly it, deep enough to hide in.
+ * along its floor from the quarry up to the old mine. Too narrow to turn
+ * round in, and the wind funnels down it.
  */
 export const CANYON = {
   pts: [
@@ -78,7 +78,7 @@ export const CANYON = {
   rimLift: 34,
 } as const;
 
-/** Mount Kell: the snow peak on the north ridge, where the mountain rescues happen. */
+/** Mount Kell: the snow peak on the north ridge, the Kell Shoulder hut strip sits below it. */
 export const PEAK = { x: 260, z: -800, h: 330, r: 230 } as const;
 
 /** Forest blobs (centre, radius, strength). */
@@ -234,11 +234,11 @@ const unit = (x: number, z: number): { dx: number; dz: number } => {
 };
 
 export const STRIPS: readonly StripDef[] = [
-  { id: 'airfield', name: 'Varrow Airfield', place: 'Home', x: -810, z: 760, ...unit(1, 0), length: 240, width: 26, surface: 'tarmac', alt: 45, slope: 0, oneWay: false, rating: 1, note: 'Long, flat, sealed', blend: 60, standing: 1, depot: { along: -6, across: -28 } },
-  { id: 'quarry', name: 'Harrow Quarry', place: 'Quarry', x: 650, z: 363, ...unit(1, 0.25), length: 210, width: 22, surface: 'gravel', alt: 77, slope: 0, oneWay: false, rating: 1, note: 'Gravel, high ground to the east', blend: 40, standing: 1, depot: { along: 20, across: 30 } },
-  { id: 'sands', name: 'Varrow Sands', place: 'Fish camp', x: -655, z: 52, ...unit(-1, 0), length: 190, width: 20, surface: 'sand', alt: 18.5, slope: 0.028, oneWay: false, rating: 2, note: 'Soft sand, the river off the east end', blend: 40, standing: 1, depot: { along: 0, across: -32 } },
+  { id: 'airfield', name: 'Varrow Airfield', place: 'Home', x: -810, z: 760, ...unit(1, 0), length: 240, width: 26, surface: 'tarmac', alt: 45, slope: 0, oneWay: false, rating: 1, note: 'Long and flat', blend: 60, standing: 1, depot: { along: -6, across: -28 } },
+  { id: 'quarry', name: 'Harrow Quarry', place: 'Quarry', x: 650, z: 363, ...unit(1, 0.25), length: 210, width: 22, surface: 'gravel', alt: 77, slope: 0, oneWay: false, rating: 1, note: 'Drops away west, high ground east', blend: 40, standing: 1, depot: { along: 20, across: 30 } },
+  { id: 'sands', name: 'Varrow Sands', place: 'Fish camp', x: -655, z: 52, ...unit(-1, 0), length: 190, width: 20, surface: 'sand', alt: 18.5, slope: 0.028, oneWay: false, rating: 2, note: 'The river off the east end', blend: 40, standing: 1, depot: { along: 0, across: -32 } },
   { id: 'sawmill', name: 'Keld Sawmill', place: 'Sawmill', x: 240, z: -170, ...unit(0.8, -0.6), length: 150, width: 18, surface: 'grass', alt: 73, slope: 0, oneWay: false, rating: 3, note: 'Short, trees at both ends', blend: 30, standing: 2, depot: { along: 0, across: 30 } },
-  { id: 'kell', name: 'Kell Shoulder', place: 'Mountain hut', x: -120, z: -520, ...unit(0, -1), length: 130, width: 18, surface: 'grass', alt: 119, slope: 0.1, oneWay: true, rating: 4, note: 'Uphill in, downhill out, no second try', blend: 34, standing: 3, depot: { along: 30, across: 28 } },
+  { id: 'kell', name: 'Kell Shoulder', place: 'Mountain hut', x: -120, z: -520, ...unit(0, -1), length: 130, width: 18, surface: 'grass', alt: 119, slope: 0.1, oneWay: true, rating: 4, note: 'Uphill in, downhill out, one try', blend: 34, standing: 3, depot: { along: 30, across: 28 } },
 ];
 
 export const STRIP_BY_ID = Object.fromEntries(STRIPS.map((s) => [s.id, s])) as Record<StripId, StripDef>;

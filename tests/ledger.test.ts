@@ -23,7 +23,7 @@ describe('a delivery', () => {
     const c = newCompany();
     c.items = [load({ pay: 100 }), load({ pay: 80, condition: 0.5 }), load({ to: 'sands', pay: 60 })];
     const r = settle(c, flight(), 'quarry');
-    expect(r.lines.slice(0, 2).map((l) => [l.amount, l.note])).toEqual([[100, 'Perfect'], [40, '50%']]);
+    expect(r.lines.slice(0, 2).map((l) => [l.amount, l.note])).toEqual([[100, 'Perfect'], [40, '50% intact']]);
     expect(amount(r, 'Fuel')).toBe(-Math.round(60 * FUEL));
     expect(r.total).toBe(100 + 40 - 18);
     expect(c.cash).toBe(START_CASH + r.total);

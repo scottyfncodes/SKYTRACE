@@ -24,10 +24,13 @@ export interface Wind {
   speed: number;
 }
 
-/** The weather for a leg. The first two are kind; after that it wanders. */
+/** A newcomer's wind is capped at this, rising with every leg flown, until the valley blows as it likes (m/s). */
+export const windCap = (leg: number): number => 3 + leg * 0.5;
+
+/** The weather for a leg. The first two are kind; after that it wanders, and blows harder as the legs add up. */
 export function skyFor(leg: number): Sky {
   if (leg < 2) return { from: 250, speed: 1.5 + leg, gust: 0.1, haze: 0 };
-  const speed = clamp(4.6 + 3.2 * Math.sin(leg * 0.83) + 1.8 * Math.sin(leg * 0.37 + 1.3), 0.5, 9.5);
+  const speed = Math.min(windCap(leg), clamp(4.6 + 3.2 * Math.sin(leg * 0.83) + 1.8 * Math.sin(leg * 0.37 + 1.3), 0.5, 9.5));
   const from = (((250 + 70 * Math.sin(leg * 0.41) + 150 * Math.sin(leg * 0.13 + 2)) % 360) + 360) % 360;
   const gust = clamp((0.15 + 0.3 * (0.5 + 0.5 * Math.sin(leg * 1.7 + 0.5))) * (speed / 6), 0, 0.6);
   const haze = clamp(0.5 * Math.sin(leg * 0.29 + 4) + 0.1, 0, 0.55);

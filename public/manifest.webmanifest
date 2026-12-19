@@ -1,11 +1,22 @@
 {
-  "name": "SKYTRACE · Search & Rescue",
+  "name": "SKYTRACE: FREIGHT",
   "short_name": "SKYTRACE",
-  "description": "Plan the rescue. Fly the mission. Lower the basket. Bring people home.",
+  "description": "Load a bush plane, mind the weight and the wind, and put it down on five strips that get shorter and steeper.",
   "start_url": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#3f8fdc",
-  "theme_color": "#1f6fc0",
-  "icons": [{ "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml" }, { "src": "./icon-180.png", "sizes": "180x180", "type": "image/png" }]
+  "background_color": "#171b1e",
+  "theme_color": "#171b1e",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "./icon-180.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    }
+  ]
 }

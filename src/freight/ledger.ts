@@ -15,7 +15,7 @@ export const GRADE: Record<Grade, { stamp: string; line: string }> = {
   greaser: { stamp: 'GREASER', line: 'Nobody felt it' },
   smooth: { stamp: 'SMOOTH', line: 'A tidy arrival' },
   firm: { stamp: 'FIRM', line: 'They knew they had landed' },
-  hard: { stamp: 'HARD', line: 'The undercarriage will remember it' },
+  hard: { stamp: 'HARD', line: 'The legs will remember it' },
 };
 
 /** Grade an arrival by how fast it met the ground (m/s) and how far sideways it was going. */
@@ -65,7 +65,7 @@ export const chainBonus = (streak: number): number => CHAIN_STEP * Math.min(CHAI
 /** What a load pays in the state it arrived in. */
 export const worth = (it: Pick<Item, 'pay' | 'condition'>): number => (it.condition < RUINED ? 0 : Math.round(it.pay * it.condition));
 
-const conditionNote = (c: number): string => (c < RUINED ? 'Ruined' : c >= 0.995 ? 'Perfect' : `${Math.round(c * 100)}%`);
+const conditionNote = (c: number): string => (c < RUINED ? 'Ruined' : c >= 0.995 ? 'Perfect' : `${Math.round(c * 100)}% intact`);
 
 /**
  * Settle an arrival at a strip: hand over what was for here, pay for the

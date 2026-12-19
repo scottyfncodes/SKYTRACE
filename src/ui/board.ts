@@ -69,7 +69,7 @@ function itemPanel(h: HoldSpec, m: BoardModel): string {
   const warn = TRAIT[it.trait].warn;
   const from = it.from === m.strip.id && m.offers.includes(it);
   return `<p class="item-name"><span>${esc(it.name)}</span>${traitLabel(it)}</p>
-    <p class="typed">${m.refusal ? esc(m.refusal) : `${it.mass} kg for ${esc(stripNamed(it.to).name)}. ${it.strapped ? (warn ? `${warn}.` : 'Tied down.') : 'Loose: it slides under power and braking.'}`}</p>
+    <p>${m.refusal ? esc(m.refusal) : `${it.mass} kg for ${esc(stripNamed(it.to).name)}. ${it.strapped ? (warn ? `${warn}.` : 'Tied down.') : 'Loose: it slides under power and braking.'}`}</p>
     <div class="item-acts">
       <button class="chip${it.strapped ? ' on' : ''}" type="button" data-strap="${it.id}" aria-pressed="${it.strapped}">${it.strapped ? 'Strapped' : 'Strap down'}</button>
       ${from ? `<button class="chip" type="button" data-back="${it.id}">Put back</button>` : ''}
@@ -94,7 +94,8 @@ export function renderBoard(m: BoardModel): void {
   $('b-note').textContent = `${SURFACE_WORD[s.surface]}, ${s.length} m. ${s.note}.`;
   $('b-wind').textContent = windWords(m.sky);
   const togo = toNextStanding(c);
-  $('b-standing').textContent = togo > 0 ? `${standingTitle(level)} (${togo} to go)` : standingTitle(level);
+  $('b-standing-lab').textContent = togo > 0 ? `Standing, ${togo} to go` : 'Standing';
+  $('b-standing').textContent = standingTitle(level);
   const cash = $('b-cash');
   cash.textContent = money(c.cash);
   cash.classList.toggle('neg', c.cash < 0);

@@ -46,7 +46,6 @@ export interface LegOptions {
   /** Fly the approach at this multiple of the stall speed. */
   approach?: number;
   assist?: boolean;
-  trace?: (t: number, phase: string, p: PlaneState, inp: PlaneInput) => void;
 }
 
 const DT = 1 / 60;
@@ -144,7 +143,6 @@ export function flyLeg(from: StripId, to: StripId, o: LegOptions = {}): LegResul
     p = stepPlane(p, inp, DT, env, HERON, tune, trim);
     stepHold(hold, items, { aLong: p.aLong, jolt: p.jolt, shake: p.shake, roll: p.roll }, DT);
     t += DT;
-    o.trace?.(t, phase, p, inp);
     if (!p.onGround) airTime += DT;
     if (p.event) {
       events.push(p.event);

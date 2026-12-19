@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, fbm, rng } from '../core/math';
 import { canyonDist, forestAt, getHeightField, TERRAIN_SEGMENTS, type HeightField } from './terrain';
 import { tintFarmland } from './countryside';
-import { CANYON, ROADS, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, type Pt } from './worldData';
+import { CANYON, ROADS, STRIPS, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, stripDistance, type Pt, type Surface } from './worldData';
 
 export const PALETTE = {
   skyTop: 0x3f8fdc,
@@ -95,6 +95,14 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   return { renderer, scene, camera, terrain, heightField, clouds, update, setVisibility };
 }
 
+/** What the ground looks like round a strip of each surface: how far it reaches (m), its colour, and how much of the grass it hides. */
+const YARD: Record<Surface, { reach: number; color: number; cover: number }> = {
+  tarmac: { reach: 26, color: 0x8fbf52, cover: 0.7 },
+  gravel: { reach: 85, color: 0xc7b995, cover: 0.95 },
+  grass: { reach: 22, color: 0x9cc457, cover: 0.75 },
+  sand: { reach: 34, color: 0xe0d39f, cover: 0.9 },
+};
+
 function buildTerrain(hf: HeightField): THREE.Mesh {
   const seg = TERRAIN_SEGMENTS;
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
@@ -152,6 +160,14 @@ function buildTerrain(hf: HeightField): THREE.Mesh {
         c.lerp(scratch, wall);
         if (cd < CANYON.floor + 4) c.lerp(dust, 0.75);
       }
+    }
+    // the worn ground round a strip: the quarry's yard, the beach at the sands, mown grass elsewhere
+    for (const st of STRIPS) {
+      const yard = YARD[st.surface];
+      const d = stripDistance(st, x, z);
+      if (d > yard.reach + 30) continue;
+      const ragged = yard.reach * (0.75 + 0.5 * v);
+      c.lerp(scratch.setHex(yard.color), smoothstepN(ragged, ragged * 0.45, d) * yard.cover);
     }
     // gentle valley shading for a diorama feel
     c.multiplyScalar(0.92 + 0.12 * clamp(h / 120, 0, 1));

@@ -155,6 +155,11 @@ export function easeTo(cur: number, target: number, k: number, maxRate: number, 
 /** How many empty aeroplanes this one weighs. */
 export const massRatio = (spec: PlaneSpec, load: Load): number => (spec.emptyMass + load.mass) / spec.emptyMass;
 
+/** Side-to-side imbalance up to this is trimmed out and not felt (the load sheet calls it balanced). */
+export const LAT_TRIM = 0.3;
+/** How far a lopsided load leans the aeroplane, hands off (rad, positive right). */
+export const leanOf = (load: Load): number => Math.sign(load.lat) * Math.max(0, Math.abs(load.lat) - LAT_TRIM) * 0.32;
+
 /** The speeds that matter with this load (m/s): where it stops flying, and where it will leave the ground. */
 export function speeds(spec: PlaneSpec, load: Load): { stall: number; rotate: number } {
   const tail = Math.max(0, load.long);
@@ -198,7 +203,7 @@ function fly(s: PlaneState, inp: PlaneInput, dt: number, env: PlaneEnv, spec: Pl
 
   // bank: eased, self-levelling; a load off to one side leans it that way
   const rollCmd = clamp(inp.roll, -1, 1);
-  const targetRoll = clamp(rollCmd * spec.maxRoll + load.lat * 0.22 * (1 - 0.5 * Math.abs(rollCmd)), -1.15, 1.15);
+  const targetRoll = clamp(rollCmd * spec.maxRoll + leanOf(load) * (1 - 0.5 * Math.abs(rollCmd)), -1.15, 1.15);
   s.roll = easeTo(s.roll, targetRoll, 5.5 * q, spec.rollRate / Math.sqrt(mu), dt);
 
   // nose: tail-heavy is quick and wants to rear up when slow; nose-heavy will not come up

@@ -1,14 +1,22 @@
 # SKYTRACE: FREIGHT
 
-The direction for turning SkyTrace into a freight game. Nothing here is built yet. Status: second draft, revised after feedback; awaiting approval of Phase 1.
+The direction for turning SkyTrace into a freight game, and the record of what has been built.
 
-**Decided so far**
+**Status: Phase 1, First Freight, is built and live.** The Heron flies freight between five strips on the Varrow Basin map. Phase 2, the flatbed, is next.
+
+**Decided**
 
 - Fire and rescue are removed, along with the helicopter and the hoist cable. Freight replaces the game outright; there is no "Classic" mode.
-- Three vehicle classes: planes, trucks, boats.
+- Three vehicle classes: planes, trucks, boats. One of each first (bush plane, six-wheel flatbed, beaching landing craft), then variants.
 - Difficulty comes from three things: the terrain, the weather and the payload.
+- The design law is "nothing stops" (section 2). A delivery is a manoeuvre you commit to.
+- Physics stay readable. Weight and balance must change how every vehicle handles.
+- The long game is a freight network where hired crews replay the routes you proved.
+- The 8 km map is not a prerequisite for proving any vehicle.
 
-## 1. What exists today, and what happens to it
+## 1. What existed before Freight, and what happened to it
+
+This section is the audit as written before Phase 1. What was actually kept and removed is in section 8.
 
 A mobile-first browser game (TypeScript, Vite, Three.js, no backend, GitHub Pages). About 10,000 lines, 176 passing tests, no asset files: every mesh is built in code and every sound is synthesised. Ten rescue and wildfire missions on one 2.4 km map, the Varrow Basin.
 
@@ -149,20 +157,27 @@ Each phase is one or two merged pull requests and leaves a playable build on the
 
 | Phase | What ships | The question it answers |
 | --- | --- | --- |
-| **1. First Freight** | The Heron on the current map. Player-flown takeoff and landing, weight and balance, a gentle stall, wind that matters, five strips of rising difficulty, four cargo traits, loading, receipts, cash, back-hauls. Fire, rescue, the helicopter and the hoist are deleted. | Is flying a loaded plane into a short strip fun on a phone? |
+| **1. First Freight** (built) | The Heron on the current map. Player-flown takeoff and landing, weight and balance, a gentle stall, wind that matters, five strips of rising difficulty, four cargo traits, loading, receipts, cash, back-hauls. Fire, rescue, the helicopter and the hoist are deleted. | Is flying a loaded plane into a short strip fun on a phone? |
 | **2. Trucks** | The flatbed on the existing roads. Surfaces, grades, rain and mud, rollover. Jobs that go plane then truck. The working day and the ledger. | Does the same cargo feel like a different problem on wheels? |
 | **3. Boats** | The landing craft on the existing river and lake. Current, river level, draught, chop. Three-vehicle jobs. The waybill interface. | Is choosing the vehicle a decision worth making? |
 | **4. The Country** | The 8 km map in four districts. Moving weather fronts, rising and sinking air on the ridges, rated strips and roads. The Pelican, with drops and snatches. | Do terrain and weather carry the difficulty on their own? |
 | **5. The Network** | Proven routes run by hired crews. Build projects that change the map. The Albatross carrying a truck. A second truck and a second boat. Seasons. | Do you want one more day? |
 
+### Phase 1 as built
+
+What shipped matches the row above, with these differences worth knowing before Phase 2:
+
+- **Removed outright.** All rescue, fire, hoist, helicopter, crew and loadout code is gone. So are the jet boat and the trail bike: neither was a truck or a landing craft, and carrying them unused was worse than rebuilding them against the cargo model. The river, the roads and the lake remain as data for Phases 2 and 3.
+- **Arrived early.** The waybill interface (freight board, load sheet, stamped receipts, wreck reports) was planned for Phase 3 and is in now. So are rising air on the windward side of high ground and sink in its lee, planned for Phase 4, and standing with the valley, which gates the two hardest strips.
+- **The strips.** Varrow Airfield (sealed, 240 m), Harrow Quarry (gravel, 210 m), Varrow Sands (soft sand, 190 m), Keld Sawmill (grass, 150 m, trees at both ends), Kell Shoulder (grass, 130 m, one way in, on the mountain).
+- **The cargo model is vehicle-agnostic.** The hold reports what it felt (jolts, shake, acceleration along and across the floor) and the cargo decides what that cost. The truck and the boat feed the same numbers.
+- **Not yet.** The working day, the dusk ledger and the moving weather front are still Phase 2 and Phase 4 work. Weather today is a wind for each leg, with gusts, that builds as you fly more legs.
+- **How it is checked.** A scripted pilot in the test suite flies from the airfield to every other strip and back, empty and with 300 kg, and flies a dozen legs of rising wind. It has to land on the strip without wrecking the aeroplane. Kell Shoulder with a strong tailwind is left out on purpose: it is the hardest strip on its worst day.
+
 ## 9. Risks
 
-- **Landing a plane on a touchscreen.** Needs a generous flare assist and a clear shadow. This is why Phase 1 is only this.
-- **The truck.** The bike's physics are a starting point, not a truck: no suspension, no rollover, no load. It is mostly new work.
+- **Landing a plane on a touchscreen.** Phase 1 has a landing assist (on by default, in Settings), a ground shadow and a beam on the threshold. It has been flown by script and in a desktop browser with touch emulation; it still needs hands on real phones to tune.
+- **The truck.** It is new work: suspension, rollover and a load on the bed. The old trail bike was removed in Phase 1 and was never a starting point for it.
 - **The 8 km map on a phone.** The terrain is one mesh today and will need to be drawn in chunks with less detail far away.
 - **Scope.** Three vehicle classes is three games' worth of handling. The roadmap ships one vehicle per class before any class gets a second.
 
-## 10. Decisions needed
-
-1. Approve this direction, or redirect it.
-2. Order: one of each vehicle first (plane, truck, boat, as above), or all three planes before any truck or boat.

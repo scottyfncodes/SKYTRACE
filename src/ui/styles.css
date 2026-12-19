@@ -309,9 +309,15 @@ button:focus-visible,
 /* ---------- the freight board ---------- */
 .board {
   background: rgba(16, 20, 22, 0.5);
+  align-items: center;
+  justify-content: center;
 }
+/* a phone fills the screen with it; on a desk it stays the size of a clipboard */
 .sheet {
   flex: 1;
+  height: 100%;
+  max-width: 1040px;
+  max-height: 600px;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -343,8 +349,13 @@ button:focus-visible,
   text-transform: uppercase;
   white-space: nowrap;
 }
+.where > div {
+  min-width: 0;
+}
 .where p {
-  font-size: 13px;
+  font-size: 14px;
+  line-height: 1.2;
+  color: var(--ink-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -553,6 +564,7 @@ button:focus-visible,
   min-height: 0;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--s3);
   align-items: center;
 }
@@ -662,6 +674,10 @@ button:focus-visible,
 }
 .load-facts {
   min-width: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
   display: grid;
   gap: var(--s2);
   align-content: center;
@@ -674,6 +690,7 @@ button:focus-visible,
 }
 .item-panel p {
   font-size: 15px;
+  line-height: 1.25;
   color: var(--ink-2);
 }
 .item-panel .item-name {
@@ -935,10 +952,13 @@ button:focus-visible,
   text-align: left;
   font-weight: 400;
   padding: 3px 0;
+  white-space: nowrap;
+  vertical-align: baseline;
 }
 .lines td {
   padding: 3px 0 3px var(--s2);
   white-space: nowrap;
+  vertical-align: baseline;
 }
 .lines td.note {
   color: var(--ink-2);
@@ -972,6 +992,11 @@ button:focus-visible,
 .lines tfoot td.neg {
   color: var(--red);
 }
+.lines tfoot .stamp-cell {
+  padding: var(--s1) var(--s2) 0;
+  text-align: center;
+  white-space: normal;
+}
 .p-standing {
   font-size: 15px;
   color: var(--ink-2);
@@ -984,28 +1009,31 @@ button:focus-visible,
   margin-top: var(--s1);
 }
 
-/* the rubber stamp: the one authored moment. It comes down hard and leaves ink. */
+/* the rubber stamp: the one authored moment. It comes down hard across the total and leaves ink. */
 .stamp {
-  position: absolute;
-  right: 18px;
-  top: 14px;
+  display: inline-block;
   padding: 5px 12px 3px;
   border: 3px double currentColor;
   border-radius: 4px;
-  font: 400 26px/1 var(--f-mark);
+  font: 400 24px/1 var(--f-mark);
   letter-spacing: 0.08em;
   text-transform: uppercase;
+  white-space: nowrap;
   color: var(--ink);
-  transform: rotate(-9deg);
+  transform: rotate(-6deg);
   opacity: 0.88;
   mix-blend-mode: multiply;
   pointer-events: none;
+}
+.stamp[hidden] {
+  display: none;
 }
 .stamp small {
   display: block;
   font: 600 11px/1.3 var(--f-label);
   letter-spacing: 0.1em;
   text-align: center;
+  white-space: normal;
 }
 .stamp.good {
   color: var(--green);
@@ -1019,15 +1047,15 @@ button:focus-visible,
 @keyframes thump {
   0% {
     opacity: 0;
-    transform: rotate(-9deg) scale(1.7);
+    transform: rotate(-6deg) scale(1.7);
   }
   70% {
     opacity: 0.95;
-    transform: rotate(-9deg) scale(0.96);
+    transform: rotate(-6deg) scale(0.96);
   }
   100% {
     opacity: 0.88;
-    transform: rotate(-9deg) scale(1);
+    transform: rotate(-6deg) scale(1);
   }
 }
 
@@ -1181,6 +1209,9 @@ button:focus-visible,
   display: flex;
   align-items: stretch;
   pointer-events: none;
+}
+.inst-cell .lab {
+  white-space: nowrap;
 }
 .inst-cell {
   display: grid;
@@ -1537,10 +1568,15 @@ button:focus-visible,
     gap: var(--s2) var(--s4);
   }
   .where {
-    flex-basis: 100%;
+    order: 1;
+  }
+  #b-settings {
+    order: 2;
   }
   .facts {
-    flex: 1;
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: space-between;
   }
   .sheet-body {
     display: block;
@@ -1557,7 +1593,7 @@ button:focus-visible,
     padding: var(--s2) 0;
   }
   .dest {
-    max-width: 58vw;
+    max-width: calc(100vw - var(--safe-l) - var(--safe-r) - 64px);
   }
   .notice {
     top: calc(var(--safe-t) + 118px);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { trimWords } from '../src/freight/cargo';
 import { SURFACE } from '../src/freight/field';
-import { EMPTY, GEAR, HERON, LIFT_POWER, STOCK, landingRun, parked, speeds, stepPlane, takeoffRun, type Load, type PlaneEnv, type PlaneInput, type PlaneState } from '../src/vehicle/plane';
+import { EMPTY, GEAR, HERON, LAT_TRIM, LIFT_POWER, STOCK, leanOf, landingRun, parked, speeds, stepPlane, takeoffRun, type Load, type PlaneEnv, type PlaneInput, type PlaneState } from '../src/vehicle/plane';
 
 const FLAT: PlaneEnv = { height: () => 0, obstacle: () => 0, ground: () => SURFACE.tarmac, air: () => ({ x: 0, y: 0, z: 0 }) };
 const DT = 1 / 60;
@@ -78,6 +79,16 @@ describe('balance', () => {
   it('a load down one side leans it that way, hands off', () => {
     const p = run(flying(30, 200), 3, hands(), FLAT, { mass: 300, long: 0, lat: 0.8 });
     expect(p.roll).toBeGreaterThan(0.1);
+    expect(run(flying(30, 200), 3, hands(), FLAT, { mass: 300, long: 0, lat: -0.8 }).roll).toBeLessThan(-0.1);
+  });
+
+  it('a single load in a two-abreast hold is trimmed out: what the load sheet calls balanced flies straight', () => {
+    const p = run(flying(30, 200), 5, hands(), FLAT, { mass: 120, long: 0, lat: LAT_TRIM });
+    expect(Math.abs(p.roll)).toBe(0);
+    expect(Math.abs(p.yaw)).toBe(0);
+    expect(Math.abs(leanOf({ mass: 120, long: 0, lat: -LAT_TRIM }))).toBe(0);
+    expect(trimWords({ long: 0, lat: LAT_TRIM })).toBe('Balanced');
+    expect(trimWords({ long: 0, lat: LAT_TRIM + 0.01 })).toBe('Heavy to the right');
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { LIGHT_WIND, RATING, SURFACE, THRESHOLD, arrival, departure, groundAt } from '../src/freight/field';
-import { airAt, compass, kmh, meanWind, skyFor, windAt, windWords, type Sky, type Wind } from '../src/freight/weather';
+import { airAt, compass, kmh, meanWind, skyFor, windAt, windCap, windWords, type Sky, type Wind } from '../src/freight/weather';
 import { getHeightField } from '../src/world/terrain';
 import { STRIPS, STRIP_BY_ID, onStrip, stripCoords } from '../src/world/worldData';
 
@@ -140,6 +140,13 @@ describe('weather', () => {
     const speeds = Array.from({ length: 40 }, (_, i) => skyFor(i + 2).speed);
     expect(Math.min(...speeds)).toBeLessThan(2.5);
     expect(Math.max(...speeds)).toBeGreaterThan(7);
+  });
+
+  it('breaks a newcomer in: no strong wind in the first few legs, the full range later', () => {
+    for (let leg = 0; leg < 6; leg++) expect(skyFor(leg).speed, `leg ${leg}`).toBeLessThanOrEqual(windCap(leg));
+    expect(windCap(2)).toBeLessThanOrEqual(4);
+    expect(Math.max(...[2, 3, 4, 5].map((l) => skyFor(l).speed))).toBeLessThan(5.6);
+    expect(windCap(13)).toBeGreaterThanOrEqual(9.5);
   });
 
   it('blows from where it says: a west wind carries things east', () => {
