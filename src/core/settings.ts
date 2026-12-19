@@ -1,23 +1,24 @@
 /**
- * Player preferences. Stored separately from the case save so that starting a
- * New Case (which erases the investigation) keeps the player's control setup.
+ * Player preferences. Stored separately from the company save, so starting a
+ * new outfit keeps the player's control setup.
  */
 export const PREFS_KEY = 'skytrace.prefs.v1';
 
 export type VerticalMode = 'standard' | 'inverted';
-/** Which thumb steers. The throttle and the radar scope sit on the other side. */
+/** Which thumb steers. The throttle lever sits on the other side. */
 export type SteerSide = 'left' | 'right';
 
 export interface Prefs {
   verticalMode: VerticalMode;
   steer: SteerSide;
-  /** Hover assist: the helicopter leans into the wind for you (on unless turned off). */
+  /** Landing assist: the last few metres are never flown straight into the ground (on unless turned off). */
   assist: boolean;
+  sound: boolean;
 }
 
-export const DEFAULT_PREFS: Readonly<Prefs> = { verticalMode: 'standard', steer: 'left', assist: true };
+export const DEFAULT_PREFS: Readonly<Prefs> = { verticalMode: 'standard', steer: 'left', assist: true, sound: true };
 
-/** The other side of the screen: where the throttle and the scope go. */
+/** The other side of the screen: where the throttle goes. */
 export const otherSide = (s: SteerSide): SteerSide => (s === 'left' ? 'right' : 'left');
 
 interface PrefStorage {
@@ -30,7 +31,7 @@ export function loadPrefs(storage: PrefStorage): Prefs {
     const raw = storage.getItem(PREFS_KEY);
     if (!raw) return { ...DEFAULT_PREFS };
     const p = JSON.parse(raw) as Partial<Prefs>;
-    return { verticalMode: p.verticalMode === 'inverted' ? 'inverted' : 'standard', steer: p.steer === 'right' ? 'right' : 'left', assist: p.assist !== false };
+    return { verticalMode: p.verticalMode === 'inverted' ? 'inverted' : 'standard', steer: p.steer === 'right' ? 'right' : 'left', assist: p.assist !== false, sound: p.sound !== false };
   } catch {
     return { ...DEFAULT_PREFS };
   }

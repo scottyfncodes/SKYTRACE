@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { clamp, fbm, rng } from '../core/math';
-import { canyonDist, forestAt, getHeightField, type HeightField } from './terrain';
+import { canyonDist, forestAt, getHeightField, TERRAIN_SEGMENTS, type HeightField } from './terrain';
 import { tintFarmland } from './countryside';
-import { CANYON, ROADS, RUNWAY, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, type Pt } from './worldData';
+import { CANYON, ROADS, STRIPS, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, stripDistance, type Pt, type Surface } from './worldData';
 
 export const PALETTE = {
   skyTop: 0x3f8fdc,
@@ -21,7 +21,7 @@ export interface SceneBundle {
   heightField: HeightField;
   clouds: THREE.Group;
   update(dt: number, t: number): void;
-  /** 1: a clear day; lower closes the haze in (low cloud on the mountain). */
+  /** 1: a clear day; lower closes the haze in. */
   setVisibility(v: number): void;
 }
 
@@ -72,7 +72,6 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   scene.add(buildSkirt(heightField));
   scene.add(buildWater());
   scene.add(buildRoads(heightField));
-  scene.add(buildRunway(heightField));
   const clouds = buildClouds();
   scene.add(clouds);
 
@@ -96,8 +95,16 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   return { renderer, scene, camera, terrain, heightField, clouds, update, setVisibility };
 }
 
+/** What the ground looks like round a strip of each surface: how far it reaches (m), its colour, and how much of the grass it hides. */
+const YARD: Record<Surface, { reach: number; color: number; cover: number }> = {
+  tarmac: { reach: 26, color: 0x8fbf52, cover: 0.7 },
+  gravel: { reach: 85, color: 0xc7b995, cover: 0.95 },
+  grass: { reach: 22, color: 0x9cc457, cover: 0.75 },
+  sand: { reach: 34, color: 0xe0d39f, cover: 0.9 },
+};
+
 function buildTerrain(hf: HeightField): THREE.Mesh {
-  const seg = 240;
+  const seg = TERRAIN_SEGMENTS;
   const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -154,6 +161,14 @@ function buildTerrain(hf: HeightField): THREE.Mesh {
         if (cd < CANYON.floor + 4) c.lerp(dust, 0.75);
       }
     }
+    // the worn ground round a strip: the quarry's yard, the beach at the sands, mown grass elsewhere
+    for (const st of STRIPS) {
+      const yard = YARD[st.surface];
+      const d = stripDistance(st, x, z);
+      if (d > yard.reach + 30) continue;
+      const ragged = yard.reach * (0.75 + 0.5 * v);
+      c.lerp(scratch.setHex(yard.color), smoothstepN(ragged, ragged * 0.45, d) * yard.cover);
+    }
     // gentle valley shading for a diorama feel
     c.multiplyScalar(0.92 + 0.12 * clamp(h / 120, 0, 1));
     colors[i * 3] = c.r;
@@ -208,7 +223,8 @@ function buildWater(): THREE.Mesh {
   return m;
 }
 
-function ribbon(pts: readonly Pt[], width: number, hf: HeightField, lift: number, color: number, opacity = 1): THREE.Mesh {
+/** A strip of ground laid along a line and draped over the terrain (roads, landing strips). */
+export function ribbon(pts: readonly Pt[], width: number, hf: HeightField, lift: number, color: number, opacity = 1): THREE.Mesh {
   // subdivide the polyline so the ribbon drapes over terrain
   const samples: [number, number][] = [];
   for (let i = 0; i < pts.length - 1; i++) {
@@ -255,28 +271,6 @@ function buildRoads(hf: HeightField): THREE.Group {
     const color = r.kind === 'road' ? 0xa28c66 : r.kind === 'haul' ? 0x8f9a66 : 0x857c5a;
     const opacity = r.kind === 'road' ? 1 : r.kind === 'haul' ? 0.85 : 0.7;
     g.add(ribbon(r.pts, r.width, hf, 0.45, color, opacity));
-  }
-  return g;
-}
-
-function buildRunway(hf: HeightField): THREE.Group {
-  const g = new THREE.Group();
-  const strip = ribbon(
-    [
-      [RUNWAY.x1, RUNWAY.z],
-      [RUNWAY.x2, RUNWAY.z],
-    ],
-    RUNWAY.width,
-    hf,
-    0.5,
-    0x5c5a55,
-  );
-  g.add(strip);
-  const dashMat = new THREE.MeshBasicMaterial({ color: 0xe8e2cf });
-  for (let x = RUNWAY.x1 + 12; x < RUNWAY.x2 - 8; x += 18) {
-    const d = new THREE.Mesh(new THREE.BoxGeometry(8, 0.2, 0.9), dashMat);
-    d.position.set(x, hf.sample(x, RUNWAY.z) + 0.75, RUNWAY.z);
-    g.add(d);
   }
   return g;
 }

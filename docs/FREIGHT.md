@@ -1,0 +1,183 @@
+# SKYTRACE: FREIGHT
+
+The direction for turning SkyTrace into a freight game, and the record of what has been built.
+
+**Status: Phase 1, First Freight, is built and live.** The Heron flies freight between five strips on the Varrow Basin map. Phase 2, the flatbed, is next.
+
+**Decided**
+
+- Fire and rescue are removed, along with the helicopter and the hoist cable. Freight replaces the game outright; there is no "Classic" mode.
+- Three vehicle classes: planes, trucks, boats. One of each first (bush plane, six-wheel flatbed, beaching landing craft), then variants.
+- Difficulty comes from three things: the terrain, the weather and the payload.
+- The design law is "nothing stops" (section 2). A delivery is a manoeuvre you commit to.
+- Physics stay readable. Weight and balance must change how every vehicle handles.
+- The long game is a freight network where hired crews replay the routes you proved.
+- The 8 km map is not a prerequisite for proving any vehicle.
+
+## 1. What existed before Freight, and what happened to it
+
+This section is the audit as written before Phase 1. What was actually kept and removed is in section 8.
+
+A mobile-first browser game (TypeScript, Vite, Three.js, no backend, GitHub Pages). About 10,000 lines, 176 passing tests, no asset files: every mesh is built in code and every sound is synthesised. Ten rescue and wildfire missions on one 2.4 km map, the Varrow Basin.
+
+| Keep and build on | Remove |
+| --- | --- |
+| The fixed-wing flight model (`src/flight/aircraft.ts`): eased banking, self-levelling, speed bled in a turn | Fire simulation, fire scene, fire missions |
+| The jet boat (`src/water/boat.ts`): slides, planes, rides the current, glances off banks, flies off rapids | Rescue missions, recon, escape gates, search areas, survivors |
+| The river as a course with a current (`src/water/river.ts`) | The helicopter flight model, hover, hover assist |
+| The trail bike (`src/land/bike.ts`): fast on the track, slow in brush, slides on loose ground, slowed by hills. The seed of the truck | The hoist and its cable |
+| Drop ballistics and the landing preview ring (`src/rescue/handoff.ts`), as the air drop | Crew and equipment loadout, Pre-Flight |
+| Changing vehicle mid-job (also `handoff.ts`), as trans-shipment | `src/game/RescueGame.ts`, the 2,171-line class that runs everything |
+| Wind with gusts (`src/rescue/wind.ts`) and the haze that closes in | The rescue-service look |
+| Terrain as a pure function over plain data, roads and river as data | |
+| Touch stick and lever, chase camera, minimap, nav arrow, audio, radio | |
+| Pure rules with tests, data-driven catalogs, the QA hook | |
+
+**What the planes are missing.** They are fun to fly and nothing is at stake. They spawn already airborne, every landing is a scripted glide, the ground cannot be hit, nothing has weight, and wind is ignored for aeroplanes entirely. Freight needs all five fixed.
+
+## 2. The design law: nothing stops
+
+The planes are fun because they cannot stop. Every turn is a commitment, the ground is always arriving, and you are always thinking one move ahead. The helicopter and the cable were the opposite: fine adjustments at zero speed.
+
+So that is the rule for every vehicle and every delivery in the game:
+
+- **Every vehicle carries momentum it has to be planned around.** A loaded plane cannot out-climb a ridge it turned toward too late. A loaded truck cannot stop on a wet downhill. A loaded boat cannot turn inside the bend it entered too fast.
+- **No delivery is a fiddle at a standstill.** Planes touch down, drop on a pass, or snatch a load off a line at speed. Trucks drive through a bay. Boats run the bow up a beach.
+
+Terrain, weather and payload are the three things that change how much momentum you have and how much room you have to spend it.
+
+## 3. The three forces
+
+### Terrain: the map is the level design
+
+| | Planes | Trucks | Boats |
+| --- | --- | --- | --- |
+| What it is | Obstacle and runway | Surface and grade | Channel and current |
+| Hazards | Ridges, canyon walls, trees on the approach | Mud, rock, fords, cliff edges, switchbacks | Shallows, rapids, bends, low bridges |
+| The hard places | Short, sloped, one-way-in strips; gravel bars; high strips in thin air | The steep track, the weak bridge, the ford | The rapid you can run down loaded but not up |
+| The route choice | Over the ridge, or round through the pass | The long good road, or the short bad track | The deep channel, or the short one |
+
+Strips, roads and channels are rated like ski runs so a contract's difficulty is readable at a glance: a green strip is long and flat, a black one is 140 m of sloping gravel with trees at the far end.
+
+### Weather: one sky, three different problems
+
+Weather is a visible, moving thing over the map, with a forecast on the day's paperwork. It is not a condition chip on a mission card. A front crosses the country during the working day; you can see the rain coming and fly round the cell.
+
+| | Planes | Trucks | Boats |
+| --- | --- | --- | --- |
+| Wind | Crosswind landings; longer or shorter takeoff runs; lift on the windward side of a ridge, sink and rough air in its lee | Tall loads on exposed roads | Chop on open water; a tall load is a sail |
+| Rain | Wet strips stop long; poor visibility | Mud, lost traction, fords rise | The river rises: faster current, and shallows open up |
+| Low cloud, fog | Fly under it, through the valleys, or do not go | Slow | Slow |
+| Dry heat | Longer takeoff runs | Fast and dusty | The river drops: loaded boats ground |
+| Cold | Ice on the high strip | The pass closes | |
+
+Two properties make this a game system and not decoration:
+
+1. **The same weather helps one vehicle and hurts another.** Rain grounds the plane, bogs the truck and opens the river. Choosing the vehicle for today's sky is the planning step, and it needs no menu.
+2. **Weather and terrain multiply.** Wind against a slope makes rising air. A heavy plane that cannot out-climb the ridge can cross it by riding the windward side. That is learnable, physical, and cheap to compute (the wind against the terrain's slope).
+
+Later, seasons re-dress the same map: a dry summer of low rivers, a wet autumn of mud and floods, a winter where the pass is shut and trucks cross the frozen lake.
+
+### Payload: one cargo model, three kinds of trouble
+
+Every item has a mass, a size, a jolt limit and one trait. Each vehicle turns the same properties into its own problem.
+
+| Cargo property | Planes | Trucks | Boats |
+| --- | --- | --- | --- |
+| Weight | Takeoff run, climb, stall speed, landing distance | Speed up a grade, braking distance, bogging, bridge limits | Draught (how deep it sits), stopping distance |
+| Balance | Tail-heavy is twitchy; nose-heavy needs more runway | Top-heavy rolls over in a corner | Lists, and can capsize |
+| Loose | Shifts in a hard manoeuvre and moves the balance | Slides in corners and under braking | Slides off the deck |
+| Liquid | Sloshes into a porpoise | Pushes you on through the corner | Rolls with the swell |
+| Tall or long | Does not fit; or hangs out the back | Catches wind; swings wide on a switchback | Catches wind; will not pass under the low bridge |
+| Fragile | Touchdown and rough air | Every bump | Wave slams |
+| Live | Panics in rough air | Panics on rough ground | Panics in chop |
+| Perishable, volatile | The clock; a hard limit on impacts | The same | The same |
+
+**Condition is one shared system.** Every vehicle reports the jolts it puts through its hold; the cargo counts what exceeds its limit. One model, one receipt, tested once.
+
+**Loading is one shared system.** A top-down plan of the hold, the truck bed or the deck. Drag the items in, watch the balance mark move, and choose whether to spend seconds strapping it down. Five seconds, the same on every vehicle. You may overload; the vehicle will let you find out.
+
+**Getting it wrong costs money and time, never the session.** A crash, a rollover or a grounding loses the cargo, sends a repair bill, and puts you back at the last depot in seconds.
+
+## 4. The vehicles
+
+One of each class first, then depth.
+
+**Planes**
+
+| | Role | Feel |
+| --- | --- | --- |
+| **Heron**, bush plane | Lands anywhere: grass, gravel bars, beaches, later floats on the lake | Low and slow, reads the terrain |
+| **Pelican**, twin cargo hauler | Rear ramp. Parachute drops that drift on the wind, low skid drops along a strip, and snatching a mail bag off a line strung between two poles | Fast, wide turns, precision at speed |
+| **Albatross**, heavy transport | Oversized loads, and it can carry a truck to a remote strip so you drive off the ramp | Enormous momentum, three runways in the country will take it |
+
+**Trucks.** First a six-wheel flatbed for bad roads. Later a road semi (long, fast, jack-knifes) and a slow crawler for ground nothing else crosses.
+
+**Boats.** First a flat-bowed landing craft that beaches to unload. Later a tug and barge (the heaviest loads, the least steering) and a hovercraft (crosses water, sandbars and mudflats alike, helpless in a crosswind).
+
+Rail, an airship and a snowcat stay on the long list.
+
+## 5. The world
+
+The current map is 2.4 km across. A plane crosses it in under thirty seconds, the road network is about 1.5 km and the river about 3 km. It is big enough to prove each vehicle and too small to be the game.
+
+**The Varrow Country**, about 8 km square, built with the same technique (terrain as a function over plain data), in four districts down one river:
+
+| District | Setting | Who can reach it |
+| --- | --- | --- |
+| Kell Range | Alpine: high strips, a pass, a glacier lake | Planes; trucks when the pass is open |
+| Harrow Badlands | Canyons, mesas, a mine | Trucks on the Gorge Road; planes onto the mesa |
+| Varrow Lowlands | Farms, forest, river towns | All three: here the choice of vehicle is a real one |
+| Port Varrow and the Skerries | Harbour, industry, islands | Boats; planes onto short island strips |
+
+Geography does the gating. Some places only one vehicle can reach, so a single piece of cargo sometimes travels by truck, then boat, then plane, with its condition carried across every leg.
+
+## 6. The loop
+
+**One leg, 60 to 180 seconds:** take a tagged load, load it (five seconds), haul it, deliver it at speed, and get a stamped receipt without leaving the vehicle. There is always a back-haul waiting where you just delivered; chained loaded legs build a multiplier and running empty resets it.
+
+**One session, 5 to 8 minutes:** a working day, dawn to dusk, with the weather moving through it. The forecast decides what you do first. At dusk, a ledger.
+
+**The long game, without spreadsheets:**
+
+- **The cargo becomes the world.** Deliver the beams and the weak bridge is replaced; now the heavy truck can cross. Deliver the gravel and the black strip becomes a blue one.
+- **Prove a route and it runs itself.** Complete a route well once and a hired crew takes it over, replaying your own recorded run. You see your own trucks, boats and planes working the country, they pay you every day, and you go on to the routes nobody else can do yet.
+
+## 7. Look and feel
+
+- **Interface: the waybill.** Stencilled crate marks, tie-on cargo tags, rubber stamps, hazard diamonds, a ledger page at dusk. A stencil face for marks and a typewriter face for manifest data.
+- **World: a printed map you can travel through.** Keep the flat-shaded, built-in-code style, with a tighter palette per district and a sun that moves through the working day.
+- **Weather you can read.** Windsocks, bending trees, whitecaps, cloud shadows crossing the hills, wet roads going dark, gravel bars going under as the river rises.
+- **Markers live in the world.** Painted thresholds, flares and a ground handler, in place of floating rings and arches.
+- **Shadows**, under every vehicle: the cheapest way to make speed and height readable.
+
+## 8. Roadmap
+
+Each phase is one or two merged pull requests and leaves a playable build on the live link.
+
+| Phase | What ships | The question it answers |
+| --- | --- | --- |
+| **1. First Freight** (built) | The Heron on the current map. Player-flown takeoff and landing, weight and balance, a gentle stall, wind that matters, five strips of rising difficulty, four cargo traits, loading, receipts, cash, back-hauls. Fire, rescue, the helicopter and the hoist are deleted. | Is flying a loaded plane into a short strip fun on a phone? |
+| **2. Trucks** | The flatbed on the existing roads. Surfaces, grades, rain and mud, rollover. Jobs that go plane then truck. The working day and the ledger. | Does the same cargo feel like a different problem on wheels? |
+| **3. Boats** | The landing craft on the existing river and lake. Current, river level, draught, chop. Three-vehicle jobs. The waybill interface. | Is choosing the vehicle a decision worth making? |
+| **4. The Country** | The 8 km map in four districts. Moving weather fronts, rising and sinking air on the ridges, rated strips and roads. The Pelican, with drops and snatches. | Do terrain and weather carry the difficulty on their own? |
+| **5. The Network** | Proven routes run by hired crews. Build projects that change the map. The Albatross carrying a truck. A second truck and a second boat. Seasons. | Do you want one more day? |
+
+### Phase 1 as built
+
+What shipped matches the row above, with these differences worth knowing before Phase 2:
+
+- **Removed outright.** All rescue, fire, hoist, helicopter, crew and loadout code is gone. So are the jet boat and the trail bike: neither was a truck or a landing craft, and carrying them unused was worse than rebuilding them against the cargo model. The river, the roads and the lake remain as data for Phases 2 and 3.
+- **Arrived early.** The waybill interface (freight board, load sheet, stamped receipts, wreck reports) was planned for Phase 3 and is in now. So are rising air on the windward side of high ground and sink in its lee, planned for Phase 4, and standing with the valley, which gates the two hardest strips.
+- **The strips.** Varrow Airfield (sealed, 240 m), Harrow Quarry (gravel, 210 m), Varrow Sands (soft sand, 190 m), Keld Sawmill (grass, 150 m, trees at both ends), Kell Shoulder (grass, 130 m, one way in, on the mountain).
+- **The cargo model is vehicle-agnostic.** The hold reports what it felt (jolts, shake, acceleration along and across the floor) and the cargo decides what that cost. The truck and the boat feed the same numbers.
+- **Not yet.** The working day, the dusk ledger and the moving weather front are still Phase 2 and Phase 4 work. Weather today is a wind for each leg, with gusts, that builds as you fly more legs.
+- **How it is checked.** A scripted pilot in the test suite flies from the airfield to every other strip and back, empty and with 300 kg, and flies a dozen legs of rising wind. It has to land on the strip without wrecking the aeroplane. Kell Shoulder with a strong tailwind is left out on purpose: it is the hardest strip on its worst day.
+
+## 9. Risks
+
+- **Landing a plane on a touchscreen.** Phase 1 has a landing assist (on by default, in Settings), a ground shadow and a beam on the threshold. It has been flown by script and in a desktop browser with touch emulation; it still needs hands on real phones to tune.
+- **The truck.** It is new work: suspension, rollover and a load on the bed. The old trail bike was removed in Phase 1 and was never a starting point for it.
+- **The 8 km map on a phone.** The terrain is one mesh today and will need to be drawn in chunks with less detail far away.
+- **Scope.** Three vehicle classes is three games' worth of handling. The roadmap ships one vehicle per class before any class gets a second.
+

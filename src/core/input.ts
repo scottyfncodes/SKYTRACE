@@ -4,8 +4,8 @@
  */
 import { applyVerticalMode, type VerticalMode } from './settings';
 
-/** Pause, and the one context button (HOVER & HOIST, FLY). */
-export type Action = 'pause' | 'action' | 'drop';
+/** Pause, and the one context button (turn back, call a tow). */
+export type Action = 'pause' | 'action';
 
 export interface InputState {
   roll: number;
@@ -109,8 +109,8 @@ export class Input {
 
   /**
    * Let go of everything: keys, the stick, the lever, queued presses. Called
-   * when the game pauses, loses focus, or starts a mission, so nothing is
-   * left held down across a screen change.
+   * when the game pauses, loses focus, or starts a leg, so nothing is left
+   * held down across a screen change.
    */
   reset(): void {
     this.keys.clear();
@@ -174,7 +174,7 @@ export class Input {
   private onKey(e: KeyboardEvent, down: boolean): void {
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (down && !e.repeat) {
-      const map: Record<string, Action> = { Escape: 'pause', p: 'pause', Enter: 'action', ' ': 'action', h: 'action', f: 'drop', x: 'drop' };
+      const map: Record<string, Action> = { Escape: 'pause', p: 'pause', Enter: 'action', ' ': 'action' };
       const a = map[k];
       if (a) {
         this.trigger(a);
@@ -186,31 +186,6 @@ export class Input {
     else this.keys.delete(k);
   }
 
-  /**
-   * The stick as it is held, before any preference: x right, y up/forward
-   * (-1..1). The hover uses it: stick up always moves the helicopter forward.
-   */
-  readStick(): { x: number; y: number } {
-    const k = this.keys;
-    let x = 0;
-    let y = 0;
-    if (k.has('ArrowLeft') || k.has('a')) x -= 1;
-    if (k.has('ArrowRight') || k.has('d')) x += 1;
-    if (k.has('ArrowUp') || k.has('w')) y += 1;
-    if (k.has('ArrowDown') || k.has('s')) y -= 1;
-    if (this.stickId !== null) {
-      x = shapeAxis(this.stickVec.x);
-      y = -shapeAxis(this.stickVec.y);
-    }
-    return { x, y };
-  }
-
-  /** Throttle keys as a direction: +1 Shift / Q, -1 Ctrl / Z (the winch reels in on +1). */
-  throttleKeys(): number {
-    const k = this.keys;
-    return (k.has('Shift') || k.has('q') ? 1 : 0) - (k.has('Control') || k.has('z') ? 1 : 0);
-  }
-
   read(): InputState {
     const k = this.keys;
     let roll = 0;
@@ -220,8 +195,9 @@ export class Input {
     if (k.has('ArrowRight') || k.has('d')) roll += 1;
     if (k.has('ArrowUp') || k.has('w')) pitch += 1;
     if (k.has('ArrowDown') || k.has('s')) pitch -= 1;
-    if (k.has('Shift') || k.has('q')) throttleDelta += 1;
-    if (k.has('Control') || k.has('z')) throttleDelta -= 1;
+    // the lever: E up, Q down (not Ctrl: Ctrl+W closes the tab mid-flight)
+    if (k.has('e') || k.has('Shift')) throttleDelta += 1;
+    if (k.has('q') || k.has('z')) throttleDelta -= 1;
     if (this.stickId !== null) {
       roll = shapeAxis(this.stickVec.x);
       pitch = -shapeAxis(this.stickVec.y); // stick up = climb

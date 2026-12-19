@@ -1,0 +1,92 @@
+/**
+ * The sky over the valley: a wind that backs and freshens from one leg to the
+ * next, gusts on top of it, haze, and the air the terrain makes of it (lift
+ * where the wind climbs a slope, sink and rough air in the lee). Pure and
+ * deterministic, so the same leg always has the same weather.
+ */
+import { clamp } from '../core/math';
+
+export interface Sky {
+  /** Compass degrees the wind blows from (0 north, 90 east). */
+  from: number;
+  /** Mean wind (m/s). */
+  speed: number;
+  /** 0..1: how much of it comes in gusts. */
+  gust: number;
+  /** 0 clear .. 1 thick. */
+  haze: number;
+}
+
+export interface Wind {
+  /** Where the air is going (m/s). */
+  x: number;
+  z: number;
+  speed: number;
+}
+
+/** A newcomer's wind is capped at this, rising with every leg flown, until the valley blows as it likes (m/s). */
+export const windCap = (leg: number): number => 3 + leg * 0.5;
+
+/** The weather for a leg. The first two are kind; after that it wanders, and blows harder as the legs add up. */
+export function skyFor(leg: number): Sky {
+  if (leg < 2) return { from: 250, speed: 1.5 + leg, gust: 0.1, haze: 0 };
+  const speed = Math.min(windCap(leg), clamp(4.6 + 3.2 * Math.sin(leg * 0.83) + 1.8 * Math.sin(leg * 0.37 + 1.3), 0.5, 9.5));
+  const from = (((250 + 70 * Math.sin(leg * 0.41) + 150 * Math.sin(leg * 0.13 + 2)) % 360) + 360) % 360;
+  const gust = clamp((0.15 + 0.3 * (0.5 + 0.5 * Math.sin(leg * 1.7 + 0.5))) * (speed / 6), 0, 0.6);
+  const haze = clamp(0.5 * Math.sin(leg * 0.29 + 4) + 0.1, 0, 0.55);
+  return { from, speed, gust, haze };
+}
+
+/** "From 315" blows toward 135. The gusts come and go with time. */
+export function windAt(sky: Sky, t: number): Wind {
+  const g = Math.max(0, Math.sin(t * 0.61) * Math.sin(t * 1.73 + 1.1) + 0.35 * Math.sin(t * 0.23));
+  const speed = sky.speed * (1 + sky.gust * g);
+  const to = ((sky.from + 180) * Math.PI) / 180 + 0.25 * sky.gust * Math.sin(t * 0.37 + 0.6);
+  return { x: Math.sin(to) * speed, z: -Math.cos(to) * speed, speed };
+}
+
+/** The steady wind, without the gusts (for planning). */
+export const meanWind = (sky: Sky): Wind => {
+  const to = ((sky.from + 180) * Math.PI) / 180;
+  return { x: Math.sin(to) * sky.speed, z: -Math.cos(to) * sky.speed, speed: sky.speed };
+};
+
+const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'] as const;
+export const compass = (deg: number): string => POINTS[Math.round((((deg % 360) + 360) % 360) / 45) % 8];
+export const kmh = (ms: number): number => Math.round(ms * 3.6);
+
+/** The wind in words, for the paperwork. */
+export function windWords(sky: Sky): string {
+  const k = kmh(sky.speed);
+  if (k < 4) return 'Calm';
+  const word = k < 15 ? 'Light' : k < 25 ? 'Fresh' : 'Strong';
+  return `${word} ${compass(sky.from)} ${k} km/h${sky.gust > 0.3 ? ', gusting' : ''}`;
+}
+
+/** Vertical air is felt up to this far above the ground (m). */
+const LIFT_TOP = 200;
+/** Below this the ground flattens it out (m). */
+const GROUND_AIR = 14;
+
+/**
+ * The air at a point: the wind (a little stronger up high), rising where it
+ * blows up a slope and sinking where it comes down one, and tumbling in gusts
+ * near the ground. `y` is the vertical air (m/s, up positive).
+ */
+export function airAt(sky: Sky, t: number, x: number, y: number, z: number, height: (x: number, z: number) => number): { x: number; y: number; z: number } {
+  const w = windAt(sky, t);
+  const k = 1 + clamp(y / 500, 0, 0.5);
+  if (w.speed < 0.2) return { x: w.x * k, y: 0, z: w.z * k };
+  const ux = w.x / w.speed;
+  const uz = w.z / w.speed;
+  const e = 40;
+  const ground = height(x, z);
+  const rise = (height(x + ux * e, z + uz * e) - height(x - ux * e, z - uz * e)) / (2 * e);
+  const agl = y - ground;
+  const near = 1 - clamp((agl - 30) / (LIFT_TOP - 30), 0, 1);
+  const rough = w.speed * (0.012 + 0.1 * sky.gust + 0.25 * Math.max(0, -rise)) * near;
+  const up = clamp(rise * w.speed * 1.3, -3.5, 3.5) * near + rough * (0.6 * Math.sin(t * 5.1 + x * 0.013) + 0.4 * Math.sin(t * 8.3 + z * 0.011 + 1.7));
+  // air cannot sink through the ground: the last few metres are mostly along it
+  const low = clamp(agl / GROUND_AIR, 0.2, 1);
+  return { x: w.x * k, y: up * low, z: w.z * k };
+}

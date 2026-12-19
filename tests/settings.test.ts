@@ -1,27 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { applyVerticalMode, DEFAULT_PREFS, loadPrefs, otherSide, PREFS_KEY, savePrefs } from '../src/core/settings';
 import { Input, shapeAxis } from '../src/core/input';
-import { initialAircraft, stepAircraft, type FlightInput } from '../src/flight/aircraft';
-import { loadProgress, newProgress, PROGRESS_KEY, saveProgress } from '../src/rescue/progress';
+import { applyVerticalMode, DEFAULT_PREFS, loadPrefs, otherSide, PREFS_KEY, savePrefs } from '../src/core/settings';
+import { SAVE_KEY, loadCompany, newCompany, saveCompany } from '../src/freight/company';
+import { SURFACE } from '../src/freight/field';
+import { GEAR, parked, stepPlane, type PlaneEnv, type PlaneInput, type PlaneState } from '../src/vehicle/plane';
 
-interface Storage {
-  getItem(k: string): string | null;
-  setItem(k: string, v: string): void;
-  removeItem(k: string): void;
-}
-
-function memStorage(): Storage & { map: Map<string, string> } {
+function memStorage(): { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void } {
   const map = new Map<string, string>();
-  return { map, getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
+  return { getItem: (k) => map.get(k) ?? null, setItem: (k, v) => void map.set(k, v), removeItem: (k) => void map.delete(k) };
 }
 
 describe('vertical mode', () => {
-  const samples: FlightInput[] = [];
-  for (const roll of [-1, -0.4, 0, 0.6, 1]) for (const pitch of [-1, -0.3, 0, 0.25, 1]) for (const throttleDelta of [-1, 0, 1]) samples.push({ roll, pitch, throttleDelta });
+  const samples: PlaneInput[] = [];
+  for (const roll of [-1, -0.4, 0, 0.6, 1]) for (const pitch of [-1, -0.3, 0, 0.25, 1]) for (const throttleDelta of [-1, 0, 1]) samples.push({ roll, pitch, throttleDelta, assist: false });
 
   it('standard returns the input unchanged', () => {
     for (const s of samples) expect(applyVerticalMode(s, 'standard')).toBe(s);
   });
+
   it('inverted flips only the pitch sign', () => {
     for (const s of samples) {
       const out = applyVerticalMode(s, 'inverted');
@@ -31,83 +27,66 @@ describe('vertical mode', () => {
       expect(out.throttleDelta).toBe(s.throttleDelta);
     }
   });
-  it('standard flight trajectory is bit-identical to raw input', () => {
-    const flat = () => 0;
-    let a = initialAircraft(0, 200, 0, 0);
-    let b = initialAircraft(0, 200, 0, 0);
-    for (let i = 0; i < 600; i++) {
-      const inp = samples[i % samples.length];
-      a = stepAircraft(a, inp, 1 / 60, flat);
-      b = stepAircraft(b, applyVerticalMode(inp, 'standard'), 1 / 60, flat);
-    }
-    expect(b).toEqual(a);
-  });
-  it('inverted climb input descends and vice versa, throttle unaffected', () => {
-    const flat = () => 0;
-    let std = initialAircraft(0, 300, 0, 0);
-    let inv = initialAircraft(0, 300, 0, 0);
-    const up: FlightInput = { roll: 0, pitch: 1, throttleDelta: 1 };
+
+  it('inverted: the same stick climbs one way and dives the other, throttle unaffected', () => {
+    const env: PlaneEnv = { height: () => 0, obstacle: () => 0, ground: () => SURFACE.tarmac, air: () => ({ x: 0, y: 0, z: 0 }) };
+    const start: PlaneState = { ...parked(0, 0, 0, 0), onGround: false, speed: 30, y: 300 + GEAR, agl: 300, pitch: 0, throttle: 0.6 };
+    const up: PlaneInput = { roll: 0, pitch: 1, throttleDelta: 1, assist: false };
+    let std = start;
+    let inv = start;
     for (let i = 0; i < 90; i++) {
-      std = stepAircraft(std, applyVerticalMode(up, 'standard'), 1 / 60, flat);
-      inv = stepAircraft(inv, applyVerticalMode(up, 'inverted'), 1 / 60, flat);
+      std = stepPlane(std, applyVerticalMode(up, 'standard'), 1 / 60, env);
+      inv = stepPlane(inv, applyVerticalMode(up, 'inverted'), 1 / 60, env);
     }
-    expect(std.y).toBeGreaterThan(300);
-    expect(inv.y).toBeLessThan(300);
+    expect(std.y).toBeGreaterThan(start.y);
+    expect(inv.y).toBeLessThan(start.y);
     expect(inv.throttle).toBe(std.throttle);
   });
 });
 
-describe('steering side', () => {
-  it('defaults to steering on the left, for existing players too', () => {
+describe('preferences', () => {
+  it('default to stick-up-climbs, steering on the left, landing assist and sound on', () => {
     const st = memStorage();
-    expect(DEFAULT_PREFS.steer).toBe('left');
-    expect(loadPrefs(st).steer).toBe('left');
-    st.setItem(PREFS_KEY, JSON.stringify({ verticalMode: 'inverted' })); // saved before the setting existed
-    expect(loadPrefs(st)).toEqual({ verticalMode: 'inverted', steer: 'left', assist: true });
+    expect(DEFAULT_PREFS).toEqual({ verticalMode: 'standard', steer: 'left', assist: true, sound: true });
+    expect(loadPrefs(st)).toEqual(DEFAULT_PREFS);
   });
-  it('round-trips, rejects junk, and keeps the vertical setting alongside', () => {
+
+  it('keep what an earlier version saved, and fill in what it did not know about', () => {
     const st = memStorage();
-    savePrefs({ verticalMode: 'inverted', steer: 'right', assist: false }, st);
-    expect(loadPrefs(st)).toEqual({ verticalMode: 'inverted', steer: 'right', assist: false });
-    st.setItem(PREFS_KEY, JSON.stringify({ verticalMode: 'standard', steer: 'middle' }));
-    expect(loadPrefs(st).steer).toBe('left');
+    st.setItem(PREFS_KEY, JSON.stringify({ verticalMode: 'inverted', steer: 'right' }));
+    expect(loadPrefs(st)).toEqual({ verticalMode: 'inverted', steer: 'right', assist: true, sound: true });
   });
-  it('the throttle and the scope always sit opposite the steering thumb', () => {
+
+  it('round-trip, and reject junk', () => {
+    const st = memStorage();
+    savePrefs({ verticalMode: 'inverted', steer: 'right', assist: false, sound: false }, st);
+    expect(loadPrefs(st)).toEqual({ verticalMode: 'inverted', steer: 'right', assist: false, sound: false });
+    st.setItem(PREFS_KEY, JSON.stringify({ verticalMode: 'sideways', steer: 'middle', assist: 'yes', sound: 0 }));
+    expect(loadPrefs(st)).toEqual(DEFAULT_PREFS);
+    st.setItem(PREFS_KEY, '{not json');
+    expect(loadPrefs(st)).toEqual(DEFAULT_PREFS);
+  });
+
+  it('are kept apart from the company save: a new outfit keeps the control setup', () => {
+    const st = memStorage();
+    savePrefs({ ...DEFAULT_PREFS, verticalMode: 'inverted' }, st);
+    const c = newCompany();
+    c.cash = 900;
+    saveCompany(c, st);
+    st.removeItem(SAVE_KEY);
+    expect(loadCompany(st).cash).toBe(newCompany().cash);
+    expect(loadPrefs(st).verticalMode).toBe('inverted');
+  });
+
+  it('tolerate storage that throws', () => {
+    const bad = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
+    expect(loadPrefs(bad)).toEqual(DEFAULT_PREFS);
+    expect(() => savePrefs({ ...DEFAULT_PREFS }, bad)).not.toThrow();
+  });
+
+  it('put the lever opposite the steering thumb', () => {
     expect(otherSide('left')).toBe('right');
     expect(otherSide('right')).toBe('left');
-  });
-});
-
-describe('preference persistence', () => {
-  it('defaults to standard for existing players with no preference saved', () => {
-    const st = memStorage();
-    expect(loadPrefs(st)).toEqual(DEFAULT_PREFS);
-    expect(DEFAULT_PREFS.verticalMode).toBe('standard');
-  });
-  it('round-trips and rejects junk', () => {
-    const st = memStorage();
-    savePrefs({ ...DEFAULT_PREFS, verticalMode: 'inverted' }, st);
-    expect(loadPrefs(st).verticalMode).toBe('inverted');
-    st.setItem(PREFS_KEY, '{not json');
-    expect(loadPrefs(st).verticalMode).toBe('standard');
-    st.setItem(PREFS_KEY, JSON.stringify({ verticalMode: 'sideways' }));
-    expect(loadPrefs(st).verticalMode).toBe('standard');
-  });
-  it('is independent of the rescue progress save', () => {
-    const st = memStorage();
-    savePrefs({ ...DEFAULT_PREFS, verticalMode: 'inverted' }, st);
-    const p = newProgress();
-    p.saved = 3;
-    saveProgress(p, st);
-    expect(loadProgress(st).saved).toBe(3);
-    st.removeItem(PROGRESS_KEY);
-    expect(loadProgress(st).saved).toBe(0);
-    expect(loadPrefs(st).verticalMode).toBe('inverted');
-  });
-  it('tolerates storage that throws', () => {
-    const bad = { getItem: () => { throw new Error('denied'); }, setItem: () => { throw new Error('denied'); } };
-    expect(loadPrefs(bad).verticalMode).toBe('standard');
-    expect(() => savePrefs({ ...DEFAULT_PREFS, verticalMode: 'inverted' }, bad)).not.toThrow();
   });
 });
 
@@ -125,7 +104,7 @@ function fakeEl() {
   };
 }
 
-describe('Input vertical axis (stick + keyboard share one path)', () => {
+describe('Input', () => {
   let win: Record<string, Handler>;
   beforeEach(() => {
     win = {};
@@ -148,13 +127,13 @@ describe('Input vertical axis (stick + keyboard share one path)', () => {
       },
       release: () => zone.h.pointerup(ev({})),
       key: (key: string, down: boolean) => win[down ? 'keydown' : 'keyup'](ev({ key })),
-      throttleAt: (y: number) => thr.h.pointerdown(ev({ clientY: y })),
+      leverAt: (y: number) => thr.h.pointerdown(ev({ clientY: y, pointerId: 2 })),
+      blur: () => win.blur({}),
     };
   };
 
-  it('defaults to standard: stick up and ArrowUp climb (existing behaviour)', () => {
+  it('stick up and the up arrow both climb', () => {
     const t = make();
-    expect(t.input.verticalMode).toBe('standard');
     t.stick(0, -54);
     expect(t.input.read().pitch).toBe(1);
     t.release();
@@ -165,80 +144,69 @@ describe('Input vertical axis (stick + keyboard share one path)', () => {
     expect(t.input.read().pitch).toBe(-1);
   });
 
-  it('inverted reverses stick and keyboard vertical input only', () => {
+  it('inverted reverses the vertical axis only, on the next read', () => {
     const t = make();
-    t.input.verticalMode = 'inverted';
     t.stick(30, -54);
+    expect(t.input.read().pitch).toBeGreaterThan(0);
+    t.input.verticalMode = 'inverted';
     const s = t.input.read();
     expect(s.pitch).toBeLessThan(0);
-    expect(s.roll).toBeGreaterThan(0); // roll not inverted
-    t.release();
-    t.key('ArrowUp', true);
-    expect(t.input.read().pitch).toBe(-1);
-    t.key('ArrowUp', false);
-    t.key('ArrowDown', true);
-    expect(t.input.read().pitch).toBe(1);
+    expect(s.roll).toBeGreaterThan(0);
   });
 
-  it('throttle is unaffected by the vertical mode', () => {
+  it('is gentle near the centre of the stick and full at the edge', () => {
+    const t = make();
+    t.stick(27, 0);
+    expect(t.input.read().roll).toBeCloseTo(shapeAxis(0.5));
+    expect(shapeAxis(0.5)).toBeLessThan(0.5);
+    expect(shapeAxis(0.05)).toBe(0);
+    expect(shapeAxis(1)).toBe(1);
+    expect(shapeAxis(-1)).toBe(-1);
+  });
+
+  it('works the lever from the keys (E up, Q down) and by touch, whatever the vertical setting', () => {
     for (const mode of ['standard', 'inverted'] as const) {
       const t = make();
       t.input.verticalMode = mode;
-      t.key('Shift', true);
+      t.key('e', true);
       expect(t.input.read().throttleDelta).toBe(1);
-      t.key('Shift', false);
-      t.key('z', true);
+      t.key('e', false);
+      t.key('q', true);
       expect(t.input.read().throttleDelta).toBe(-1);
-      t.throttleAt(20); // near the top of a 200 px slider
+      t.leverAt(20); // near the top of a 200 px lever
       expect(t.input.touchThrottle).toBeCloseTo(0.9);
     }
   });
 
-  it('Space, Enter and H press the context button (HOVER & HOIST) without touching the flight axes', () => {
+  it('does not use Ctrl for anything: Ctrl+W would close the tab mid-flight', () => {
     const t = make();
-    let n = 0;
-    t.input.onAction('action', () => n++);
-    for (const k of [' ', 'Enter', 'h']) {
-      t.key(k, true);
-      t.key(k, false);
-    }
-    expect(n).toBe(3);
+    t.key('Control', true);
     expect(t.input.read()).toEqual({ roll: 0, pitch: 0, throttleDelta: 0 });
   });
 
-  it('in a hover the stick is read as held: up always moves forward, whatever the climb setting', () => {
-    for (const mode of ['standard', 'inverted'] as const) {
-      const t = make();
-      t.input.verticalMode = mode;
-      t.stick(0, -54);
-      expect(t.input.readStick().y).toBe(1);
-      t.release();
-      t.stick(27, 0);
-      // half a stick, through the response curve (gentle near the centre)
-      expect(t.input.readStick().x).toBeCloseTo(shapeAxis(0.5));
-      t.release();
-      t.key('ArrowDown', true);
-      expect(t.input.readStick().y).toBe(-1);
-      t.key('ArrowDown', false);
+  it('Space and Enter press the context button, Escape pauses, and neither touches the flight axes', () => {
+    const t = make();
+    let acted = 0;
+    let paused = 0;
+    t.input.onAction('action', () => acted++);
+    t.input.onAction('pause', () => paused++);
+    for (const k of [' ', 'Enter', 'Escape']) {
+      t.key(k, true);
+      t.key(k, false);
     }
+    expect([acted, paused]).toEqual([2, 1]);
+    expect(t.input.read()).toEqual({ roll: 0, pitch: 0, throttleDelta: 0 });
+    expect(t.input.consume('pause')).toBe(true);
+    expect(t.input.consume('pause')).toBe(false);
   });
 
-  it('throttle keys double as the winch: Shift / Q up, Ctrl / Z down', () => {
+  it('lets go of everything when the window loses focus', () => {
     const t = make();
-    t.key('q', true);
-    expect(t.input.throttleKeys()).toBe(1);
-    t.key('q', false);
-    t.key('Control', true);
-    expect(t.input.throttleKeys()).toBe(-1);
-  });
-
-  it('switching mode takes effect on the next read without re-touching', () => {
-    const t = make();
-    t.stick(0, -54);
-    expect(t.input.read().pitch).toBe(1);
-    t.input.verticalMode = 'inverted';
-    expect(t.input.read().pitch).toBe(-1);
-    t.input.verticalMode = 'standard';
-    expect(t.input.read().pitch).toBe(1);
+    t.key('ArrowLeft', true);
+    t.stick(40, 0);
+    t.leverAt(20);
+    t.blur();
+    expect(t.input.read()).toEqual({ roll: 0, pitch: 0, throttleDelta: 0 });
+    expect(t.input.touchThrottle).toBeNull();
   });
 });

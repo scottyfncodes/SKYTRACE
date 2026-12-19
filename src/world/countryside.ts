@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, fbm, rng } from '../core/math';
 import { forestAt, type HeightField } from './terrain';
-import { BASE, FLATS, ROADS, WORLD_HALF } from './worldData';
+import { BASE, FLATS, ROADS, WORLD_HALF, keepClear } from './worldData';
 
 /**
  * The lived-in land between the landmarks: a patchwork of fields with
@@ -115,11 +115,11 @@ export function buildCountryside(hf: HeightField): Countryside {
           const z = a * SIN + b * COS;
           if (Math.abs(x) > lim || Math.abs(z) > lim) continue;
           const h = hf.sample(x, z);
-          if (!isFarmland(x, z, h, slopeAt(x, z))) continue;
+          if (!isFarmland(x, z, h, slopeAt(x, z)) || keepClear(x, z, 8, 30)) continue;
           // not every boundary is hedged: gaps and gates
           if (hash(i * 3 + edge, j * 7) < 0.25 || r() < 0.12) continue;
           hedges.push({ x, y: h + 0.4, z, s: [3 + r() * 1.5, 1.6 + r() * 1.2, 3 + r() * 1.5], r: r() * 6, c: col(0x3f6a2c, 0.3) });
-          if (r() < 0.08) broadleaf.push({ x, y: h - 0.2, z, s: [0, 0, 0], r: r() * 6, c: col(0x557f34, 0.35) });
+          if (r() < 0.08 && !keepClear(x, z, 30, 220)) broadleaf.push({ x, y: h - 0.2, z, s: [0, 0, 0], r: r() * 6, c: col(0x557f34, 0.35) });
         }
       }
     }
@@ -136,7 +136,7 @@ export function buildCountryside(hf: HeightField): Countryside {
     const f = forestAt(x, z);
     if (f < 0.02 || f > 0.5) continue;
     const h = hf.sample(x, z);
-    if (h < 3) continue;
+    if (h < 3 || keepClear(x, z, 30, 220)) continue;
     const s = 6 + r() * 7;
     broadleaf.push({ x, y: h - 0.2, z, s: [s * 0.8, s, s * 0.8], r: r() * 6, c: col(r() < 0.15 ? 0x8a8a34 : 0x4f7a30, 0.35) });
   }
@@ -153,7 +153,7 @@ export function buildCountryside(hf: HeightField): Countryside {
     const x = (r() - 0.5) * 2 * lim;
     const z = (r() - 0.5) * 2 * lim;
     const h = hf.sample(x, z);
-    if (h < 8 || slopeAt(x, z) < 0.1 || forestAt(x, z) > 0.5) continue;
+    if (h < 8 || slopeAt(x, z) < 0.1 || forestAt(x, z) > 0.5 || keepClear(x, z, 20, 60)) continue;
     const s = 1.2 + r() * r() * 5;
     boulders.push({ x, y: h + s * 0.15, z, s: [s * (0.8 + r() * 0.5), s * (0.5 + r() * 0.4), s], r: r() * 6, c: col(0x8a8378, 0.3) });
   }
@@ -162,7 +162,8 @@ export function buildCountryside(hf: HeightField): Countryside {
   // telegraph poles and wires down the main road
   const main = ROADS.find((x) => x.kind === 'road')!;
   const poles: Parameters<typeof instanced>[2] = [];
-  const tops: THREE.Vector3[] = [];
+  // (null: a break in the line, where it stops short of a landing strip)
+  const tops: (THREE.Vector3 | null)[] = [];
   let carry = 0;
   for (let k = 0; k < main.pts.length - 1; k++) {
     const [ax, az] = main.pts[k];
@@ -174,9 +175,14 @@ export function buildCountryside(hf: HeightField): Countryside {
       const x = ax + ((bx - ax) * s) / len + nx * 9;
       const z = az + ((bz - az) * s) / len + nz * 9;
       const h = hf.sample(x, z);
+      carry = s + 48 - len;
+      // no poles or wires beside a strip or across the way in to one
+      if (keepClear(x, z, 60, 260)) {
+        tops.push(null);
+        continue;
+      }
       poles.push({ x, y: h, z, s: [1, 1, 1], r: Math.atan2(bx - ax, bz - az), c: new THREE.Color(0x5b4632) });
       tops.push(new THREE.Vector3(x, h + 9.4, z));
-      carry = s + 48 - len;
     }
   }
   const pole = mergeGeometries([new THREE.CylinderGeometry(0.16, 0.22, 10, 6).translate(0, 5, 0), new THREE.BoxGeometry(2.4, 0.18, 0.18).translate(0, 9.4, 0)], false);
@@ -186,6 +192,7 @@ export function buildCountryside(hf: HeightField): Countryside {
   for (let k = 0; k < tops.length - 1; k++) {
     const a = tops[k];
     const b = tops[k + 1];
+    if (!a || !b) continue;
     for (const off of [-1, 1]) {
       // a gentle sag between poles
       let prev: THREE.Vector3 | null = null;

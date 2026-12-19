@@ -1,5 +1,5 @@
 import { clamp, fbm, lerp, polylineDist, smoothstep } from '../core/math';
-import { CANYON, CLEARINGS, FLATS, FORESTS, LAKE, PEAK, RIDGE, RIVER, WORLD_HALF, WORLD_SIZE } from './worldData';
+import { CANYON, CLEARINGS, FLATS, FORESTS, LAKE, PEAK, RIDGE, RIVER, STRIPS, WORLD_HALF, WORLD_SIZE, depotPoint, stripCoords } from './worldData';
 
 /** Raw (unflattened) terrain height. */
 function rawHeight(x: number, z: number): number {
@@ -78,7 +78,36 @@ export function heightAt(x: number, z: number): number {
       h = lerp(h, target, smoothstep(f.r + f.blend, f.r, d));
     }
   }
+  // the landing strips: graded ground (level, or a steady slope), eased back into the terrain around it
+  for (const s of STRIPS) {
+    if (Math.abs(x - s.x) + Math.abs(z - s.z) > s.length + s.blend + 60) continue;
+    const c = stripCoords(s, x, z);
+    const half = s.length / 2 + STRIP_APRON;
+    const d = Math.hypot(Math.max(0, Math.abs(c.along) - half), Math.max(0, Math.abs(c.across) - s.width / 2 - STRIP_APRON));
+    if (d >= s.blend) continue;
+    h = lerp(h, s.alt + s.slope * clamp(c.along, -half, half), smoothstep(s.blend, 0, d));
+  }
   return h;
+}
+
+/** The graded ground runs this far past the edges of a strip's surface (m). */
+export const STRIP_APRON = 15;
+/** Trees are felled this far beyond each end of a strip, along its line (m). */
+export const STRIP_CUT = 70;
+
+/** 1 where trees may stand, 0 on a strip and in the lane felled beyond each end of it. */
+function stripClearing(x: number, z: number): number {
+  let k = 1;
+  for (const s of STRIPS) {
+    if (Math.abs(x - s.x) + Math.abs(z - s.z) > s.length + STRIP_CUT * 2 + 80) continue;
+    const c = stripCoords(s, x, z);
+    const d = Math.hypot(Math.max(0, Math.abs(c.along) - s.length / 2 - STRIP_CUT), Math.max(0, Math.abs(c.across) - s.width / 2 - 10));
+    k = Math.min(k, smoothstep(4, 20, d));
+    // and round the freight shed beside it
+    const p = depotPoint(s);
+    k = Math.min(k, smoothstep(16, 28, Math.hypot(x - p.x, z - p.z)));
+  }
+  return k;
 }
 
 const flatCache = new Map<string, number>();
@@ -112,6 +141,7 @@ export function forestAt(x: number, z: number): number {
   if (x > 560 && x < 940 && z > -480 && z < 420) m *= smoothstep(40, 90, canyonDist(x, z).d);
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
   m *= smoothstep(LAKE.r + 10, LAKE.r + 50, dl);
+  m *= stripClearing(x, z);
   if (m <= 0.001) return 0;
   const h = heightAt(x, z);
   if (h <= 3) return 0;
@@ -121,14 +151,17 @@ export function forestAt(x: number, z: number): number {
 }
 
 /**
- * Cached height grid for fast lookups at runtime (flight, props, radar).
- * Resolution is independent from the render mesh.
+ * Cached height grid for fast lookups at runtime (the vehicles, the props, the map).
+ * Its samples sit on the render mesh's vertices, so wheels meet the ground that is drawn.
  */
+/** Cells across the terrain mesh and the height grid (10 m each). */
+export const TERRAIN_SEGMENTS = 240;
+
 export class HeightField {
   readonly n: number;
   readonly step: number;
   readonly data: Float32Array;
-  constructor(n = 201) {
+  constructor(n = TERRAIN_SEGMENTS + 1) {
     this.n = n;
     this.step = WORLD_SIZE / (n - 1);
     this.data = new Float32Array(n * n);

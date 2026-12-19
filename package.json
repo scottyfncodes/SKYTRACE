@@ -12,6 +12,9 @@
     "check": "npm run typecheck && npm run test && npm run build"
   },
   "devDependencies": {
+    "@fontsource/courier-prime": "^5.3.1",
+    "@fontsource/saira-condensed": "^5.3.1",
+    "@fontsource/saira-stencil-one": "^5.3.1",
     "@types/three": "^0.186.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.2",

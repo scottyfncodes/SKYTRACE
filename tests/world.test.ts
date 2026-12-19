@@ -1,34 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { forestAt, getHeightField, heightAt } from '../src/world/terrain';
-import { BASE, CLEARINGS, FLATS, LEDGES, PADS, PEAK, gridRef } from '../src/world/worldData';
+import { STRIP_APRON, STRIP_CUT, forestAt, getHeightField, heightAt } from '../src/world/terrain';
+import { FLATS, HOME, PEAK, ROADS, STRIPS, STRIP_BY_ID, WORLD_HALF, depotPoint, keepClear, onStrip, stripAt, stripCoords, stripDistance, stripNamed, stripPoint, stripYaw } from '../src/world/worldData';
+import { polylineDist } from '../src/core/math';
+import { HERON } from '../src/vehicle/plane';
+import { trees } from './helpers/pilot';
 
 describe('terrain', () => {
   const hf = getHeightField();
 
-  it('is flat enough at the base and on both helipads', () => {
-    const hb = hf.sample(BASE.x, BASE.z);
-    expect(hb).toBeGreaterThan(3);
-    for (const dx of [-100, 0, 100]) for (const dz of [-30, 0, 30]) expect(Math.abs(hf.sample(BASE.x + dx, BASE.z + dz) - hb)).toBeLessThan(1.5);
-    for (const p of Object.values(PADS)) {
-      const h = hf.sample(p.x, p.z);
-      expect(h, p.id).toBeGreaterThan(3);
-      for (const [dx, dz] of [[-p.r, 0], [p.r, 0], [0, -p.r], [0, p.r]]) expect(Math.abs(hf.sample(p.x + dx, p.z + dz) - h), p.id).toBeLessThan(0.6);
-      expect(forestAt(p.x, p.z), p.id).toBe(0);
-    }
-  });
-
-  it('raises Mount Kell well above the ridge, with level ledges cut into it', () => {
-    const top = hf.sample(PEAK.x, PEAK.z);
-    expect(top).toBeGreaterThan(400);
-    for (const l of Object.values(LEDGES)) {
-      const h = hf.sample(l.x, l.z);
-      expect(h).toBeGreaterThan(250);
-      for (const [dx, dz] of [[-5, 0], [5, 0], [0, -5], [0, 5]]) expect(Math.abs(hf.sample(l.x + dx, l.z + dz) - h)).toBeLessThan(2);
-      // and the mountain falls away around them: this is a narrow shelf, not a plateau
-      let drop = 0;
-      for (let a = 0; a < Math.PI * 2; a += Math.PI / 4) drop = Math.max(drop, h - hf.sample(l.x + Math.cos(a) * 30, l.z + Math.sin(a) * 30));
-      expect(drop).toBeGreaterThan(10);
-    }
+  it('raises Mount Kell well above the ridge', () => {
+    expect(hf.sample(PEAK.x, PEAK.z)).toBeGreaterThan(400);
   });
 
   it('carves the river below water level', () => {
@@ -36,21 +17,129 @@ describe('terrain', () => {
     expect(heightAt(450, 520)).toBeLessThan(0);
   });
 
-  it('leaves the forest clearing open inside a dense ring of trees', () => {
-    const clearing = CLEARINGS[0];
-    expect(forestAt(clearing.x, clearing.z)).toBeLessThan(0.15);
-    let ring = 0;
-    for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) ring += forestAt(clearing.x + Math.cos(a) * 110, clearing.z + Math.sin(a) * 110);
-    expect(ring / 12).toBeGreaterThan(0.5);
+  it('stands Keld Forest all round the sawmill strip: short, with trees at both ends, as its note says', () => {
+    const s = STRIP_BY_ID.sawmill;
+    expect(forestAt(s.x, s.z)).toBe(0);
+    for (const [along, across] of [[s.length / 2 + STRIP_CUT + 50, 0], [-s.length / 2 - STRIP_CUT - 50, 0], [0, 70], [0, -70]]) {
+      const p = stripPoint(s, along, across);
+      expect(forestAt(p.x, p.z), `${along},${across}`).toBeGreaterThan(0.4);
+    }
   });
 
   it('has its flat regions', () => {
-    expect(FLATS.length).toBeGreaterThan(5);
+    expect(FLATS.length).toBeGreaterThan(3);
+  });
+});
+
+describe('strips', () => {
+  const hf = getHeightField();
+
+  it('are five, all inside the valley an aeroplane may fly in, home first', () => {
+    expect(STRIPS.map((s) => s.id)).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'kell']);
+    expect(HOME).toBe('airfield');
+    for (const s of STRIPS) {
+      for (const end of [-1, 1]) {
+        const p = stripPoint(s, (end * s.length) / 2);
+        expect(Math.max(Math.abs(p.x), Math.abs(p.z)), s.id).toBeLessThan(HERON.bounds - 40);
+      }
+      expect(Math.hypot(s.dx, s.dz), s.id).toBeCloseTo(1);
+      expect(stripNamed(s.id)).toBe(s);
+    }
+    expect(WORLD_HALF).toBeGreaterThan(HERON.bounds);
   });
 
-  it('produces grid references', () => {
-    expect(gridRef(-1200, -1200)).toBe('A-1');
-    expect(gridRef(1199, 1199)).toBe('L-12');
-    expect(gridRef(720, 380)).toBe('J-8');
+  it('are graded: level across, and along at the slope they say, above the water', () => {
+    for (const s of STRIPS) {
+      for (let along = -s.length / 2; along <= s.length / 2; along += 10) {
+        const want = s.alt + s.slope * along;
+        for (const across of [-s.width / 2, 0, s.width / 2]) {
+          const p = stripPoint(s, along, across);
+          expect(Math.abs(hf.sample(p.x, p.z) - want), `${s.id} ${along},${across}`).toBeLessThan(0.5);
+        }
+      }
+      expect(s.alt - Math.abs(s.slope) * s.length * 0.5, s.id).toBeGreaterThan(3);
+    }
+  });
+
+  it('have level ground past the edges: an aeroplane that runs a little wide or long is not thrown off a ledge', () => {
+    for (const s of STRIPS) {
+      for (const end of [-1, 1]) {
+        const lip = stripPoint(s, end * (s.length / 2 + STRIP_APRON * 0.6));
+        const edge = stripPoint(s, (end * s.length) / 2);
+        expect(Math.abs(hf.sample(lip.x, lip.z) - hf.sample(edge.x, edge.z) - s.slope * end * STRIP_APRON * 0.6), s.id).toBeLessThan(1.5);
+      }
+    }
+  });
+
+  it('have no trees on them, beside them, or in the lane beyond each end', () => {
+    const forest = trees();
+    for (const s of STRIPS) {
+      for (let along = -s.length / 2 - STRIP_CUT; along <= s.length / 2 + STRIP_CUT; along += 5) {
+        for (let across = -s.width / 2 - 8; across <= s.width / 2 + 8; across += 4) {
+          const p = stripPoint(s, along, across);
+          expect(forest.heightAt(p.x, p.z), `${s.id} ${along},${across}`).toBe(0);
+        }
+      }
+    }
+  });
+
+  it('have a freight shed beside each, off the strip and clear of trees', () => {
+    const forest = trees();
+    for (const s of STRIPS) {
+      const p = depotPoint(s);
+      expect(onStrip(s, p.x, p.z, 6), s.id).toBe(false);
+      expect(stripDistance(s, p.x, p.z), s.id).toBeLessThan(45);
+      expect(forest.heightAt(p.x, p.z), s.id).toBe(0);
+      expect(hf.sample(p.x, p.z), s.id).toBeGreaterThan(3);
+    }
+  });
+
+  it('get harder: later ratings are shorter, and need more standing', () => {
+    const byRating = [...STRIPS].sort((a, b) => a.rating - b.rating);
+    for (let i = 1; i < byRating.length; i++) {
+      expect(byRating[i].length).toBeLessThanOrEqual(byRating[i - 1].length);
+      expect(byRating[i].standing).toBeGreaterThanOrEqual(byRating[i - 1].standing);
+    }
+    expect(STRIP_BY_ID.kell.oneWay).toBe(true);
+    expect(STRIPS.filter((s) => s.oneWay)).toHaveLength(1);
+  });
+
+  it('know where things are on them', () => {
+    const s = STRIP_BY_ID.quarry;
+    const p = stripPoint(s, 40, -6);
+    const c = stripCoords(s, p.x, p.z);
+    expect(c.along).toBeCloseTo(40);
+    expect(c.across).toBeCloseTo(-6);
+    expect(onStrip(s, p.x, p.z)).toBe(true);
+    expect(stripAt(p.x, p.z)).toBe(s);
+    expect(stripAt(0, 0)).toBeNull();
+    expect(stripDistance(s, p.x, p.z)).toBe(0);
+    const off = stripPoint(s, s.length / 2 + 30);
+    expect(stripDistance(s, off.x, off.z)).toBeCloseTo(30);
+    // toward B points along (dx, dz); toward A is the other way
+    expect(-Math.sin(stripYaw(s, true))).toBeCloseTo(s.dx);
+    expect(-Math.cos(stripYaw(s, true))).toBeCloseTo(s.dz);
+    expect(-Math.sin(stripYaw(s, false))).toBeCloseTo(-s.dx);
+  });
+
+  it('keep tall things out of the way: on the strip, beside it and in the lane off each end', () => {
+    const s = STRIP_BY_ID.airfield;
+    const on = stripPoint(s, 0);
+    const beside = stripPoint(s, 0, s.width / 2 + 10);
+    const lane = stripPoint(s, s.length / 2 + 100);
+    const away = stripPoint(s, 0, s.width / 2 + 60);
+    expect(keepClear(on.x, on.z, 14, 120)).toBe(true);
+    expect(keepClear(beside.x, beside.z, 14, 120)).toBe(true);
+    expect(keepClear(lane.x, lane.z, 14, 120)).toBe(true);
+    expect(keepClear(away.x, away.z, 14, 120)).toBe(false);
+  });
+
+  it('are not crossed by a road', () => {
+    for (const s of STRIPS) {
+      for (let along = -s.length / 2 + 6; along <= s.length / 2 - 6; along += 6) {
+        const p = stripPoint(s, along);
+        for (const r of ROADS) expect(polylineDist(p.x, p.z, r.pts), `${s.id} at ${along}`).toBeGreaterThan(s.width / 2 - 4);
+      }
+    }
   });
 });
