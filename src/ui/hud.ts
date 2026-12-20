@@ -9,10 +9,13 @@ import { clamp, wrapAngle } from '../core/math';
 import { RUINED, cells, itemAt, trimState, type HoldSpec, type Item } from '../freight/cargo';
 import { DUSK, hhmm } from '../freight/day';
 import { compass, kmh, type Wind } from '../freight/weather';
-import { LANDINGS, PLACES, STRIPS, WORLD_HALF, type PlaceId } from '../world/worldData';
+import { LANDINGS, PLACES, STRIPS, type PlaceId } from '../world/worldData';
 import { cgOffset } from './board';
 import { $, ratingMark } from './dom';
-import { MAP_PX, toMap, valleyImage } from './map';
+import { ROAD_INK, drawGround, mapWindow, rimPoint, roadPaths, WATER_INK, waterPath } from './map';
+
+/** How much country the minimap shows (m across): more in the air, where it all goes by faster. */
+const MAP_SPAN = { air: 2800, ground: 1500 } as const;
 
 export interface HudTarget {
   name: string;
@@ -299,7 +302,11 @@ export class Hud {
     });
   }
 
-  /** The valley, north up: the roads and the strips, where the freight is going, the vehicle, and in the air the wind across it. */
+  /**
+   * The country round the vehicle, north up: a window that follows it (wider in the air than on the
+   * road or the water), the roads and the strips, the way to go, where the freight is bound (on the
+   * rim when it is further than the window reaches), the vehicle, and in the air the wind.
+   */
   private drawMap(m: HudModel): void {
     const cv = this.map;
     const css = cv.clientWidth || 92;
@@ -307,74 +314,92 @@ export class Hud {
     const S = Math.round(css * dpr);
     if (cv.width !== S) cv.width = cv.height = S;
     const ctx = cv.getContext('2d')!;
-    const span = WORLD_HALF * 2;
-    ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(valleyImage(), 0, 0, MAP_PX, MAP_PX, 0, 0, S, S);
+    const w = mapWindow(m.at.x, m.at.z, m.at.yaw, m.air ? MAP_SPAN.air : MAP_SPAN.ground);
+    const k = S / w.span;
+    const sx = (v: number) => (v - w.x0) * k;
+    const sy = (v: number) => (v - w.z0) * k;
+    drawGround(ctx, w, S);
     ctx.fillStyle = 'rgba(23,27,30,0.18)';
     ctx.fillRect(0, 0, S, S);
-    const px = (v: number) => toMap(v, S);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+
+    // the roads, drawn in metres: a dark edge so they read on grass and on snow, then what they are made of
+    ctx.save();
+    ctx.setTransform(k, 0, 0, k, -w.x0 * k, -w.z0 * k);
+    ctx.fillStyle = WATER_INK;
+    ctx.fill(waterPath());
+    const roads = roadPaths();
+    ctx.strokeStyle = 'rgba(23,27,30,0.6)';
+    ctx.lineWidth = ((m.road ? 3.6 : 2.6) * dpr) / k;
+    for (const r of roads) ctx.stroke(r.path);
+    ctx.lineWidth = ((m.road ? 1.8 : 1.2) * dpr) / k;
+    for (const r of roads) {
+      ctx.strokeStyle = ROAD_INK[r.surface];
+      ctx.stroke(r.path);
+    }
+    ctx.restore();
 
     if ((m.road || m.water) && m.route.length > 1) {
       // the way there by road, or by water
       ctx.strokeStyle = '#171b1e';
       ctx.lineWidth = 4.5 * dpr;
       ctx.beginPath();
-      m.route.forEach((p, i) => (i ? ctx.lineTo(px(p.x), px(p.z)) : ctx.moveTo(px(p.x), px(p.z))));
+      m.route.forEach((p, i) => (i ? ctx.lineTo(sx(p.x), sy(p.z)) : ctx.moveTo(sx(p.x), sy(p.z))));
       ctx.stroke();
       ctx.strokeStyle = '#ffa23a';
       ctx.lineWidth = 2.2 * dpr;
       ctx.stroke();
     }
 
-    for (const s of STRIPS) {
-      // by road and by water a strip is only a landmark
-      if (m.road || m.water) continue;
-      const x = px(s.x);
-      const y = px(s.z);
-      const wanted = m.wanted.has(s.id);
-      const r = (wanted ? 4.6 : 3) * dpr;
-      // the strip, as a short line the way it runs
-      ctx.strokeStyle = '#171b1e';
-      ctx.lineWidth = (wanted ? 5 : 4) * dpr;
-      const hx = ((s.dx * s.length) / 2 / span) * S * 2.4;
-      const hy = ((s.dz * s.length) / 2 / span) * S * 2.4;
-      ctx.beginPath();
-      ctx.moveTo(x - hx, y - hy);
-      ctx.lineTo(x + hx, y + hy);
-      ctx.stroke();
-      ctx.strokeStyle = wanted ? '#ffa23a' : m.open.has(s.id) ? '#efe6cf' : '#8d897c';
-      ctx.lineWidth = (wanted ? 3 : 2) * dpr;
-      ctx.stroke();
-      if (wanted) {
-        ctx.strokeStyle = '#ffa23a';
-        ctx.lineWidth = 1.5 * dpr;
+    // where the freight can go: strips from the air, yards by road, beaches by water
+    const goals: { x: number; z: number }[] = [];
+    if (!m.road && !m.water)
+      for (const s of STRIPS) {
+        const x = sx(s.x);
+        const y = sy(s.z);
+        const wanted = m.wanted.has(s.id);
+        if (wanted) goals.push(s);
+        // the strip, as a short line the way it runs: its own length, or long enough to see
+        const len = Math.max(s.length * k, 9 * dpr) / 2;
+        ctx.strokeStyle = '#171b1e';
+        ctx.lineWidth = (wanted ? 5 : 4) * dpr;
         ctx.beginPath();
-        ctx.arc(x, y, r * 1.9, 0, Math.PI * 2);
+        ctx.moveTo(x - s.dx * len, y - s.dz * len);
+        ctx.lineTo(x + s.dx * len, y + s.dz * len);
         ctx.stroke();
+        ctx.strokeStyle = wanted ? '#ffa23a' : m.open.has(s.id) ? '#efe6cf' : '#8d897c';
+        ctx.lineWidth = (wanted ? 3 : 2) * dpr;
+        ctx.stroke();
+        if (wanted) {
+          ctx.strokeStyle = '#ffa23a';
+          ctx.lineWidth = 1.5 * dpr;
+          ctx.beginPath();
+          ctx.arc(x, y, len + 3.5 * dpr, 0, Math.PI * 2);
+          ctx.stroke();
+        }
       }
-    }
     if (m.road)
       for (const p of PLACES) {
         // a yard: a square on the road
         if (!p.yard) continue;
-        const x = px(p.yard.x);
-        const y = px(p.yard.z);
+        const x = sx(p.yard.x);
+        const y = sy(p.yard.z);
         const wanted = m.wanted.has(p.id);
+        if (wanted) goals.push(p.yard);
         const r = (wanted ? 3.6 : 2.6) * dpr;
         ctx.fillStyle = '#171b1e';
         ctx.fillRect(x - r - dpr, y - r - dpr, (r + dpr) * 2, (r + dpr) * 2);
         ctx.fillStyle = wanted ? '#ffa23a' : m.open.has(p.id) ? '#efe6cf' : '#8d897c';
         ctx.fillRect(x - r, y - r, r * 2, r * 2);
       }
-
     if (m.water)
       for (const l of LANDINGS) {
         // a beach: a wedge with its point up the sand
-        const x = px(l.x);
-        const y = px(l.z);
+        const x = sx(l.x);
+        const y = sy(l.z);
         const wanted = m.wanted.has(l.id);
+        if (wanted) goals.push(l);
         const r = (wanted ? 4.6 : 3.4) * dpr;
         ctx.save();
         ctx.translate(x, y);
@@ -392,9 +417,30 @@ export class Hud {
         ctx.restore();
       }
 
+    // freight bound further than the map reaches: a pointer on the rim, the way it lies
+    for (const g of goals) {
+      // (clear of the wind's reading along the foot of the map)
+      const rim = rimPoint(w, g.x, g.z, 0.08, 0.3);
+      if (!rim) continue;
+      ctx.save();
+      ctx.translate(rim.u * S, rim.v * S);
+      ctx.rotate(rim.angle);
+      ctx.beginPath();
+      ctx.moveTo(0, -6 * dpr);
+      ctx.lineTo(5 * dpr, 3 * dpr);
+      ctx.lineTo(-5 * dpr, 3 * dpr);
+      ctx.closePath();
+      ctx.fillStyle = '#ffa23a';
+      ctx.strokeStyle = '#171b1e';
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
     // the vehicle
     ctx.save();
-    ctx.translate(px(m.at.x), px(m.at.z));
+    ctx.translate(sx(m.at.x), sy(m.at.z));
     ctx.rotate(-m.at.yaw);
     ctx.fillStyle = '#efe6cf';
     ctx.strokeStyle = '#171b1e';

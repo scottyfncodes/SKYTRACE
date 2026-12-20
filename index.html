@@ -55,7 +55,7 @@
               <div><dt id="b-sky-lab">Sky</dt><dd id="b-sky"></dd></div>
               <div><dt>Cash</dt><dd id="b-cash"></dd></div>
             </dl>
-            <button id="b-settings" class="btn quiet" type="button">Settings</button>
+            <div class="head-acts"><button id="b-chart" class="btn quiet" type="button">Chart</button><button id="b-settings" class="btn quiet" type="button">Settings</button></div>
           </header>
           <div class="sheet-body">
             <section class="offers" aria-label="Freight waiting">
@@ -168,6 +168,19 @@
           <p id="p-standing" class="p-standing"></p>
           <p id="p-opened" class="p-opened" hidden></p>
           <button id="p-ok" class="btn primary" type="button"></button>
+        </div>
+      </section>
+
+      <!-- ===== CHART OF THE COUNTRY ===== -->
+      <section id="chart" class="screen overlay" hidden aria-label="Chart of the country">
+        <div class="form chart">
+          <header class="form-head chart-head">
+            <h2>The country</h2>
+            <button id="c-close" class="btn quiet" type="button">Done</button>
+          </header>
+          <canvas id="c-map" role="img" aria-label="Chart of the country: tap a place to read about it"></canvas>
+          <div id="c-view" class="seg" role="group" aria-label="How much of the country"><button type="button" data-view="country">Country</button><button type="button" data-view="valley">Valley</button></div>
+          <div id="c-place" class="chart-place" aria-live="polite"></div>
         </div>
       </section>
 

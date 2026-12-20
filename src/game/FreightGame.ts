@@ -26,7 +26,8 @@ import { DAWN, DUSK, KEEP, MIN_PER_SEC, TOW_TIME, TURNAROUND, WRECK_TIME, canLea
 import { BY, renderBoard, renderWorkshop } from '../ui/board';
 import { $, clock, money } from '../ui/dom';
 import { Hud, LEAN_WARN, THIN, TOUCH, type HudModel } from '../ui/hud';
-import { valleyImage } from '../ui/map';
+import { paintMaps } from '../ui/map';
+import { DISTRICT, drawChart, inValley, pickPlace, placeSheet, placesIn, type ChartView } from '../ui/chart';
 import { showBill, showLedger, showReceipt } from '../ui/paper';
 import { SCOW, afloat, draughtOf, stepBoat, trimOf as floatsAt, type BoatEnv, type BoatInput, type BoatState } from '../vehicle/boat';
 import { loadSize } from '../vehicle/deckLoad';
@@ -101,6 +102,8 @@ export class FreightGame {
   /** The water as the scow feels it today, and how high the river stands (m above the ordinary). */
   private waterEnv!: BoatEnv;
   private level = 0;
+  private mapsPainted = false;
+  private chart: { view: ChartView; selected: PlaceId } = { view: 'country', selected: HOME };
   private prefs: Prefs;
   private company: Company;
 
@@ -205,7 +208,6 @@ export class FreightGame {
       this.spilled.push(m);
     }
     scene.add(this.props.group, this.landmarks.group, buildCountryside(hf).group, buildRoads(this.roads, hf), this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
-    valleyImage();
 
     this.env = {
       height,
@@ -280,6 +282,36 @@ export class FreightGame {
     tap('w-close', () => {
       $('workshop').hidden = true;
       this.drawBoard();
+    });
+    tap('b-chart', () => {
+      this.audio.click();
+      const here = this.company.at;
+      this.chart = { view: DISTRICT[here] === 'The valley' ? 'valley' : 'country', selected: here };
+      $('chart').hidden = false;
+      this.drawChart();
+    });
+    tap('c-close', () => {
+      $('chart').hidden = true;
+    });
+    $('c-view').addEventListener('click', (e) => {
+      const view = (e.target as HTMLElement).closest<HTMLElement>('[data-view]')?.dataset.view as ChartView | undefined;
+      if (!view || view === this.chart.view) return;
+      this.audio.click();
+      this.chart.view = view;
+      if (!placesIn(view).some((p) => p.id === this.chart.selected)) this.chart.selected = view === 'valley' ? HOME : this.chart.selected;
+      this.drawChart();
+    });
+    $('c-map').addEventListener('click', (e) => {
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const u = (e.clientX - r.left) / r.width;
+      const v = (e.clientY - r.top) / r.height;
+      // a finger's width, whatever size the chart is drawn
+      const id = pickPlace(this.chart.view, u, v, 22 / r.width);
+      if (id) this.chart.selected = id;
+      else if (this.chart.view === 'country' && inValley(u, v)) this.chart.view = 'valley';
+      else return;
+      this.audio.click();
+      this.drawChart();
     });
     $('w-list').addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-buy]')?.dataset.buy as UpgradeId | undefined;
@@ -365,7 +397,17 @@ export class FreightGame {
     for (const b of document.querySelectorAll<HTMLElement>('#pause [data-opt]')) b.setAttribute('aria-pressed', String(now[b.dataset.opt!] === b.dataset.val));
   }
 
+  /** The chart of the country, as it stands open on the board. */
+  private drawChart(): void {
+    const c = this.company;
+    const standing = standingOf(c);
+    drawChart($<HTMLCanvasElement>('c-map'), { ...this.chart, here: c.at, open: new Set(openPlaces(standing)) });
+    $('c-place').innerHTML = placeSheet(this.chart.selected, c.at, standing);
+    for (const b of document.querySelectorAll<HTMLElement>('#c-view [data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === this.chart.view));
+  }
+
   private resize(): void {
+    if (!$('chart').hidden) this.drawChart();
     const w = this.root.clientWidth || window.innerWidth;
     const h = this.root.clientHeight || window.innerHeight;
     this.bundle.renderer.setSize(w, h, false);
@@ -1450,6 +1492,8 @@ export class FreightGame {
       $('loading').hidden = true;
       if (this.mode === 'title') $('title').hidden = false;
     }
+    // the map sheets are painted a little at a time off the trip, a few milliseconds a frame, till they are done
+    if (!this.mapsPainted && this.mode !== 'trip') this.mapsPainted = paintMaps(4);
     if (this.mode === 'trip' && !this.paused) this.stepTrip(dt);
     this.draw(this.paused ? 0 : dt);
   };
