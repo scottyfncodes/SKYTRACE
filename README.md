@@ -129,6 +129,15 @@ Every far place has something to steer by: the church tower and the mill at Ashb
 
 **The chart and the map.** The board has a chart of the whole country and a closer one of the valley. Touch a place for its sheet: its strip, its road and its water, what it sends and what it takes, the standing it opens at, and how far it is from where you stand by each vehicle. Under way, the map in the corner follows you across the country, with the kind of ground or water you are on, and a pointer on its rim for a place off the edge.
 
+## What the country needs
+
+Every place but home lives on one thing it cannot make for itself. The smelter at Redwater runs on ore and fuel for its furnace, Skerry Light on lamp oil and coal, Birk Camp on camp stores, and Port Varrow on cargo for the next ship. A place keeps a few days of it and uses a day's worth every night. The country's own carts and boats get some through. The rest is up to you.
+
+- **Short.** A place with less than two days left is short. Freight for it is stamped WANTED on the board and pays a quarter over the odds. Once it has run out, the same freight pays half over, and every board that can send some to it does.
+- **Run out.** A place that has run out has stopped working and has one load fewer to send until someone gets through to it.
+- **The chart keeps the record.** A red seal marks a place that is short, solid when it has run out. Its sheet says what it needs, how long it will last, where that comes from, who brought the last of it and when, and how many loads you have carried to and from it. Pick a place and dashed red lines run to it from where its supplies come from. Your own lanes are drawn in orange, heavier the more you have worked them.
+- **Receipts and the ledger.** A receipt says how many days a delivery has bought a place. The ledger at dusk names who will be short in the morning.
+
 ## The weather
 
 The weather moves with the clock, and the same hour of the same day always has the same weather. The board reads it when you leave and the leg is run in it.
@@ -201,6 +210,7 @@ The rules are pure modules with tests, and the game shell wires them to the scen
 | `src/freight/jobs.ts` | The freight board: what each place ships, to where, by which vehicle, for how much |
 | `src/freight/day.ts` | The working day: the clock, what a leg takes off it, the weather's place in it, the light, the forecast |
 | `src/freight/ledger.ts` | Receipts, landing and stopping grades, lost loads, wreck bills, the day's ledger |
+| `src/freight/stock.ts` | What each place needs, its days of stock, what it uses overnight and what others bring, what a shortage pays |
 | `src/freight/company.ts` | Cash, standing, the three vehicles and their upgrades, freight set down to change over, the day and its tally, the save |
 | `src/world/worldData.ts` | The country as plain data: districts, places, strips, roads, the river's line, landmarks |
 | `src/world/terrainView.ts` | The ground in 400 m tiles: coarse blocks across the whole country, fine tiles near the camera, surveyed on a worker thread nearest first |

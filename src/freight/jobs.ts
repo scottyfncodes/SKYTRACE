@@ -11,6 +11,7 @@ import { waterDistance } from '../world/river';
 import { getRoads } from '../world/terrain';
 import { PLACES, PLACE_BY_ID, STRIPS, type PlaceId, type StripId } from '../world/worldData';
 import type { Item, Trait } from './cargo';
+import { NEEDS, supplyOf, wantOf } from './stock';
 
 export type Vehicle = 'heron' | 'truck' | 'scow';
 export const VEHICLES: readonly Vehicle[] = ['heron', 'truck', 'scow'];
@@ -367,8 +368,10 @@ export const seedIds = (min: number): void => {
   nextId = Math.max(nextId, min);
 };
 
-export function makeItem(goods: Goods, from: PlaceId, to: PlaceId): Item {
-  return { id: nextId++, name: goods.name, trait: goods.trait, mass: goods.mass, from, to, pay: payFor(goods, from, to), rush: goods.rush ? rushTime(from, to) : 0, age: 0, cell: -1, strapped: false, condition: 1, slide: 0, slideV: 0, sway: 0, swayV: 0, slosh: 0, sloshV: 0, stress: 0 };
+/** A load on a board. `want`: what it pays over the odds because the place it is going to is short of it. */
+export function makeItem(goods: Goods, from: PlaceId, to: PlaceId, want = 0): Item {
+  const pay = want > 0 ? Math.round((payFor(goods, from, to) * (1 + want)) / 5) * 5 : payFor(goods, from, to);
+  return { id: nextId++, name: goods.name, trait: goods.trait, mass: goods.mass, from, to, pay, ...(want > 0 ? { want } : {}), rush: goods.rush ? rushTime(from, to) : 0, age: 0, cell: -1, strapped: false, condition: 1, slide: 0, slideV: 0, sway: 0, swayV: 0, slosh: 0, sloshV: 0, stress: 0 };
 }
 
 /** Places this standing can carry freight to and from. */
@@ -380,13 +383,19 @@ export const openStrips = (standing: number): StripId[] => STRIPS.filter((s) => 
 export const BOARD = 4;
 export const boardSize = (place: PlaceId): number => BOARD + servedBy(place).length - 1;
 
+/** A place that has run out of what it needs has stopped working, and has less to send. */
+export const isIdle = (place: PlaceId, stock?: Readonly<Record<PlaceId, number>>): boolean => !!stock && !!NEEDS[place] && supplyOf(stock[place]) === 'out';
+
 /**
  * The loads waiting at a place on this visit. Outstations always have
  * something for home (nobody goes back empty), a place more than one
  * vehicle reaches has a choice of work for each where its trade allows, and
- * the very first board at the airfield is an easy one.
+ * the very first board at the airfield is an easy one. With the country's
+ * stock: a load that can go to a place that has run out of it goes there,
+ * there is always one load for a place that is short where the trade has one,
+ * and a place that has run out itself has one load fewer to send.
  */
-export function offersAt(place: PlaceId, visit: number, standing: number): Item[] {
+export function offersAt(place: PlaceId, visit: number, standing: number, stock?: Readonly<Record<PlaceId, number>>): Item[] {
   if (place === 'airfield' && visit === 0) {
     const t = TRADE.airfield;
     return [makeItem(t[0], place, 'quarry'), makeItem(t[1], place, 'quarry'), makeItem(t[2], place, 'sands')];
@@ -397,13 +406,17 @@ export function offersAt(place: PlaceId, visit: number, standing: number): Item[
   for (const goods of TRADE[place]) {
     if (goods.standing > standing) continue;
     const dests = goods.to.filter((d) => open.has(d));
-    if (dests.length) pool.push({ goods, to: dests[Math.floor(r() * dests.length)] });
+    if (!dests.length) continue;
+    let to = dests[Math.floor(r() * dests.length)];
+    const starved = dests.find((d) => wantOf(stock, d, goods.name) >= 0.5);
+    if (starved && wantOf(stock, to, goods.name) < 0.5) to = starved;
+    pool.push({ goods, to });
   }
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(r() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  const size = boardSize(place);
+  const size = boardSize(place) - (isIdle(place, stock) ? 1 : 0);
   const picked = pool.slice(0, size);
   const rest = pool.slice(size);
   // swap loads off the end of the board for ones that fit a need, never taking a place another need is counting on
@@ -427,11 +440,12 @@ export function offersAt(place: PlaceId, visit: number, standing: number): Item[
   // where there is more than one way out there is a choice of work for each
   const ways = servedBy(place);
   if (ways.length > 1) for (const v of ways) ensure((p) => serves(v, p.to) && (v !== 'heron' || p.goods.mass <= HEAVY), 2);
+  ensure((p) => wantOf(stock, p.to, p.goods.name) > 0, 1);
   if (place !== 'airfield' && !picked.some((p) => p.to === 'airfield')) {
     const home = pool.find((p) => p.goods.to.includes('airfield'));
     let slot = picked.length - 1;
     while (slot >= 0 && held.has(slot)) slot--;
     if (home && slot >= 0) picked[slot] = { goods: home.goods, to: 'airfield' };
   }
-  return picked.map((p) => makeItem(p.goods, place, p.to));
+  return picked.map((p) => makeItem(p.goods, place, p.to, wantOf(stock, p.to, p.goods.name)));
 }

@@ -412,8 +412,8 @@ export class FreightGame {
   private drawChart(): void {
     const c = this.company;
     const standing = standingOf(c);
-    drawChart($<HTMLCanvasElement>('c-map'), { ...this.chart, here: c.at, open: new Set(openPlaces(standing)) });
-    $('c-place').innerHTML = placeSheet(this.chart.selected, c.at, standing);
+    drawChart($<HTMLCanvasElement>('c-map'), { ...this.chart, here: c.at, open: new Set(openPlaces(standing)), life: c });
+    $('c-place').innerHTML = placeSheet(this.chart.selected, c.at, standing, c);
     for (const b of document.querySelectorAll<HTMLElement>('#c-view [data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === this.chart.view));
   }
 
@@ -625,7 +625,7 @@ export class FreightGame {
     this.readSky();
     this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));
     const place = PLACE_BY_ID[c.at];
-    this.offers = place.standing <= standingOf(c) ? offersAt(c.at, c.visits[c.at], standingOf(c)) : [];
+    this.offers = place.standing <= standingOf(c) ? offersAt(c.at, c.visits[c.at], standingOf(c), c.stock) : [];
     // freight taken from this board on an earlier look is the same freight, aboard or set down in the shed
     const held = [...c.items, ...(c.shed[c.at] ?? [])];
     for (const i of c.taken) {

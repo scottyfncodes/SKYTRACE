@@ -8,7 +8,8 @@
 import { RUINED, type Item } from './cargo';
 import { noTally, opensAt, standingOf, type Company } from './company';
 import { DAWN, KEEP } from './day';
-import { rushTip, type Vehicle } from './jobs';
+import { TRADE, openPlaces, rushTip, type Vehicle } from './jobs';
+import { NEEDS, laneKey, overnight, supply, wanting } from './stock';
 import type { CrashWhy } from '../vehicle/plane';
 import type { SinkWhy } from '../vehicle/boat';
 import type { WreckWhy } from '../vehicle/truck';
@@ -99,6 +100,8 @@ export interface Receipt {
   /** Standing after, and what reaching it opened (empty: no change). */
   standing: number;
   opened: string[];
+  /** What it needs that this brought the place, and how many days it now has (absent: nothing it needs). */
+  supplied?: { what: string; days: number };
 }
 
 /** Fuel: dollars a second in the air, and a second on the road. */
@@ -158,7 +161,13 @@ function handOver(c: Company, at: PlaceId, a: Arrival): Receipt {
     const w = worth(it);
     freight += w;
     if (w > 0) tips += rushTip(w, it.rush, it.age);
-    if (it.condition >= 0.5) good++;
+    if (it.condition >= 0.5) {
+      good++;
+      // the country keeps count: what reached each place, and who has been carrying between them
+      const from = it.from as PlaceId;
+      if (supply(c.stock, at, it.name, it.mass) > 0) c.lastIn[at] = { day: c.day, name: it.name, from, by: a.vehicle };
+      if (PLACE_BY_ID[from] && from !== at) c.lanes[laneKey(from, at)] = (c.lanes[laneKey(from, at)] ?? 0) + 1;
+    }
     lines.push({ label: it.name, note: conditionNote(it.condition), amount: w });
   }
   if (tips > 0) lines.push({ label: 'Tip', note: 'On time', amount: tips });
@@ -196,7 +205,9 @@ function handOver(c: Company, at: PlaceId, a: Arrival): Receipt {
   const standing = standingOf(c);
   const opened: string[] = [];
   for (let l = before + 1; l <= standing; l++) opened.push(...opensAt(l));
-  return { place: at, vehicle: a.vehicle, grade, bounces: a.bounces, lines, total, delivered: here.length, streak: c.streak, standing, opened };
+  const need = NEEDS[at];
+  const supplied = need && c.lastIn[at]?.day === c.day && here.some((it) => it.condition >= 0.5 && need.staples.includes(it.name)) ? { what: need.what, days: c.stock[at] } : undefined;
+  return { place: at, vehicle: a.vehicle, grade, bounces: a.bounces, lines, total, delivered: here.length, streak: c.streak, standing, opened, ...(supplied ? { supplied } : {}) };
 }
 
 /** A load fell off the bed: it is paid for like any other lost freight, on the next piece of paper. */
@@ -282,6 +293,8 @@ export interface DayLedger {
   net: number;
   /** Better than any day before it. */
   best: boolean;
+  /** Open places short of what they need by the next morning, worst first. */
+  short: PlaceId[];
 }
 
 /**
@@ -301,7 +314,10 @@ export function closeDay(c: Company): DayLedger {
   c.cash -= KEEP;
   const best = net > c.bestDay && net > 0;
   if (best) c.bestDay = net;
-  const ledger: DayLedger = { day: c.day, legs: t.legs, loads: t.loads, lines, net, best: best && c.day > 1 };
+  // overnight the country uses a day of everything, and its own carts and boats get through to some of it
+  const open = new Set(openPlaces(standingOf(c)));
+  for (const b of overnight(c.stock, c.day, open, TRADE)) c.lastIn[b.to] = { day: c.day, name: b.name, from: b.from, by: 'others' };
+  const ledger: DayLedger = { day: c.day, legs: t.legs, loads: t.loads, lines, net, best: best && c.day > 1, short: wanting(c.stock, open) };
   c.day++;
   c.clock = DAWN;
   c.today = noTally();

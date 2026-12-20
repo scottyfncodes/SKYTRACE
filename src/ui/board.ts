@@ -70,7 +70,7 @@ function tag(it: Item, attr: string, m: BoardModel, state: 'aboard' | 'full' | '
   const rush = it.rush ? `, tip under ${clock(Math.max(0, it.rush - it.age))}` : '';
   return `<li><button class="tag${state ? ` ${state}` : ''}${shed ? ' shed' : ''}" type="button" ${attr}${state ? ' disabled' : ''}>
     <span class="tag-name"><span>${esc(it.name)}</span>${traitLabel(it)}</span>
-    <span class="tag-pay">${money(it.pay)}</span>
+    <span class="tag-pay">${it.want ? `<span class="trait want" title="${esc(to.name)} is short of it: pays ${Math.round(it.want * 100)}% over the odds">Wanted</span>` : ''}${money(it.pay)}</span>
     <span class="tag-to">${ratingMark(to.rating)}<span>${esc(to.name)}</span>${j.needs ? `<span class="needs">${esc(j.needs)}</span>` : `<span>${j.far}</span>`}</span>
     <span class="tag-meta">${it.mass} kg${rush}</span>
   </button></li>`;
