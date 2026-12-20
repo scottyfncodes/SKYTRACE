@@ -21,8 +21,8 @@ export interface SceneBundle {
   heightField: HeightField;
   clouds: THREE.Group;
   update(dt: number, t: number): void;
-  /** 1: a clear day; lower closes the haze in. */
-  setVisibility(v: number): void;
+  /** 1: a clear day; lower closes the haze in. `overcast` 0..1 greys the sky over and takes the sun off the ground, as rain does. */
+  setVisibility(v: number, overcast?: number): void;
 }
 
 export function createScene(canvas: HTMLCanvasElement): SceneBundle {
@@ -82,13 +82,24 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
     sky.position.copy(camera.position);
   };
   const clearSky = new THREE.Color(PALETTE.skyHorizon);
+  const clearTop = new THREE.Color(PALETTE.skyTop);
+  const clearFog = new THREE.Color(PALETTE.fog);
+  const sunGlow = new THREE.Color(0xfff2d0);
   const murk = new THREE.Color(0xb9c4cc);
-  const setVisibility = (v: number): void => {
+  // a rain sky: slate overhead, a paler grey where it meets the hills
+  const slate = new THREE.Color(0x77838c);
+  const drizzle = new THREE.Color(0xa3adb4);
+  const setVisibility = (v: number, overcast = 0): void => {
     const k = Math.max(0, Math.min(1, v));
+    const o = Math.max(0, Math.min(1, overcast));
     fog.near = 90 + 610 * k;
     fog.far = 520 + 2080 * k;
-    fog.color.copy(murk).lerp(new THREE.Color(PALETTE.fog), k);
-    skyMat.uniforms.horizon.value.copy(murk).lerp(clearSky, k);
+    fog.color.copy(murk).lerp(clearFog, k).lerp(drizzle, o);
+    skyMat.uniforms.horizon.value.copy(murk).lerp(clearSky, k).lerp(drizzle, o);
+    skyMat.uniforms.top.value.copy(clearTop).lerp(slate, o);
+    skyMat.uniforms.sunColor.value.copy(sunGlow).multiplyScalar(1 - o);
+    sun.intensity = 1.65 * (1 - 0.5 * o);
+    hemi.intensity = 1.15 * (1 - 0.1 * o);
   };
 
   return { renderer, scene, camera, terrain, heightField, clouds, update, setVisibility };

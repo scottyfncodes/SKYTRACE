@@ -45,11 +45,11 @@ export function wayTo(from: PlaceId, to: PlaceId): string {
  * how far, and what else it needs if this vehicle cannot take it all the way.
  */
 export function journey(v: Vehicle, here: PlaceId, to: PlaceId): { far: string; needs: string } {
-  const by = (w: Vehicle): string => (w === 'truck' ? `${km(roadDistance(here, to))} by road` : wayTo(here, to));
+  const by = (w: Vehicle): string => (w === 'truck' ? km(roadDistance(here, to)) : wayTo(here, to));
   if (serves(v, to)) return { far: by(v), needs: '' };
   const o = other(v);
   if (serves(o, here) && serves(o, to)) return { far: by(o), needs: o === 'truck' ? 'by road only' : 'by air only' };
-  return { far: wayTo(here, to), needs: `change at ${PLACE_BY_ID[nextStop(v, here, to)].name}` };
+  return { far: wayTo(here, to), needs: `via ${PLACE_BY_ID[nextStop(v, here, to)].name}` };
 }
 
 function tag(it: Item, attr: string, m: BoardModel, state: 'aboard' | 'full' | '', shed = false): string {
@@ -59,8 +59,8 @@ function tag(it: Item, attr: string, m: BoardModel, state: 'aboard' | 'full' | '
   return `<li><button class="tag${state ? ` ${state}` : ''}${shed ? ' shed' : ''}" type="button" ${attr}${state ? ' disabled' : ''}>
     <span class="tag-name"><span>${esc(it.name)}</span>${traitLabel(it)}</span>
     <span class="tag-pay">${money(it.pay)}</span>
-    <span class="tag-to">${ratingMark(to.rating)}<span>${esc(to.name)}</span><span>${j.far}</span></span>
-    <span class="tag-meta">${it.mass} kg${j.needs ? `, <b>${esc(j.needs)}</b>` : ''}${rush}</span>
+    <span class="tag-to">${ratingMark(to.rating)}<span>${esc(to.name)}</span>${j.needs ? `<span class="needs">${esc(j.needs)}</span>` : `<span>${j.far}</span>`}</span>
+    <span class="tag-meta">${it.mass} kg${rush}</span>
   </button></li>`;
 }
 
@@ -225,9 +225,16 @@ export function renderBoard(m: BoardModel): void {
   else planFlight(m, trim);
 
   // away
-  const stops = [...new Set(items.map((i) => PLACE_BY_ID[nextStop(c.vehicle, p.id, i.to as PlaceId)].name))];
+  // freight that changes vehicle here is going nowhere on this one
+  const stops = [...new Set(items.map((i) => nextStop(c.vehicle, p.id, i.to as PlaceId)))].filter((id) => id !== p.id).map((id) => PLACE_BY_ID[id].name);
   $('b-go-main').textContent = truck ? (items.length ? 'Drive out' : 'Drive empty') : items.length ? 'Take off' : 'Fly empty';
-  $('b-go-sub').textContent = stops.length ? `For ${stops.join(' and ')}` : waiting.some(({ it }) => !c.items.includes(it)) || shed.length ? 'An empty leg ends a loaded run' : 'Nothing to carry from here';
+  $('b-go-sub').textContent = stops.length
+    ? `For ${stops.join(' and ')}`
+    : items.length
+      ? `What is aboard goes on by ${truck ? 'air' : 'road'}`
+      : waiting.some(({ it }) => !c.items.includes(it)) || shed.length
+        ? 'An empty leg ends a loaded run'
+        : 'Nothing to carry from here';
 }
 
 export function renderWorkshop(c: Company): void {

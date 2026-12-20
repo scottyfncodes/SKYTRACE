@@ -520,16 +520,16 @@ button:focus-visible,
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* what this vehicle cannot do for the load on its own: said where the distance would be */
+.tag-to .needs {
+  color: var(--ink);
+  font-weight: 600;
+}
 .tag-meta {
   font: 14px/1.2 var(--f-type);
   color: var(--ink-2);
   text-align: right;
   white-space: nowrap;
-}
-.tag-meta b {
-  /* what this load needs that the vehicle loading cannot give it */
-  font-weight: 700;
-  color: var(--ink);
 }
 .tag:disabled {
   cursor: default;
@@ -1070,9 +1070,11 @@ button:focus-visible,
 .lines tfoot td.neg {
   color: var(--red);
 }
+/* the stamp lies across the total: it is centred on its cell but never widens the table to fit */
 .lines tfoot .stamp-cell {
-  padding: var(--s1) var(--s2) 0;
-  text-align: center;
+  max-width: 0;
+  padding: var(--s1) 0 0;
+  text-align: left;
   white-space: normal;
 }
 .p-standing {
@@ -1098,7 +1100,10 @@ button:focus-visible,
   text-transform: uppercase;
   white-space: nowrap;
   color: var(--ink);
-  transform: rotate(-6deg);
+  position: relative;
+  /* left of centre: the label before it is short and the total after it must stay readable */
+  left: 34%;
+  transform: translateX(-50%) rotate(-6deg);
   opacity: 0.88;
   mix-blend-mode: multiply;
   pointer-events: none;
@@ -1125,15 +1130,15 @@ button:focus-visible,
 @keyframes thump {
   0% {
     opacity: 0;
-    transform: rotate(-6deg) scale(1.7);
+    transform: translateX(-50%) rotate(-6deg) scale(1.7);
   }
   70% {
     opacity: 0.95;
-    transform: rotate(-6deg) scale(0.96);
+    transform: translateX(-50%) rotate(-6deg) scale(0.96);
   }
   100% {
     opacity: 0.88;
-    transform: rotate(-6deg) scale(1);
+    transform: translateX(-50%) rotate(-6deg) scale(1);
   }
 }
 

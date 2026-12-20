@@ -108,6 +108,16 @@ describe('the board', () => {
       }
   });
 
+  it('gives a choice of work for each vehicle at home, whatever the standing', () => {
+    for (let visit = 1; visit < 40; visit++)
+      for (const standing of [1, 2, 3, 4]) {
+        const offers = offersAt('airfield', visit, standing);
+        expect(offers.filter((i) => serves('truck', i.to as PlaceId)).length, `visit ${visit}, standing ${standing}: to drive`).toBeGreaterThanOrEqual(2);
+        expect(offers.filter((i) => i.mass <= HEAVY && serves('heron', i.to as PlaceId)).length, `visit ${visit}, standing ${standing}: to fly`).toBeGreaterThanOrEqual(2);
+        expect(new Set(offers.map((i) => i.name)).size).toBe(offers.length);
+      }
+  });
+
   it('opens the mine with the sawmill', () => {
     expect(openPlaces(1)).toEqual(['airfield', 'quarry', 'sands', 'village']);
     expect(openPlaces(2)).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'village', 'mine']);

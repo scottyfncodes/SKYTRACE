@@ -438,7 +438,7 @@ export class FreightGame {
     facts.textContent = `${money(c.cash)} in hand. ${c.delivered} ${c.delivered === 1 ? 'load' : 'loads'} delivered. ${standingTitle(standingOf(c))}.`;
     $('btn-new').hidden = !returning;
     $('title').hidden = false;
-    this.bundle.setVisibility(1 - this.sky.haze);
+    this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));
     this.cam.reset();
     this.frameTitle();
     this.bundle.camera.updateProjectionMatrix();
@@ -452,7 +452,7 @@ export class FreightGame {
     this.audio.quiet();
     $('title').hidden = true;
     this.sky = skyFor(c.legs);
-    this.bundle.setVisibility(1 - this.sky.haze);
+    this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));
     const place = PLACE_BY_ID[c.at];
     this.offers = place.standing <= standingOf(c) ? offersAt(c.at, c.visits[c.at], standingOf(c)) : [];
     // freight taken from this board on an earlier look is the same freight, aboard or set down in the shed
@@ -682,13 +682,15 @@ export class FreightGame {
       }
   }
 
-  private wreckage(x: number, y: number, z: number, water: boolean): void {
+  /** The end of a trip. An aeroplane goes in under smoke; a truck on its side raises the dust of whatever it was on (`dust`). */
+  private wreckage(x: number, y: number, z: number, water: boolean, dust?: number): void {
     this.audio.crash();
     this.audio.quiet();
     this.hud.clearNotice();
     this.hud.action('');
     this.hud.coach('');
-    for (let i = 0; i < 8; i++) this.dust.puff(x, y + i * 0.3, z, water ? 0xeaf4f8 : i % 2 ? 0x3c3a36 : 0x8a8375, 2.2 + i * 0.4, 1.4 + i * 0.15);
+    if (dust !== undefined && !water) for (let i = 0; i < 5; i++) this.dust.puff(x, y + i * 0.2, z, dust, 1.2 + i * 0.3, 1.1 + i * 0.1);
+    else for (let i = 0; i < 8; i++) this.dust.puff(x, y + i * 0.3, z, water ? 0xeaf4f8 : i % 2 ? 0x3c3a36 : 0x8a8375, 2.2 + i * 0.4, 1.4 + i * 0.15);
   }
 
   // ------------------------------------------------------------ by air
@@ -881,7 +883,7 @@ export class FreightGame {
     const ev = k.event;
     if (ev?.type === 'wreck') {
       this.crashT = 1.8;
-      this.wreckage(k.x, k.y + 0.6, k.z, ev.why === 'water');
+      this.wreckage(k.x, k.y + 0.6, k.z, ev.why === 'water', ROAD_DUST[under]);
       return;
     }
     if (ev?.type === 'land') {
@@ -948,7 +950,9 @@ export class FreightGame {
   private throwUp(under: GroundKind, wet: number, n: number, size: number): void {
     const k = this.truck;
     const wind = windAt(this.sky, this.legT);
-    for (let i = 0; i < n; i++) this.dust.puff(k.x + Math.sin(k.yaw) * 2.6, k.y + 0.35, k.z + Math.cos(k.yaw) * 2.6, wet > 0.3 ? SPRAY : ROAD_DUST[under], size, 0.9, wind);
+    // spray is a low mist that falls straight back; dust hangs
+    const spray = wet > 0.3;
+    for (let i = 0; i < n; i++) this.dust.puff(k.x + Math.sin(k.yaw) * 2.6, k.y + 0.35, k.z + Math.cos(k.yaw) * 2.6, spray ? SPRAY : ROAD_DUST[under], spray ? size * 0.65 : size, spray ? 0.45 : 0.9, wind, spray ? 0.26 : 0.55);
   }
 
   /** A load that left the bed lies in the road where it fell. */

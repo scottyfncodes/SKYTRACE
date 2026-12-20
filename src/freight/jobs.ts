@@ -211,8 +211,8 @@ export const boardSize = (place: PlaceId): number => (INTERCHANGES.includes(plac
 /**
  * The loads waiting at a place on this visit. Outstations always have
  * something for home (nobody goes back empty), a place with a yard and a
- * strip always has work for both, and the very first board at the airfield
- * is an easy one.
+ * strip has a choice of work for each vehicle where its trade allows, and
+ * the very first board at the airfield is an easy one.
  */
 export function offersAt(place: PlaceId, visit: number, standing: number): Item[] {
   if (place === 'airfield' && visit === 0) {
@@ -234,19 +234,33 @@ export function offersAt(place: PlaceId, visit: number, standing: number): Item[
   const size = boardSize(place);
   const picked = pool.slice(0, size);
   const rest = pool.slice(size);
-  // swap the last of the board for something that fits a need, without undoing an earlier swap
-  let slot = picked.length - 1;
-  const ensure = (has: (p: { goods: Goods; to: PlaceId }) => boolean): void => {
-    if (picked.some(has) || slot < 0) return;
-    const i = rest.findIndex(has);
-    if (i >= 0) picked[slot--] = rest.splice(i, 1)[0];
+  // swap loads off the end of the board for ones that fit a need, never taking a place another need is counting on
+  const held = new Set<number>();
+  const ensure = (has: (p: { goods: Goods; to: PlaceId }) => boolean, n: number): void => {
+    let have = picked.filter(has).length;
+    for (let i = picked.length - 1; i >= 0 && have < n; i--) {
+      if (held.has(i) || has(picked[i])) continue;
+      const j = rest.findIndex(has);
+      if (j < 0) break;
+      picked[i] = rest.splice(j, 1)[0];
+      have++;
+    }
+    let keep = n;
+    for (let i = 0; i < picked.length && keep > 0; i++) {
+      if (!has(picked[i])) continue;
+      held.add(i);
+      keep--;
+    }
   };
+  // where there are two ways out there is a choice of work for each
   if (INTERCHANGES.includes(place)) {
-    ensure((p) => p.goods.mass <= HEAVY && serves('heron', p.to));
-    ensure((p) => serves('truck', p.to));
+    ensure((p) => p.goods.mass <= HEAVY && serves('heron', p.to), 2);
+    ensure((p) => serves('truck', p.to), 2);
   }
   if (place !== 'airfield' && !picked.some((p) => p.to === 'airfield')) {
     const home = pool.find((p) => p.goods.to.includes('airfield'));
+    let slot = picked.length - 1;
+    while (slot >= 0 && held.has(slot)) slot--;
     if (home && slot >= 0) picked[slot] = { goods: home.goods, to: 'airfield' };
   }
   return picked.map((p) => makeItem(p.goods, place, p.to));
