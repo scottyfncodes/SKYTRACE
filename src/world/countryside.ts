@@ -2,7 +2,9 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, fbm } from '../core/math';
 import { forestAt, getRoads, type HeightField } from './terrain';
-import { BASE, FLATS, keepClear as clearOfStrips } from './worldData';
+import { BASE, FLATS, PLACE_BY_ID, keepClear as clearOfStrips } from './worldData';
+
+const ASHBY = PLACE_BY_ID.ashby.yard!;
 
 /**
  * The lived-in land between the landmarks: the patchwork of fields (which the
@@ -41,8 +43,9 @@ export function isFarmland(x: number, z: number, h: number, slope: number, fores
   if (forest > 0.06) return false;
   if (Math.hypot(x - BASE.x, z - BASE.z) < 230) return false;
   for (const f of FLATS.slice(1)) if (Math.hypot(x - f.x, z - f.z) < f.r * 0.8) return false;
-  // farms come in clusters, not wall to wall
-  return fbm(x / 520 + 3.1, z / 520 - 1.7, 2) > -0.08;
+  // farms come in clusters, not wall to wall, and gather round the market town
+  const town = Math.hypot(x - ASHBY.x, z - ASHBY.z);
+  return fbm(x / 520 + 3.1, z / 520 - 1.7, 2) > -0.08 - 0.5 * clamp((1100 - town) / 500, 0, 1);
 }
 
 /** Which crop a cell grows (null: not farmland). */

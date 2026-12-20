@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { rng } from '../core/math';
+import { fbm, lerp, rng, smoothstep } from '../core/math';
 import { COARSE, COARSE_N, getHeightField, type HeightField } from './terrain';
 import { TerrainView } from './terrainView';
 import { buildWater, type Water } from './water';
@@ -42,13 +42,13 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   renderer.toneMappingExposure = 1.05;
 
   const scene = new THREE.Scene();
-  const fog = new THREE.Fog(PALETTE.fog, 700, 2600);
+  const fog = new THREE.Fog(PALETTE.fog, HAZE.near, HAZE.far);
   scene.fog = fog;
 
-  const camera = new THREE.PerspectiveCamera(62, 1, 1, 4200);
+  const camera = new THREE.PerspectiveCamera(62, 1, 1.5, 9000);
 
   // sky dome: simple gradient shader with a warm sun glow
-  const skyGeo = new THREE.SphereGeometry(3800, 24, 12);
+  const skyGeo = new THREE.SphereGeometry(8500, 24, 12);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -81,7 +81,7 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   const worker = typeof Worker === 'undefined' ? undefined : new Worker(new URL('./survey.worker.ts', import.meta.url), { type: 'module' });
   const terrain = new TerrainView(heightField, water, worker);
   scene.add(terrain.group);
-  scene.add(buildSkirt(heightField));
+  scene.add(...buildBeyond(heightField, water.material));
   const clouds = buildClouds();
   scene.add(clouds);
 
@@ -101,7 +101,7 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   const cloudMat = (clouds.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
   const clearSky = new THREE.Color(PALETTE.skyHorizon);
   const clearTop = new THREE.Color(PALETTE.skyTop);
-  const clearFog = new THREE.Color(PALETTE.fog);
+  const distance = new THREE.Color(0x8ea3b4);
   const sunGlow = new THREE.Color(0xfff2d0);
   const murk = new THREE.Color(0xb9c4cc);
   // a rain sky: slate overhead, a paler grey where it meets the hills
@@ -125,10 +125,11 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   const apply = (): void => {
     const { light, warm, night } = hour;
     const clear = 1 - o;
-    fog.near = 90 + 610 * k;
-    fog.far = 520 + 2080 * k;
-    fog.color.copy(murk).lerp(clearFog, k).lerp(drizzle, o).lerp(peach, warm * 0.45 * clear).lerp(nightFog, night);
+    fog.near = 90 + (HAZE.near - 90) * k;
+    fog.far = 520 + (HAZE.far - 520) * k;
     skyMat.uniforms.horizon.value.copy(murk).lerp(clearSky, k).lerp(drizzle, o).lerp(peach, warm * 0.8 * clear).lerp(nightLow, night);
+    // the haze is the horizon's own colour, a little bluer and darker: far hills fade toward the sky without turning to snow
+    fog.color.copy(skyMat.uniforms.horizon.value).lerp(distance, 0.3 * clear * (1 - night)).lerp(nightFog, night * 0.5);
     skyMat.uniforms.top.value.copy(clearTop).lerp(slate, o).lerp(nightTop, night);
     skyMat.uniforms.sunColor.value.copy(sunGlow).lerp(lowGlow, warm).multiplyScalar(clear * (1 - night));
     sun.color.copy(dayLight).lerp(lowSun, warm).lerp(moon, night);
@@ -157,35 +158,90 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   return { renderer, scene, camera, terrain, heightField, clouds, water, update, setVisibility, setDaylight };
 }
 
-/** The cut edge of the country, like a diorama table, read off the coarse grid. */
-function buildSkirt(hf: HeightField): THREE.Mesh {
+/** How far the haze begins and closes in on a clear day (m). */
+const HAZE = { near: 1100, far: 4600 } as const;
+/** The rings of the country beyond the map: how far out each lies from its edge (m). */
+const RINGS = [0, 30, 90, 200, 380, 650, 1050, 1650, 2500, 3700, 5200];
+
+/**
+ * The country goes on past the edge of the map: the range north, the moor west, the badlands east, the sea south
+ * and east. A backdrop in the haze, never visited: rings of ground round the square, the first exactly the edge of
+ * the map, the rest broadening and settling outward. The sea is water over all of it, hidden where land stands up.
+ */
+function buildBeyond(hf: HeightField, waterMaterial: THREE.Material): THREE.Mesh[] {
   const wide = hf.coarse();
   const n = COARSE_N - 1;
+  // the edge of the map, once round, anticlockwise from the north-west corner
+  const loop: { x: number; z: number; h: number; nx: number; nz: number }[] = [];
+  const at = (i: number, j: number) => wide[j * COARSE_N + i];
+  for (let t = 0; t < n; t++) loop.push({ x: -WORLD_HALF, z: -WORLD_HALF + t * COARSE, h: at(0, t), nx: -1, nz: 0 });
+  for (let t = 0; t < n; t++) loop.push({ x: -WORLD_HALF + t * COARSE, z: WORLD_HALF, h: at(t, n), nx: 0, nz: 1 });
+  for (let t = 0; t < n; t++) loop.push({ x: WORLD_HALF, z: WORLD_HALF - t * COARSE, h: at(n, n - t), nx: 1, nz: 0 });
+  for (let t = 0; t < n; t++) loop.push({ x: WORLD_HALF - t * COARSE, z: -WORLD_HALF, h: at(n - t, 0), nx: 0, nz: -1 });
+  // corners go out on the diagonal
+  for (const c of [0, n, 2 * n, 3 * n]) {
+    const p = loop[c];
+    p.nx = Math.sign(p.x);
+    p.nz = Math.sign(p.z);
+  }
+  const N = loop.length;
   const verts: number[] = [];
+  const cols: number[] = [];
+  const beds: number[] = [];
+  const c = new THREE.Color();
+  for (const out of RINGS) {
+    // the further out, the broader the shapes: the edge's heights averaged over more of it
+    const span = Math.round(out / 90);
+    for (let k = 0; k < N; k++) {
+      let sum = 0;
+      for (let d = -span; d <= span; d++) sum += loop[(k + d + N) % N].h;
+      const e = sum / (2 * span + 1);
+      const p = loop[k];
+      const x = p.x + p.nx * out;
+      const z = p.z + p.nz * out;
+      const settle = smoothstep(0, 600, out);
+      let h: number;
+      if (e < 0.5) h = lerp(p.h, -12, settle);
+      else {
+        const ridged = 1 - Math.abs(fbm(x / 1100 + 5.5, z / 1100 - 1.3, 3));
+        const lift = e > 120 ? 0.9 : 0.35;
+        h = lerp(p.h, e * (1 - 0.3 * smoothstep(0, 5200, out)) + e * lift * (ridged * ridged - 0.35), settle);
+      }
+      verts.push(x, h, z);
+      beds.push(h);
+      // colour by height and by which country it is: snow on the high range, red rock east, moor and fell, a strand
+      if (h < 1.5) c.setHex(0xb9ae8a);
+      else if (h > 330) c.setHex(0xe9edf0);
+      else if (x > 1600 && z < 1200) c.setHex(0x9a6a48).lerp(new THREE.Color(0x7b6a4e), smoothstep(150, 320, h));
+      else c.setHex(0x6d8446).lerp(new THREE.Color(0x7c7458), smoothstep(40, 180, h)).lerp(new THREE.Color(0x8a8379), smoothstep(200, 320, h));
+      cols.push(c.r, c.g, c.b);
+    }
+  }
   const idx: number[] = [];
-  const edge = (at: (t: number) => [number, number]) => {
-    const base = verts.length / 3;
-    for (let t = 0; t <= n; t++) {
-      const [i, j] = at(t);
-      const x = -WORLD_HALF + i * COARSE;
-      const z = -WORLD_HALF + j * COARSE;
-      verts.push(x, wide[j * COARSE_N + i] + 0.2, z, x, -90, z);
+  for (let r = 0; r < RINGS.length - 1; r++)
+    for (let k = 0; k < N; k++) {
+      const a = r * N + k;
+      const b = r * N + ((k + 1) % N);
+      const a2 = a + N;
+      const b2 = b + N;
+      idx.push(a, a2, b, b, a2, b2);
     }
-    for (let t = 0; t < n; t++) {
-      const a = base + t * 2;
-      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-  };
-  edge((t) => [t, 0]);
-  edge((t) => [n, t]);
-  edge((t) => [n - t, n]);
-  edge((t) => [0, n - t]);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({ color: PALETTE.earth, side: THREE.DoubleSide });
-  return new THREE.Mesh(geo, mat);
+  const land = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  // the sea: a flat sheet at the water's level over the same rings, knowing how deep it stands everywhere
+  const flat = verts.slice();
+  for (let i = 1; i < flat.length; i += 3) flat[i] = 0;
+  const sgeo = new THREE.BufferGeometry();
+  sgeo.setAttribute('position', new THREE.Float32BufferAttribute(flat, 3));
+  sgeo.setAttribute('bed', new THREE.Float32BufferAttribute(beds, 1));
+  sgeo.setIndex(idx);
+  const sea = new THREE.Mesh(sgeo, waterMaterial);
+  sea.frustumCulled = false;
+  return [land, sea];
 }
 
 /** A strip of ground laid along a line and draped over the terrain (landing strips and their paint). */

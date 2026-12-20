@@ -172,8 +172,11 @@ export const SUMMITS: ReadonlyArray<{ x: number; z: number; h: number; r: number
 export const SHELF = { x: -2380, z: -1700, r: 290, alt: 92, blend: [220, 160, 45, 45, 260, 380, 380, 260] } as const;
 /** Kell Tarn, on the shelf: its water stands at this height (m), dammed at the falls end. */
 export const TARN = { x: -2270, z: -1745, r: 140, alt: 90.5 } as const;
-/** Kell Force: the falls from the tarn's dam down to the pool at the head of the river. */
-export const FORCE = { top: [-2110, -1555] as Pt, foot: [-2030, -1440] as Pt } as const;
+/**
+ * Kell Force: the beck's way from the tarn's dam to the pool at the head of the river. It leaves
+ * the shelf at its edge, cascades down the scarp to the bench, and falls sheer into the pool.
+ */
+export const FORCE: readonly Pt[] = [[-2125, -1582], [-2085, -1530], [-2058, -1493], [-2033, -1474], [-2000, -1462]];
 
 /** The Dale: the broad farmed valley west of the basin, lower and gentler than the hills round it. */
 export const DALE = { east: -1300, west: -1900, north: -1100, south: 2200 } as const;
@@ -258,6 +261,21 @@ export const FORESTS: ReadonlyArray<{ x: number; z: number; r: number; s: number
   { x: -300, z: 1000, r: 220, s: 0.7 },
   { x: 500, z: -1000, r: 300, s: 0.6 },
   { x: -1000, z: -1000, r: 320, s: 0.6 },
+  // the far country: woods on the Dale sides, plantations at the fell foot, copses on the southern farmland, pines by the coast
+  { x: -2450, z: 720, r: 260, s: 0.8 }, // Ashby Wood
+  { x: -1700, z: 200, r: 300, s: 0.7 },
+  { x: -2050, z: -520, r: 240, s: 0.75 },
+  { x: -2930, z: -900, r: 280, s: 0.9 }, // the fell-foot plantation
+  { x: -1840, z: -1160, r: 170, s: 0.6 }, // birches under the falls
+  { x: -3350, z: 1300, r: 220, s: 0.6 },
+  { x: -2600, z: 2150, r: 320, s: 0.7 },
+  { x: -1500, z: 1800, r: 340, s: 0.7 },
+  { x: -400, z: 2250, r: 300, s: 0.6 },
+  { x: 650, z: 1950, r: 260, s: 0.6 },
+  { x: 2050, z: 1300, r: 230, s: 0.8 }, // the coast pines
+  { x: 3250, z: 1400, r: 250, s: 0.7 },
+  { x: -300, z: -1500, r: 300, s: 0.7 },
+  { x: 850, z: -1450, r: 260, s: 0.6 },
 ];
 /** Holes punched in the forest mask. */
 export const CLEARINGS: ReadonlyArray<{ x: number; z: number; r: number }> = [

@@ -39,6 +39,7 @@ import { buildCountryside } from '../world/countryside';
 import { Dust } from '../world/dust';
 import { Ground, type GroundKind } from '../world/ground';
 import { buildLandings, type LandingView } from '../world/landingsView';
+import { buildLandmarks, type Landmarks } from '../world/landmarks';
 import { buildProps, updateProps, type WorldProps } from '../world/props';
 import { treeTop } from '../world/plants';
 import { Rain } from '../world/rain';
@@ -78,6 +79,7 @@ export class FreightGame {
   private readonly yards: YardView;
   private readonly landings: LandingView;
   private readonly props: WorldProps;
+  private readonly landmarks: Landmarks;
   private readonly heron = new HeronMesh();
   private readonly rig = new TruckMesh();
   private readonly scow = new ScowMesh();
@@ -190,6 +192,7 @@ export class FreightGame {
     this.roads = getRoads();
     this.ground = new Ground(height, this.roads);
     this.props = buildProps(hf);
+    this.landmarks = buildLandmarks(hf, this.bundle.water.material);
     this.strips = buildStrips(hf);
     this.yards = buildYards(this.ground);
     this.landings = buildLandings(hf);
@@ -201,7 +204,7 @@ export class FreightGame {
       m.visible = false;
       this.spilled.push(m);
     }
-    scene.add(this.props.group, buildCountryside(hf).group, buildRoads(this.roads, hf), this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
+    scene.add(this.props.group, this.landmarks.group, buildCountryside(hf).group, buildRoads(this.roads, hf), this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
     valleyImage();
 
     this.env = {
@@ -448,6 +451,7 @@ export class FreightGame {
     const d = daylight(min);
     this.foam.setLight(this.bundle.setDaylight(d));
     for (const v of [this.heron, this.rig, this.scow]) v.setLamps(d.night);
+    this.landmarks.setNight(d.night);
   }
 
   /** The weather, the river and the light, at this hour of the outfit's day. */
@@ -1473,6 +1477,7 @@ export class FreightGame {
     this.yards.update(this.t, this.driving ? stops : NOWHERE, camera.position);
     this.landings.update(this.t, this.sailing ? stops : NOWHERE, camera.position);
     updateProps(this.props, this.t);
+    this.landmarks.update(this.t, this.level);
     const f = this.followed();
     this.bundle.update(dt, this.t, f);
     // (a road is not always where the land is: a bridge, a cutting; and a camera does not go under the river)

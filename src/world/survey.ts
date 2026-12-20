@@ -10,8 +10,8 @@ import * as THREE from 'three';
 import { clamp, fbm } from '../core/math';
 import { tintFarmland } from './countryside';
 import { plantsOf, type Plant, type TilePlants } from './plants';
-import { COARSE, COARSE_N, GRID, SIDE, TILE, TILE_CELLS, TILES, canyonDist, forestAt, getHeightField } from './terrain';
-import { CANYON, STRIPS, WORLD_HALF, stripDistance, type StripDef, type Surface } from './worldData';
+import { COARSE, COARSE_N, GRID, SIDE, TILE, TILE_CELLS, TILES, badlandsAt, beyond, canyonDist, forestAt, getHeightField, rangeAt, washAt } from './terrain';
+import { CANYON, STRIPS, WASH, WORLD_HALF, stripDistance, type StripDef, type Surface } from './worldData';
 
 /** The country seen from afar is drawn in blocks of this many tiles a side. */
 export const BLOCK = 4;
@@ -41,6 +41,16 @@ const cliffB = new THREE.Color(0xd99a5e);
 const cliffC = new THREE.Color(0x9a5233);
 const dust = new THREE.Color(0xc9ab7c);
 const scratch = new THREE.Color();
+// the far country's own ground: tawny fell grass and scree on the range, heather on the moor, the badlands' bands
+const fell = new THREE.Color(0x9a8d5e);
+const scree = new THREE.Color(0x8c8780);
+const heather = new THREE.Color(0x7e6a5c);
+const rust = new THREE.Color(0xa65a3a);
+const ochre = new THREE.Color(0xc58f58);
+const umber = new THREE.Color(0x8a6550);
+const buff = new THREE.Color(0xd3ad7e);
+const scrub = new THREE.Color(0x98884f);
+const washFloor = new THREE.Color(0xcfb58a);
 const sstep = (e0: number, e1: number, v: number): number => {
   const t = clamp((v - e0) / (e1 - e0), 0, 1);
   return t * t * (3 - 2 * t);
@@ -53,18 +63,38 @@ const sstep = (e0: number, e1: number, v: number): number => {
 export function groundColour(x: number, z: number, h: number, slope: number, c: THREE.Color, strips: readonly StripDef[] = STRIPS): THREE.Color {
   const f = forestAt(x, z, h);
   const v = fbm(x / 90, z / 90, 2) * 0.5 + 0.5;
+  const out = beyond(x, z);
+  // the salt marsh is a narrow band along the shore out on the coast, where the flats run down to it
   if (h < 2.5) c.copy(sand);
-  else if (h < 7) c.copy(marsh).lerp(sand, 0.3);
+  else if (h < 7 - 2.8 * out) c.copy(marsh).lerp(sand, 0.3);
   else {
     const t = clamp((h - 7) / 110, 0, 1);
     c.copy(grassLow).lerp(meadow, clamp(v * 1.4, 0, 1)).lerp(upland, Math.pow(t, 1.3));
     if (h > 150) c.lerp(crest, clamp((h - 150) / 80, 0, 1));
   }
-  // the patchwork of fields on the open lowland
-  if (h >= 7) tintFarmland(x, z, h, slope, c, scratch, f);
-  c.lerp(rock, clamp((slope - 0.12) * 3.2, 0, 1));
-  // snow on the peaks, thinning on the steepest crags
-  if (h > 320) c.lerp(snow, clamp((h - 320) / 45, 0, 1) * (1 - clamp((slope - 0.45) * 2, 0, 0.35)));
+  const bad = out > 0 ? badlandsAt(x, z) * out : 0;
+  // the patchwork of fields on the open lowland (none in the badlands)
+  if (h >= 7 && bad < 0.6) tintFarmland(x, z, h, slope, c, scratch, f);
+  if (out > 0) {
+    // the range: tawny fell grass going to scree; the moor: heather
+    const range = rangeAt(x, z) * out;
+    if (range > 0 && h > 120) c.lerp(scratch.copy(fell).lerp(scree, clamp((h - 260) / 120, 0, 1) * (0.6 + 0.4 * v)), range * clamp((h - 120) / 90, 0, 1));
+    const moor = clamp((-x - 3150) / 500, 0, 1) * out;
+    if (moor > 0) c.lerp(heather, moor * (0.45 + 0.35 * v));
+    if (bad > 0) {
+      // banded rock where the ground stands steep, a dry scrub on the benches, pale sand along the wash
+      const band = Math.sin(h * 0.37 + fbm(x / 60, z / 60, 2) * 1.6);
+      scratch.copy(band > 0.55 ? rust : band > 0 ? ochre : band > -0.5 ? umber : buff);
+      const wall = clamp((slope - 0.08) * 5, 0, 1);
+      c.lerp(scrub, bad * 0.75).lerp(scratch, bad * Math.max(wall, 0.25));
+      const w = washAt(x, z);
+      c.lerp(washFloor, bad * clamp((WASH.half + 30 - w.d) / 60, 0, 1) * (1 - wall) * 0.8);
+    }
+  }
+  c.lerp(rock, clamp((slope - 0.12) * 3.2, 0, 1) * (1 - 0.5 * bad));
+  // snow on the peaks, thinning on the steepest crags. The basin's own Kell wears it lower than the range's tops
+  const snowline = 320 + out * (95 + 25 * fbm(x / 300, z / 300, 2));
+  if (h > snowline) c.lerp(snow, clamp((h - snowline) / 45, 0, 1) * (1 - clamp((slope - 0.45) * 2, 0, 0.35)));
   c.lerp(forestFloor, f * 0.8);
   // Harrow Gorge: banded sandstone walls and a dusty floor, so the canyon reads from anywhere
   if (x > 560 && x < 940 && z > -480 && z < 420) {
@@ -83,7 +113,8 @@ export function groundColour(x: number, z: number, h: number, slope: number, c: 
     const d = stripDistance(st, x, z);
     if (d > yard.reach + 30) continue;
     const ragged = yard.reach * (0.75 + 0.5 * v);
-    c.lerp(scratch.setHex(yard.color), sstep(ragged, ragged * 0.45, d) * yard.cover);
+    // out in the country a strip is worn into the ground it lies on, not a lawn laid over it
+    c.lerp(scratch.setHex(yard.color).lerp(c, 0.55 * out), sstep(ragged, ragged * 0.45, d) * yard.cover);
   }
   // gentle valley shading for a diorama feel
   return c.multiplyScalar(0.92 + 0.12 * clamp(h / 120, 0, 1));

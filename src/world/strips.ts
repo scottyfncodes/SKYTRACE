@@ -9,7 +9,7 @@ import { clamp } from '../core/math';
 import type { Wind } from '../freight/weather';
 import { box, mat, place } from './props';
 import { ribbon } from './scene';
-import type { HeightField } from './terrain';
+import { type HeightField, beyond, rangeAt } from './terrain';
 import { STRIPS, depotPoint, stripPoint, type StripDef, type StripId, type Surface } from './worldData';
 
 const SURFACE_COLOR: Record<Surface, number> = { tarmac: 0x4a4e54, gravel: 0xa39a88, grass: 0x86b651, sand: 0xe3d3a0 };
@@ -40,7 +40,10 @@ function surface(s: StripDef, hf: HeightField): THREE.Group {
   const g = new THREE.Group();
   const half = s.length / 2;
   const w = s.width;
-  g.add(mark(s, hf, -half, half, 0, w, SURFACE_COLOR[s.surface], 0.3));
+  // grass up on the range is fell grass, cropped short: a strip there is greener than the hill, not a lawn
+  const fell = s.surface === 'grass' ? clamp(rangeAt(s.x, s.z) * beyond(s.x, s.z), 0, 1) : 0;
+  const colour = new THREE.Color(SURFACE_COLOR[s.surface]).lerp(new THREE.Color(0x8c9152), fell * 0.85).getHex();
+  g.add(mark(s, hf, -half, half, 0, w, colour, 0.3));
   if (s.surface === 'tarmac') {
     // edge lines, a dashed centre line, and piano keys at each end
     for (const side of [-1, 1]) g.add(mark(s, hf, -half + 2, half - 2, side * (w / 2 - 0.9), 0.5, PAINT, 0.4));
@@ -49,7 +52,7 @@ function surface(s: StripDef, hf: HeightField): THREE.Group {
   } else {
     // a bush strip: a whitewashed board across each end, and the wheel tracks worn down the middle
     for (const end of [-1, 1]) g.add(mark(s, hf, end * (half - 3), end * (half - 5.5), 0, w - 2, PAINT, 0.4));
-    const worn = s.surface === 'grass' ? 0x9a9a5c : s.surface === 'sand' ? 0xcfbd88 : 0x8f8676;
+    const worn = s.surface === 'grass' ? (fell > 0.5 ? 0x75704a : 0x9a9a5c) : s.surface === 'sand' ? 0xcfbd88 : 0x8f8676;
     for (const side of [-1, 1]) g.add(mark(s, hf, -half + 10, half - 10, side * 1.5, 1.1, worn, 0.36));
   }
   return g;
