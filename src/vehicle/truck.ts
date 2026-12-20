@@ -111,7 +111,7 @@ export interface TruckInput {
   reverse: boolean;
 }
 
-export type WreckWhy = 'rolled' | 'water' | 'trees' | 'fell';
+export type WreckWhy = 'rolled' | 'water' | 'trees' | 'building' | 'fell';
 export type TruckEvent = { type: 'wreck'; why: WreckWhy } | { type: 'land'; vs: number } | { type: 'scrape' } | { type: 'bump'; speed: number };
 
 export interface TruckState {

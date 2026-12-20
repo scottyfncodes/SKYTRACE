@@ -11,13 +11,15 @@ import { FLATBED, STOCK, parkedTruck, stepTruck, type TruckEnv, type TruckEvent,
 import { Ground } from '../../src/world/ground';
 import { getHeightField, getRoads } from '../../src/world/terrain';
 import { PLACE_BY_ID, YARD_RADIUS, type PlaceId } from '../../src/world/worldData';
+import { BODY } from '../../src/world/solids';
 import { trees } from './pilot';
 
 const hf = getHeightField();
 export const ground = new Ground((x, z) => hf.sample(x, z), getRoads());
 
 export function roadEnv(wet: number): TruckEnv {
-  return { ground: (x, z) => footing(ground.at(x, z), wet), obstacle: (x, z) => trees().heightAt(x, z), rail: (x, z, clear) => ground.rail(x, z, clear) };
+  const things = trees(BODY);
+  return { ground: (x, z) => footing(ground.at(x, z), wet), obstacle: (x, z) => things.heightAt(x, z), rail: (x, z, clear) => ground.rail(x, z, clear) };
 }
 
 export const BED: HoldSpec = { rows: 4, cols: 2, rated: 2400, straps: 8, open: true, grip: 3.2 };

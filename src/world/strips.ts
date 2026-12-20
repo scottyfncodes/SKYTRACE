@@ -12,6 +12,7 @@ import { box, mat, place } from './props';
 import { ribbon } from './scene';
 import { type HeightField, beyond, rangeAt } from './terrain';
 import { STRIPS, depotPoint, stripPoint, type StripDef, type StripId, type Surface } from './worldData';
+import { addSolids, gatherSolids } from './solids';
 
 const SURFACE_COLOR: Record<Surface, number> = { tarmac: 0x4a4e54, gravel: 0xa39a88, grass: 0x86b651, sand: 0xe3d3a0 };
 const PAINT = 0xf2efe6;
@@ -236,6 +237,7 @@ export function buildStrips(hf: HeightField): StripView {
   }
   group.add(markers(hf));
   // the socks swing (each sleeve all of a piece); the rest stands still
+  addSolids(gatherSolids(group, (x, z) => hf.peek(x, z)));
   for (const k of socks) bake(k.sleeve);
   bake(group, socks.map((k) => k.pivot));
 

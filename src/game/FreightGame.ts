@@ -44,6 +44,7 @@ import { buildLandings, type LandingView } from '../world/landingsView';
 import { buildLandmarks, type Landmarks } from '../world/landmarks';
 import { buildProps, updateProps, type WorldProps } from '../world/props';
 import { treeTop } from '../world/plants';
+import { BODY, solidAt, solidTop } from '../world/solids';
 import { Rain } from '../world/rain';
 import { BEACH_GRADE, OFFING, atSea, landingAt, openWater, passage, passageFrom, wayLength } from '../world/river';
 import type { RoadNetwork, Station } from '../world/roads';
@@ -220,7 +221,7 @@ export class FreightGame {
 
     this.env = {
       height,
-      obstacle: treeTop,
+      obstacle: (x, z) => Math.max(treeTop(x, z), solidTop(x, z, height(x, z))),
       // a wet strip takes longer to stop on
       ground: (x, z) => {
         const g = groundAt(x, z, height);
@@ -231,7 +232,7 @@ export class FreightGame {
     };
     this.truckEnv = {
       ground: (x, z) => footing(this.ground.at(x, z), wetness(this.sky)),
-      obstacle: treeTop,
+      obstacle: (x, z) => Math.max(treeTop(x, z), solidTop(x, z, this.ground.height(x, z), BODY)),
       rail: (x, z, clear) => this.ground.rail(x, z, clear),
     };
 
@@ -1090,7 +1091,7 @@ export class FreightGame {
     if (ev?.type === 'bump') {
       c.wear += ev.speed * 5;
       this.audio.touchdown(clamp(ev.speed / 8, 0, 1));
-      this.hud.notify('Into a tree', true, 1.6);
+      this.hud.notify(this.intoBuilding() ? 'Into a wall' : 'Into a tree', true, 1.6);
     }
     this.scrapeT -= dt;
     if (ev?.type === 'scrape') {
@@ -1476,11 +1477,25 @@ export class FreightGame {
     if (r.total > 0) window.setTimeout(() => this.audio.cash(), 760);
   }
 
+  /** Is what stands just ahead of the vehicle (or under the aeroplane) a building rather than a tree? */
+  private intoBuilding(): boolean {
+    if (this.driving) {
+      const t = this.truck;
+      const fx = -Math.sin(t.yaw);
+      const fz = -Math.cos(t.yaw);
+      // either end: it may have backed into it
+      return [-6, -4, -2, 0, 2, 4, 6].some((k) => !!solidAt(t.x + fx * k, t.z + fz * k, BODY + 0.3));
+    }
+    return !!solidAt(this.plane.x, this.plane.z, 1);
+  }
+
   private wrecked(): void {
     const c = this.company;
     this.mode = 'paper';
     this.hud.show(false);
-    const bill = wreck(c, this.sailing ? (this.boat.wrecked ?? 'holed') : this.driving ? (this.truck.wrecked ?? 'rolled') : (this.plane.crashed ?? 'hard'), c.vehicle);
+    const why = this.sailing ? (this.boat.wrecked ?? 'holed') : this.driving ? (this.truck.wrecked ?? 'rolled') : (this.plane.crashed ?? 'hard');
+    // what it ran into: the vehicles only know it was something standing there
+    const bill = wreck(c, why === 'trees' && this.intoBuilding() ? 'building' : why, c.vehicle);
     c.clock = Math.round(this.clock + WRECK_TIME);
     this.readSky();
     if (this.sailing) this.park();

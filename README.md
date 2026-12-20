@@ -127,6 +127,8 @@ Every far place has something to steer by: the church tower and the mill at Ashb
 
 **The weather finds the exposed places.** There is one sky over the whole country, but high ground and open water feel more of it. Air rises up the windward face of a ridge and sinks off its lee, so the strips on steep high ground, in the Kell Range and on top of the mesa, are the rough ones on a windy day. Open sea takes the most chop, the lake less, the river under its banks least. A wet day turns the dirt short cuts to mud and lengthens every landing roll; the same rain lets a full deck over the ford.
 
+**Buildings stand.** Every house, shed, hangar, dock, chimney and tower in the country is solid. Nose the flatbed into a wall at a crawl and it stops with a knock; hit one at speed and it is a wreck, billed as one. Fly into one and it is the same as flying into the trees. Fences, posts, drums, crates and heaps of spoil are not walls and still give way. Nothing solid stands on a road, a yard, a strip or a landing, so a building only stops you where you can see it. The scow has no walls to meet: the banks take the ground long before any house.
+
 **The chart and the map.** The board has a chart of the whole country and a closer one of the valley. Touch a place for its sheet: its strip, its road and its water, what it sends and what it takes, the standing it opens at, and how far it is from where you stand by each vehicle. Under way, the map in the corner follows you across the country, with the kind of ground or water you are on, and a pointer on its rim for a place off the edge.
 
 ## What the country needs
@@ -215,6 +217,7 @@ The rules are pure modules with tests, and the game shell wires them to the scen
 | `src/world/worldData.ts` | The country as plain data: districts, places, strips, roads, the river's line, landmarks |
 | `src/world/terrainView.ts` | The ground in 400 m tiles: coarse blocks across the whole country, fine tiles near the camera, surveyed on a worker thread nearest first |
 | `src/world/bake.ts` | Merges the still pieces of every place into a few meshes, and draws the small ones only nearby |
+| `src/world/solids.ts` | Every building as a footprint and a height, read off the meshes the scene draws: what a truck or an aeroplane runs into |
 | `src/world/` | Terrain as a function over plain data, strips, engineered roads and the bridge, the river bed, the estuary and the sea, landmarks, props, scene |
 | `src/ui/chart.ts`, `src/ui/map.ts` | The chart of the country on the board, and the map that follows you under way |
 | `src/ui/perf.ts` | The `?perf` readout |

@@ -224,6 +224,7 @@ export const WRECK_WORDS: Record<Why, string> = {
   nose: 'Went in nose first',
   wing: 'Caught a wing',
   trees: 'Into the trees',
+  building: 'Into a building',
   water: 'Into the water',
   slope: 'Ran into the hillside',
   rolled: 'Went over on its side',

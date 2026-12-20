@@ -3,6 +3,7 @@ import { bake } from './bake';
 import { rng } from '../core/math';
 import { type HeightField } from './terrain';
 import { BASE, STRIP_BY_ID, VILLAGE_HOUSES, stripPoint } from './worldData';
+import { addSolids, gatherSolids } from './solids';
 
 const matCache = new Map<number, THREE.MeshLambertMaterial>();
 export function mat(color: number, extra?: Partial<THREE.MeshLambertMaterialParameters>): THREE.MeshLambertMaterial {
@@ -115,7 +116,8 @@ export function buildProps(hf: HeightField): WorldProps {
   conveyor.position.set(16, 14, 0);
   conveyor.rotation.z = 0.35;
   crusher.add(conveyor);
-  const cr = at(50, -78);
+  // clear of the Gorge Road, which runs down past the works
+  const cr = at(40, -86);
   g.add(place(crusher, hf, cr.x, cr.z, along + 0.5));
   for (let i = 0; i < 2; i++) {
     const shed = new THREE.Group();
@@ -240,6 +242,7 @@ export function buildProps(hf: HeightField): WorldProps {
     g.add(place(wall, hf, x, z, rot, 0.3));
   }
 
+  addSolids(gatherSolids(g, (x, z) => hf.peek(x, z)));
   bake(g, [towerLight, ...smokes.map((s) => s.mesh)]);
   return { group: g, towerLight, smokes };
 }

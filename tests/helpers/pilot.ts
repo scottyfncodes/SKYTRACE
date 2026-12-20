@@ -10,13 +10,19 @@ import { arrival, departure, groundAt } from '../../src/freight/field';
 import { airAt, meanWind, type Sky } from '../../src/freight/weather';
 import { GEAR, HERON, STOCK, parked, speeds, stepPlane, type PlaneEnv, type PlaneEvent, type PlaneInput, type PlaneState, type Tune } from '../../src/vehicle/plane';
 import { treeTop } from '../../src/world/plants';
+import { solidTop } from '../../src/world/solids';
+import { buildings } from './built';
 import { getHeightField } from '../../src/world/terrain';
 import { STRIP_BY_ID, stripAt, stripYaw, type StripId } from '../../src/world/worldData';
 
 const hf = getHeightField();
 const height = (x: number, z: number): number => hf.sample(x, z);
-/** The forest as the game plants it: how tall the tree over a point stands. */
-export const trees = (): { heightAt(x: number, z: number): number } => ({ heightAt: treeTop });
+/** What an aeroplane or a truck can run into: the trees, and every building in the country (within `pad`, as the game looks for a truck). */
+export const trees = (pad = 0): { heightAt(x: number, z: number): number } => {
+  buildings();
+  const hf = getHeightField();
+  return { heightAt: (x, z) => Math.max(treeTop(x, z), solidTop(x, z, hf.sample(x, z), pad)) };
+};
 
 export const CALM: Sky = { from: 250, speed: 0, gust: 0, haze: 0, rain: 0 };
 

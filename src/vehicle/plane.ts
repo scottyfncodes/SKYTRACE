@@ -100,7 +100,7 @@ export interface PlaneInput {
   assist: boolean;
 }
 
-export type CrashWhy = 'hard' | 'nose' | 'wing' | 'trees' | 'water' | 'slope';
+export type CrashWhy = 'hard' | 'nose' | 'wing' | 'trees' | 'building' | 'water' | 'slope';
 export type PlaneEvent = { type: 'liftoff' } | { type: 'touchdown'; vs: number; side: number; speed: number } | { type: 'bounce'; vs: number } | { type: 'crash'; why: CrashWhy };
 
 export interface PlaneState {

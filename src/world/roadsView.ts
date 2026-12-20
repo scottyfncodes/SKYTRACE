@@ -15,6 +15,7 @@ import { PIER, piersOf, type Road, type RoadNetwork, type Station } from './road
 import { RATING_COLOR } from './strips';
 import type { HeightField } from './terrain';
 import { PLACES, YARD_RADIUS, type PlaceDef, type PlaceId, type RoadSurface } from './worldData';
+import { addSolids, gatherSolids } from './solids';
 
 const SURFACE_COLOR: Record<RoadSurface, number> = { sealed: 0x5a5d61, gravel: 0xab9f86, dirt: 0x86694a };
 const SHOULDER_COLOR: Record<RoadSurface, number> = { sealed: 0x9c9072, gravel: 0x94895f, dirt: 0x7c7a4e };
@@ -252,6 +253,21 @@ export function beaconTexture(): THREE.CanvasTexture {
   return new THREE.CanvasTexture(c);
 }
 
+/** How much room a dock leaves the nearest road (m from the edge of the carriageway). */
+const DOCK_ROOM = 3;
+/** The room between a dock at (x, z), its back to (nx, nz), and the nearest road. */
+function dockRoom(ground: Ground, x: number, z: number, nx: number, nz: number): number {
+  let room = Infinity;
+  for (const along of [-5.5, -2.75, 0, 2.75, 5.5])
+    for (const out of [-1.8, 0, 1.8]) {
+      const px = x + -nz * along + nx * out;
+      const pz = z + nx * along + nz * out;
+      const hit = ground.roads.nearest(px, pz, 30);
+      if (hit) room = Math.min(room, Math.abs(hit.d) - hit.road.def.width / 2);
+    }
+  return room;
+}
+
 export function buildYards(ground: Ground): YardView {
   const group = new THREE.Group();
   const beams = new Map<PlaceId, THREE.Mesh>();
@@ -271,8 +287,16 @@ export function buildYards(ground: Ground): YardView {
     // the dock stands at the edge of the pad, on the side away from the road, facing in
     const hit = ground.roads.nearest(x, z, 12);
     const side = p.strip ? Math.sign((p.strip.x - x) * -(hit?.tz ?? 0) + (p.strip.z - z) * (hit?.tx ?? 1)) || 1 : 1;
-    const nx = -(hit?.tz ?? 0) * side;
-    const nz = (hit?.tx ?? 1) * side;
+    // and clear of every road that comes in: where another runs past that side, it goes round the pad until it is
+    let nx = -(hit?.tz ?? 0) * side;
+    let nz = (hit?.tx ?? 1) * side;
+    for (let k = 0; k < 24 && dockRoom(ground, x + nx * (YARD_RADIUS - 6), z + nz * (YARD_RADIUS - 6), nx, nz) < DOCK_ROOM; k++) {
+      const turn = (Math.ceil((k + 1) / 2) * (k % 2 ? -1 : 1) * Math.PI) / 12;
+      const bx = -(hit?.tz ?? 0) * side;
+      const bz = (hit?.tx ?? 1) * side;
+      nx = bx * Math.cos(turn) - bz * Math.sin(turn);
+      nz = bx * Math.sin(turn) + bz * Math.cos(turn);
+    }
     const d = dock(p);
     d.position.set(x + nx * (YARD_RADIUS - 6), h, z + nz * (YARD_RADIUS - 6));
     d.rotation.y = Math.atan2(-nx, -nz);
@@ -294,6 +318,7 @@ export function buildYards(ground: Ground): YardView {
       (beam.material as THREE.MeshBasicMaterial).opacity = o;
     }
   };
+  addSolids(gatherSolids(group, (x, z) => ground.height(x, z)));
   bake(group);
   return { group, update };
 }
