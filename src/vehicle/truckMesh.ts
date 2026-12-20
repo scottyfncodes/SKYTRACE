@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three';
 import { clamp } from '../core/math';
-import { RUINED, colOf, rowOf, type HoldSpec, type Item, type Trait } from '../freight/cargo';
+import type { HoldSpec, Item } from '../freight/cargo';
+import { DeckLoad } from './deckLoad';
 import type { TruckState } from './truck';
 
 const CREAM = 0xefe6cf;
@@ -13,7 +14,6 @@ const RED = 0xb9371f;
 const DARK = 0x23282b;
 const GLASS = 0x2c4350;
 const PLANK = 0x8a6a48;
-const STRAP = 0x1e2428;
 
 const lambert = (color: number, extra: THREE.MeshLambertMaterialParameters = {}): THREE.MeshLambertMaterial => new THREE.MeshLambertMaterial({ color, flatShading: true, ...extra });
 const part = (w: number, h: number, d: number, color: number, x: number, y: number, z: number): THREE.Mesh => {
@@ -33,23 +33,13 @@ const CELL_L = 1.24;
 const CELL_W = 1.18;
 const BED_W = 2.5;
 
-const CRATE: Record<Trait, number> = { rigid: 0xb08a55, liquid: 0x35607a, live: 0x8f7a4f, fragile: 0xd9cfae };
-
-interface Slot {
-  group: THREE.Group;
-  body: THREE.Mesh;
-  drum: THREE.Mesh;
-  mark: THREE.Mesh;
-  straps: THREE.Mesh[];
-}
-
 export class TruckMesh {
   readonly group = new THREE.Group();
   /** Longest dimension, for the shadow under it. */
   readonly span = 7.6;
   private readonly body = new THREE.Group();
   private readonly wheels: { mesh: THREE.Group; front: boolean }[] = [];
-  private readonly slots: Slot[] = [];
+  private readonly load: DeckLoad;
   private readonly sides: THREE.Mesh[] = [];
   private bounce = 0;
   private bounceV = 0;
@@ -116,30 +106,7 @@ export class TruckMesh {
         this.group.add(w);
       }
 
-    // places for the freight: a crate or a drum each, with straps to throw over it
-    const drumGeo = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
-    for (let i = 0; i < 8; i++) {
-      const g = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), lambert(CRATE.rigid));
-      const drum = new THREE.Mesh(drumGeo, lambert(CRATE.liquid));
-      const mark = new THREE.Mesh(new THREE.BoxGeometry(1.02, 0.16, 1.02), lambert(RED));
-      const straps = [-0.24, 0.24].map((z) => {
-        const s = new THREE.Mesh(new THREE.BoxGeometry(1.06, 1.04, 0.07), lambert(STRAP));
-        s.position.z = z;
-        return s;
-      });
-      g.add(body, drum, mark, ...straps);
-      g.visible = false;
-      this.slots.push({ group: g, body, drum, mark, straps });
-      b.add(g);
-    }
-  }
-
-  /** How big a load looks: heavier is bigger, up to what fits its place on the bed. */
-  static size(it: Pick<Item, 'mass' | 'trait'>): { w: number; h: number; d: number } {
-    const k = clamp(Math.cbrt(it.mass / 300), 0.5, 1.25);
-    const flat = it.mass > 600 ? 0.8 : 1;
-    return { w: clamp(0.8 * k, 0.45, CELL_W - 0.12), h: clamp(0.85 * k * flat, 0.4, 1.15), d: clamp(0.9 * k, 0.5, CELL_L - 0.1) };
+    this.load = new DeckLoad(b, 8);
   }
 
   sync(t: TruckState, hold: HoldSpec, items: readonly Item[], dt: number): void {
@@ -158,34 +125,6 @@ export class TruckMesh {
       w.mesh.rotation.y = w.front ? -t.steer : 0;
     }
     for (const s of this.sides) s.visible = !!hold.sides;
-    for (let i = 0; i < this.slots.length; i++) {
-      const slot = this.slots[i];
-      const it = items[i];
-      slot.group.visible = !!it;
-      if (!it) continue;
-      const { w, h, d } = TruckMesh.size(it);
-      const liquid = it.trait === 'liquid';
-      slot.body.visible = !liquid;
-      slot.drum.visible = liquid;
-      slot.body.scale.set(w, h, d);
-      slot.drum.scale.set(w, h, w);
-      const ruined = it.condition < RUINED;
-      const tint = (liquid ? slot.drum : slot.body).material as THREE.MeshLambertMaterial;
-      tint.color.setHex(ruined ? 0x4a4640 : CRATE[it.trait]);
-      // fragile freight wears a red band, so it can be told from the road
-      slot.mark.visible = it.trait === 'fragile' && !ruined;
-      slot.mark.scale.set(w, 1, d);
-      slot.mark.position.y = h * 0.2;
-      for (const s of slot.straps) {
-        s.visible = it.strapped;
-        s.scale.set(liquid ? w : w, h, 1);
-        s.position.z = Math.sign(s.position.z) * d * 0.27;
-      }
-      const x = (colOf(hold, it.cell) - (hold.cols - 1) / 2 + it.sway) * CELL_W;
-      const z = BED_FRONT + 0.12 + (rowOf(hold, it.cell) + 0.5 + it.slide) * CELL_L;
-      slot.group.position.set(x, DECK + h / 2, z);
-      // a load that has let go sits a little askew
-      slot.group.rotation.y = it.strapped ? 0 : (it.slide + it.sway) * 0.5 + (ruined ? 0.3 : 0);
-    }
+    this.load.sync(hold, items, DECK, (col, row) => ({ x: (col - (hold.cols - 1) / 2) * CELL_W, z: BED_FRONT + 0.12 + (row + 0.5) * CELL_L }));
   }
 }
