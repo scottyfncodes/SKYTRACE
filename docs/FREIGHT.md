@@ -2,7 +2,7 @@
 
 The direction for turning SkyTrace into a freight game, and the record of what has been built.
 
-**Status: Phases 1 and 2 are built and live.** The Heron flies freight between five strips on the Varrow Basin map, and the six-wheel flatbed carries the same freight over four roads to seven places, in the dry and in the rain. Phase 3, the beaching landing craft, is next.
+**Status: one of each vehicle is built and live.** The Heron flies freight between five strips on the Varrow Basin map, the six-wheel flatbed carries the same freight over four roads, and the scow carries it down 3.3 km of river and across the lake to five beaches: ten places in all, in the dry and in the rain. The rest of Phase 3, the working day and the dusk ledger, is next.
 
 **Decided**
 
@@ -159,7 +159,7 @@ Each phase is one or two merged pull requests and leaves a playable build on the
 | --- | --- | --- |
 | **1. First Freight** (built) | The Heron on the current map. Player-flown takeoff and landing, weight and balance, a gentle stall, wind that matters, five strips of rising difficulty, four cargo traits, loading, receipts, cash, back-hauls. Fire, rescue, the helicopter and the hoist are deleted. | Is flying a loaded plane into a short strip fun on a phone? |
 | **2. Trucks** (built) | The flatbed on the existing roads. Surfaces, grades, rain and mud, rollover. Jobs that go plane then truck. | Does the same cargo feel like a different problem on wheels? |
-| **3. Boats** | The landing craft on the existing river and lake. Current, river level, draught, chop. Three-vehicle jobs. The working day and the dusk ledger, moved here from Phase 2. | Is choosing the vehicle a decision worth making? |
+| **3. Boats** (the scow is built; the day and the ledger follow) | The landing craft on the existing river and lake. Current, river level, draught, chop. Three-vehicle jobs. The working day and the dusk ledger, moved here from Phase 2. | Is choosing the vehicle a decision worth making? |
 | **4. The Country** | The 8 km map in four districts. Moving weather fronts, rising and sinking air on the ridges, rated strips and roads. The Pelican, with drops and snatches. | Do terrain and weather carry the difficulty on their own? |
 | **5. The Network** | Proven routes run by hired crews. Build projects that change the map. The Albatross carrying a truck. A second truck and a second boat. Seasons. | Do you want one more day? |
 
@@ -189,10 +189,27 @@ The six-wheel flatbed, on the roads that were already on the map, carrying the s
 - **Known limits.** Buildings and props do not stop the truck; only trees, the bridge rails, water and the edge of the map do. The hired driver exists for tests and for the future network and cannot be hired in play.
 - **How it is checked.** A driver in the test suite, using the same road survey the board uses, takes the truck over nine legs covering every road, empty and with two tonnes, dry and in full rain. It has to arrive without wrecking, tipping or losing anything. Separate tests cover the climb (what stalls for want of grip and what for want of pull), the rollover threshold, loads leaving an open bed, and the relay.
 
+### Phase 3 as built: the scow
+
+The beaching landing craft, on the river and the lake that were already on the map, carrying the same freight as the other two.
+
+- **The river was rebuilt, not reused.** It was a blue ribbon of even depth. A boat needs a bottom, so the bed is now cut from the river's own line: a pool on the outside of every bend, a bar on the inside, shallower crossings between bends, the Narrows (half the width, rock both sides, the fastest water), and a gravel ford right across. The lake drains to the river down the Beck, a narrow cut, so the slip at the airfield is on the same water as everything else. The Valley Road's bridge now stands on piers, and the deep water runs between them.
+- **Three new places and five beaches.** Bridge Inn has a beach and a yard. Lowmoor Farm, below the ford, and Birk Camp, above the Narrows, can be reached only by water. The airfield and Varrow Sands gained a beach. Freight now changes vehicle at five places, between any two of the three: off the mountain by air and down the river by scow, or up from the farm by scow and on to the mine by truck. No pair of places on this map needs all three in a row; that waits for a bigger country.
+- **The scow.** One screw, ahead or astern, and no brakes: 39 km/h empty, 34 with a full deck, and some three hundred metres of way when the engine stops. Her turning circle grows with speed and with weight, so a bend is a decision made before it. She is carried by the stream and set sideways by the wind. She draws 0.4 m empty and 1.2 m full, trims by the bow or the stern and lists with the load. Touch the bottom gently and she is aground, and can back off or be towed. Hit it hard, or a pier of the bridge, and she is a wreck. A deep boat in a chop ships water over the side until she is slowed or swamped.
+- **The deck.** The cargo model did not change, only what holds the freight in: nine positions, the wheelhouse across the after end, open down both sides until bulwarks are fitted. A loose load in a hard turn slides to the low side, adds to the list, and can leave.
+- **The river's level.** It follows the rain a leg or two behind: high after a wet spell, falling through the dry days, lowest just before the weather breaks. Low water takes the ford away from a loaded boat; high water gives it back, with the stream running more than twice as hard. This is the first place the design's claim about weather holds in play: the same rain that bogs the truck and lengthens the aeroplane's landing is what lets the scow carry a full deck to the farm.
+- **The beaching.** The delivery is graded by how fast she touched and how far short of dry sand the ramp came down. Too gently and the freight is waded ashore; too hard and the beach stops her like a wall.
+- **The board surveys the water** the way it surveys the road: the draught against the thinnest water on the way at today's level, the tightest bend at the speed this load can take it, the chop on the lake against her side, and a plain refusal when she will not float over.
+- **The interface.** The same lever is an engine telegraph on the water: it stays where it is left, with stop at the mark. The HUD shows speed against what the bends ahead allow, the water under the keel, the list as a share of what puts her over, and the deck.
+- **Not built yet: the working day and the ledger.** They are the other half of this phase's row and follow as their own pull request, now that there are three vehicles' worth of work to ration against the light.
+- **Known limits.** The helmsman exists for tests and for the future network and cannot be hired in play. He is not a master of every passage: with a full, unstrapped deck he cannot make the turn from the river into the Beck coming down from Birk Camp at ordinary or high water, and some of his beachings at Varrow Sands arrive at an angle. Those passages can be made by hand. Banks and bars ground the scow, and the bridge piers stop her; buildings and props on the shore do not.
+- **How it is checked.** A helmsman in the test suite, using the same survey the board uses, takes the scow over seven passages covering every beach, the bridge, the Beck, the Narrows and the ford, and has to arrive afloat with her freight. Further tests take a full deck through the turn into the Beck, find the load the ford will pass at each level of the river, show that a bend entered faster than the survey allows puts a full deck aground, and sweep a loose deck clean in a hard turn while a tied one loses nothing. Separate tests cover the boat itself: way, the turning circle, the stream and the wind, draught, trim and list, swamping, grounding and backing off, holing, and the bridge.
+
 ## 9. Risks
 
 - **Landing a plane on a touchscreen.** Phase 1 has a landing assist (on by default, in Settings), a ground shadow and a beam on the threshold. It has been flown by script and in a desktop browser with touch emulation; it still needs hands on real phones to tune.
 - **Driving on a touchscreen.** The flatbed has been driven by script, by keyboard and with touch emulation in a desktop browser. Like the landing, the stick and the lever need hands on real phones to tune.
+- **Helming on a touchscreen.** The scow has been sailed by script, by keyboard and with touch emulation in a desktop browser. The beaching in particular, judged by eye over the bow, needs hands on real phones to tune.
 - **The 8 km map on a phone.** The terrain is one mesh today and will need to be drawn in chunks with less detail far away.
 - **Scope.** Three vehicle classes is three games' worth of handling. The roadmap ships one vehicle per class before any class gets a second.
 
