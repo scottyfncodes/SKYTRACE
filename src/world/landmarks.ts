@@ -15,6 +15,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, rng, smoothstep } from '../core/math';
 import { type HeightField, getRoads } from './terrain';
 import { FORCE, PLACE_BY_ID, RIVER_COURSE, STRIP_BY_ID, TARN, keepClear, stripPoint, type StripDef } from './worldData';
+import { addSolids, solidsOf, type Piece } from './solids';
 
 /** A place's pieces, gathered to be baked into one mesh. */
 class Kit {
@@ -25,6 +26,8 @@ class Kit {
   private readonly up = new THREE.Vector3(0, 1, 0);
   /** What could not stand where it was asked to, and why: kept for the tests. */
   readonly refused: string[] = [];
+  /** Every piece as something to run into, read off before they are merged. */
+  readonly pieces: Piece[] = [];
 
   constructor(private readonly hf: HeightField) {}
 
@@ -44,6 +47,17 @@ class Kit {
 
   /** A piece, placed: `geo` is in the piece's own frame (y up from its foot), turned by `ry` and stood at (x, y, z). */
   put(geo: THREE.BufferGeometry, color: number, x: number, y: number, z: number, ry = 0): void {
+    geo.computeBoundingBox();
+    const bb = geo.boundingBox!;
+    const c = Math.cos(ry);
+    const s = Math.sin(ry);
+    const lx = (bb.min.x + bb.max.x) / 2;
+    const lz = (bb.min.z + bb.max.z) / 2;
+    const hx = (bb.max.x - bb.min.x) / 2;
+    const hz = (bb.max.z - bb.min.z) / 2;
+    const round = geo.type === 'CylinderGeometry';
+    // local x runs along (cos, -sin) on the ground, local z along (sin, cos)
+    this.pieces.push({ x: x + lx * c + lz * s, z: z - lx * s + lz * c, hx: round ? Math.max(hx, hz) : hx, hz: round ? Math.max(hx, hz) : hz, c, s, round, low: y + bb.min.y, high: y + bb.max.y, mound: (geo.type === 'ConeGeometry' || geo.type === 'SphereGeometry') && Math.max(hx, hz) > bb.max.y - bb.min.y });
     const g = (geo.index ? geo.toNonIndexed() : geo).clone();
     g.deleteAttribute('uv');
     this.q.setFromAxisAngle(this.up, ry);
@@ -460,6 +474,8 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
     }
   }
   group.add(buoys);
+  // what stands on the land: the buoys bob and the sails turn, and are never in the way
+  addSolids(solidsOf(kit.pieces, (x, z) => hf.peek(x, z)));
 
   let night = 0;
   return {

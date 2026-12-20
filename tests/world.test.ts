@@ -5,6 +5,7 @@ import { BASIN_HALF, FLATS, HOME, PEAK, PLACE_BY_ID, ROADS, STRIPS, STRIP_BY_ID,
 import { polylineDist } from '../src/core/math';
 import { HERON } from '../src/vehicle/plane';
 import { trees } from './helpers/pilot';
+import { treeTop } from '../src/world/plants';
 
 describe('terrain', () => {
   const hf = getHeightField();
@@ -106,12 +107,11 @@ describe('strips', () => {
   });
 
   it('have a freight shed beside each, off the strip and clear of trees', () => {
-    const forest = trees();
     for (const s of STRIPS) {
       const p = depotPoint(s);
       expect(onStrip(s, p.x, p.z, 6), s.id).toBe(false);
       expect(stripDistance(s, p.x, p.z), s.id).toBeLessThan(45);
-      expect(forest.heightAt(p.x, p.z), s.id).toBe(0);
+      expect(treeTop(p.x, p.z), s.id).toBe(0);
       expect(hf.sample(p.x, p.z), s.id).toBeGreaterThan(3);
     }
   });

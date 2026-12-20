@@ -12,6 +12,7 @@ import { box, house, mat, place } from './props';
 import { beaconTexture, nameBoard } from './roadsView';
 import type { HeightField } from './terrain';
 import { LANDINGS, PLACE_BY_ID, type LandingDef, type PlaceId } from './worldData';
+import { addSolids, gatherSolids } from './solids';
 
 const MARK = 0xe8622a;
 const WHITE = 0xf2efe6;
@@ -145,6 +146,7 @@ export function buildLandings(hf: HeightField): LandingView {
       (beam.material as THREE.MeshBasicMaterial).opacity = o;
     }
   };
+  addSolids(gatherSolids(group, (x, z) => hf.peek(x, z)));
   bake(group);
   return { group, update };
 }
