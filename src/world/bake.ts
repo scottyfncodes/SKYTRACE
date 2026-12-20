@@ -69,9 +69,10 @@ function flatten(mesh: THREE.Mesh, toRoot: THREE.Matrix4): THREE.BufferGeometry 
 /**
  * Merge every still, solid piece under `root` (except under `keep`: what moves or changes) into one mesh per
  * patch of ground, size and kind of surface, and take the pieces away. Returns how many pieces went. The small
- * pieces' meshes carry `userData.reach`, for `nearOnly`.
+ * pieces' meshes carry `userData.reach`, for `nearOnly`. `patch`: the side of a patch (m); Infinity for a thing that
+ * moves about in one piece, such as a vehicle.
  */
-export function bake(root: THREE.Object3D, keep: Iterable<THREE.Object3D> = []): number {
+export function bake(root: THREE.Object3D, keep: Iterable<THREE.Object3D> = [], patch = PATCH): number {
   const kept = new Set(keep);
   root.updateWorldMatrix(true, true);
   const toRoot = root.matrixWorld.clone().invert();
@@ -86,7 +87,7 @@ export function bake(root: THREE.Object3D, keep: Iterable<THREE.Object3D> = []):
       centre.copy(geo.boundingSphere!.center).applyMatrix4(o.matrixWorld);
       const m = o.material as THREE.MeshLambertMaterial;
       const small = geo.boundingSphere!.radius * o.matrixWorld.getMaxScaleOnAxis() < SMALL;
-      const key = `${Math.floor(centre.x / PATCH)},${Math.floor(centre.z / PATCH)},${small ? 's' : 'b'}|${kindOf(m)}`;
+      const key = `${Math.floor(centre.x / patch)},${Math.floor(centre.z / patch)},${small ? 's' : 'b'}|${kindOf(m)}`;
       let pile = piles.get(key);
       if (!pile) piles.set(key, (pile = { kind: m, parts: [] }));
       pile.parts.push(flatten(o, toRoot));
@@ -122,6 +123,47 @@ export function bake(root: THREE.Object3D, keep: Iterable<THREE.Object3D> = []):
   });
   for (const f of frames.reverse()) if (f.children.length === 0) f.removeFromParent();
   return gone.length;
+}
+
+/**
+ * Each builder bakes its own pieces, so a patch with a strip, a yard, a road and a farm on it ends up with a mesh of
+ * each kind from each of them. Merge the baked meshes under all of `roots` again, patch by patch and kind by kind,
+ * into `into` (in the world's frame), on patches `patch` metres a side. Returns how many fewer meshes there are.
+ */
+export function rebake(roots: readonly THREE.Object3D[], into: THREE.Object3D, patch = PATCH): number {
+  const piles = new Map<string, { kind: THREE.MeshLambertMaterial; reach: number | undefined; parts: THREE.BufferGeometry[] }>();
+  const centre = new THREE.Vector3();
+  let gone = 0;
+  for (const root of roots) {
+    root.updateWorldMatrix(true, false);
+    for (const c of [...root.children]) {
+      if (c.name !== 'baked' || !(c instanceof THREE.Mesh)) continue;
+      const m = c.material as THREE.MeshLambertMaterial;
+      c.updateWorldMatrix(false, false);
+      centre.copy(c.geometry.boundingSphere!.center).applyMatrix4(c.matrixWorld);
+      const reach = c.userData.reach as number | undefined;
+      const key = `${Math.floor(centre.x / patch)},${Math.floor(centre.z / patch)},${reach ? 's' : 'b'}|${kindOf(m)}`;
+      let pile = piles.get(key);
+      if (!pile) piles.set(key, (pile = { kind: m, reach, parts: [] }));
+      pile.parts.push(c.geometry.clone().applyMatrix4(c.matrixWorld));
+      c.geometry.dispose();
+      c.removeFromParent();
+      gone++;
+    }
+  }
+  into.updateWorldMatrix(true, false);
+  const toInto = into.matrixWorld.clone().invert();
+  for (const { kind, reach, parts } of piles.values()) {
+    const merged = new THREE.Mesh(parts.length > 1 ? mergeGeometries(parts, false)! : parts[0], kind);
+    merged.geometry.applyMatrix4(toInto);
+    merged.name = 'baked';
+    merged.matrixAutoUpdate = false;
+    merged.geometry.computeBoundingSphere();
+    if (reach) merged.userData.reach = reach;
+    into.add(merged);
+    if (parts.length > 1) for (const p of parts) p.dispose();
+  }
+  return gone - piles.size;
 }
 
 const seen = new THREE.Vector3();

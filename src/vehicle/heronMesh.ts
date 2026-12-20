@@ -4,6 +4,7 @@
  * everything else in the valley.
  */
 import * as THREE from 'three';
+import { bake } from '../world/bake';
 import { Lamps } from './lamps';
 import { GEAR, type PlaneState } from './plane';
 
@@ -180,6 +181,8 @@ export class HeronMesh {
     this.disc = new THREE.Mesh(new THREE.CircleGeometry(1.15, 20), new THREE.MeshBasicMaterial({ color: 0x1b1d1f, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
     this.disc.position.set(0, -0.05, -3.6);
     body.add(this.disc);
+    // every part that never moves is drawn in one go: a phone pays for each call, and the aeroplane is always on screen
+    bake(body, [this.prop, this.disc, ...this.wheels], Infinity);
 
     this.group.add(body);
     this.group.rotation.order = 'YXZ';

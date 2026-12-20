@@ -74,7 +74,7 @@ Weight lengthens the takeoff run, flattens the climb, raises the stall speed and
 
 ## The ground
 
-![The chart of the country on the freight board: five districts, eighteen places, the roads and the river, and the sheet for Port Varrow](docs/screenshots/chart.png)
+![The chart of the country on the freight board: five districts, eighteen places, the roads and the river, and the sheet for Port Varrow with the lines its cargo comes in by](docs/screenshots/chart.png)
 
 Eighteen places in five districts, rated like ski runs. The valley is where you start. The rest of the country opens as the outfit earns standing, a district at a time, and every place in it has its own trade: market goods out of Ashby, copper out of Redwater, coal, tea and mail off the boats at Port Varrow, fleeces down from High Corrie, and lamp oil and a new lens out to Skerry Light.
 
