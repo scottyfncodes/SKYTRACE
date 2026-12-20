@@ -59,7 +59,7 @@ function carriageway(r: Road, hf: HeightField): THREE.Mesh {
     const s = r.st[i];
     const at = (across: number): [number, number] => [s.x - s.tz * across, s.z + s.tx * across];
     // the foot of each shoulder is on the ground, wherever that is: below the road on a bank, level with it in a cutting
-    const foot = (across: number): number => (s.bridge ? s.h - 0.5 : Math.min(s.h - 0.1, hf.sample(...at(across)) - 0.25));
+    const foot = (across: number): number => (s.bridge ? s.h - 0.5 : Math.min(s.h - 0.1, hf.peek(...at(across)) - 0.25));
     const out = half + SHOULDER;
     const pts: [number, number, THREE.Color][] = [
       [-out, foot(-out), edge],
@@ -142,7 +142,7 @@ function bridge(r: Road, hf: HeightField): THREE.Group {
   }
   for (const a of piersOf(r)) {
     const yaw = Math.atan2(a.tx, a.tz);
-    const foot = Math.min(hf.sample(a.x, a.z), 0) - 2;
+    const foot = Math.min(hf.peek(a.x, a.z), 0) - 2;
     const top = a.h - 0.9;
     if (top - foot > 1) pier.push({ x: a.x, y: (top + foot) / 2, z: a.z, w: r.def.width - PIER.inset, h: top - foot, d: PIER.thick, yaw });
     // and a steel cross-head under the deck on top of it

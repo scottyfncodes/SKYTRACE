@@ -69,7 +69,7 @@ function markers(hf: HeightField): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geo, mat(MARKER), spots.length);
   const m = new THREE.Matrix4();
   spots.forEach((p, i) => {
-    m.makeTranslation(p.x, hf.sample(p.x, p.z), p.z);
+    m.makeTranslation(p.x, hf.peek(p.x, p.z), p.z);
     mesh.setMatrixAt(i, m);
   });
   mesh.instanceMatrix.needsUpdate = true;
@@ -225,7 +225,7 @@ export function buildStrips(hf: HeightField): StripView {
     socks.push(windsock(s, hf, group));
     group.add(depot(s, hf));
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 260, 12, 1, true), new THREE.MeshBasicMaterial({ map: tex, color: 0xffa23a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
-    beam.position.set(s.x, hf.sample(s.x, s.z) + 130, s.z);
+    beam.position.set(s.x, hf.peek(s.x, s.z) + 130, s.z);
     beam.visible = false;
     beacons.set(s.id, beam);
     group.add(beam);

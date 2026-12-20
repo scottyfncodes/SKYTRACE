@@ -39,7 +39,8 @@ import { buildCountryside } from '../world/countryside';
 import { Dust } from '../world/dust';
 import { Ground, type GroundKind } from '../world/ground';
 import { buildLandings, type LandingView } from '../world/landingsView';
-import { buildProps, buildTrees, updateProps, type Forest, type WorldProps } from '../world/props';
+import { buildProps, updateProps, type WorldProps } from '../world/props';
+import { treeTop } from '../world/plants';
 import { Rain } from '../world/rain';
 import { BEACH_GRADE, OFFING, landingAt, openWater, passage, passageFrom, wayLength } from '../world/river';
 import type { RoadNetwork, Station } from '../world/roads';
@@ -66,6 +67,8 @@ const STOP_FROM = 8;
 /** A truck stops on the road for all sorts of reasons, and a boat touches bottom: a tow is only offered once it has sat this long, seconds. */
 const TOW_AFTER = 4;
 const NOWHERE: ReadonlySet<PlaceId> = new Set();
+/** The longest the title waits for the ground round home to be drawn (s). */
+const BOOT_WAIT = 8;
 
 export class FreightGame {
   private readonly bundle: SceneBundle;
@@ -74,7 +77,6 @@ export class FreightGame {
   private readonly strips: StripView;
   private readonly yards: YardView;
   private readonly landings: LandingView;
-  private readonly forest: Forest;
   private readonly props: WorldProps;
   private readonly heron = new HeronMesh();
   private readonly rig = new TruckMesh();
@@ -176,6 +178,9 @@ export class FreightGame {
   /** The time of day under way (minutes after midnight), and whether dusk has been called on this leg. */
   private clock = DAWN;
   private dusked = false;
+  /** Still drawing the ground round home, behind the loading card; and when it was done (ms since the page opened). */
+  private booting = true;
+  loadTime = 0;
 
   constructor(private readonly root: HTMLElement) {
     const canvas = $<HTMLCanvasElement>('gl');
@@ -184,7 +189,6 @@ export class FreightGame {
     const height = (this.height = (x: number, z: number): number => hf.sample(x, z));
     this.roads = getRoads();
     this.ground = new Ground(height, this.roads);
-    this.forest = buildTrees(hf);
     this.props = buildProps(hf);
     this.strips = buildStrips(hf);
     this.yards = buildYards(this.ground);
@@ -197,12 +201,12 @@ export class FreightGame {
       m.visible = false;
       this.spilled.push(m);
     }
-    scene.add(this.forest.mesh, this.props.group, buildCountryside(hf).group, buildRoads(this.roads, hf), this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
+    scene.add(this.props.group, buildCountryside(hf).group, buildRoads(this.roads, hf), this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
     valleyImage();
 
     this.env = {
       height,
-      obstacle: (x, z) => this.forest.heightAt(x, z),
+      obstacle: treeTop,
       // a wet strip takes longer to stop on
       ground: (x, z) => {
         const g = groundAt(x, z, height);
@@ -213,7 +217,7 @@ export class FreightGame {
     };
     this.truckEnv = {
       ground: (x, z) => footing(this.ground.at(x, z), wetness(this.sky)),
-      obstacle: (x, z) => this.forest.heightAt(x, z),
+      obstacle: treeTop,
       rail: (x, z, clear) => this.ground.rail(x, z, clear),
     };
 
@@ -237,7 +241,7 @@ export class FreightGame {
     });
 
     this.showTitle();
-    $('loading').hidden = true;
+    $('title').hidden = true;
     if (new URLSearchParams(location.search).has('qa')) (window as unknown as { __freight: FreightGame }).__freight = this;
     requestAnimationFrame(this.frame);
   }
@@ -1435,6 +1439,13 @@ export class FreightGame {
     const dt = clamp((now - this.last) / 1000 || 0, 0, 0.05);
     this.last = now;
     this.t += dt;
+    // the title waits behind the loading card until the ground round home is drawn (or for so long, and no longer)
+    if (this.booting && (this.bundle.terrain.settled(this.plane.x, this.plane.z) || this.t > BOOT_WAIT)) {
+      this.booting = false;
+      this.loadTime = performance.now();
+      $('loading').hidden = true;
+      if (this.mode === 'title') $('title').hidden = false;
+    }
     if (this.mode === 'trip' && !this.paused) this.stepTrip(dt);
     this.draw(this.paused ? 0 : dt);
   };
@@ -1462,9 +1473,8 @@ export class FreightGame {
     this.yards.update(this.t, this.driving ? stops : NOWHERE, camera.position);
     this.landings.update(this.t, this.sailing ? stops : NOWHERE, camera.position);
     updateProps(this.props, this.t);
-    this.bundle.update(dt, this.t);
-
     const f = this.followed();
+    this.bundle.update(dt, this.t, f);
     // (a road is not always where the land is: a bridge, a cutting; and a camera does not go under the river)
     const floor = this.sailing ? (x: number, z: number): number => Math.max(hf.sample(x, z), this.level) : this.driving ? (x: number, z: number): number => this.ground.height(x, z) : (x: number, z: number): number => hf.sample(x, z);
     if (trip) {

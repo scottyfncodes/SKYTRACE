@@ -179,7 +179,7 @@ function planRoad(m: BoardModel, trim: ReturnType<typeof trimOf>): void {
 }
 
 /** The bottom, for a sounding. */
-const bed = (x: number, z: number): number => getHeightField().sample(x, z);
+const bed = (x: number, z: number): number => getHeightField().peek(x, z);
 
 /** What this weight, where it sits, and today's river mean on the water to the first stop. */
 function planWater(m: BoardModel, trim: ReturnType<typeof trimOf>): void {

@@ -108,18 +108,46 @@ export interface RiverHit extends RiverPoint {
   d: number;
 }
 
+/** Stations filed by where they are, so a lookup reads only the few near it. */
+const FILE = 80;
+const filed = new WeakMap<readonly RiverPoint[], Map<number, number[]>>();
+const fileKey = (i: number, j: number): number => (i + 1024) * 2048 + (j + 1024);
+function cabinet(line: readonly RiverPoint[]): Map<number, number[]> {
+  let m = filed.get(line);
+  if (m) return m;
+  m = new Map();
+  line.forEach((p, n) => {
+    const k = fileKey(Math.floor(p.x / FILE), Math.floor(p.z / FILE));
+    const list = m!.get(k);
+    if (list) list.push(n);
+    else m!.set(k, [n]);
+  });
+  filed.set(line, m);
+  return m;
+}
+
 function nearestOn(line: readonly RiverPoint[], x: number, z: number, reach: number): RiverHit | null {
   let best = reach * reach;
   let at = -1;
-  for (let i = 0; i < line.length; i++) {
-    const dx = x - line[i].x;
-    const dz = z - line[i].z;
-    const d = dx * dx + dz * dz;
-    if (d < best) {
-      best = d;
-      at = i;
+  const files = cabinet(line);
+  const r = Math.ceil(reach / FILE);
+  const ci = Math.floor(x / FILE);
+  const cj = Math.floor(z / FILE);
+  for (let i = ci - r; i <= ci + r; i++)
+    for (let j = cj - r; j <= cj + r; j++) {
+      const list = files.get(fileKey(i, j));
+      if (!list) continue;
+      for (const n of list) {
+        const dx = x - line[n].x;
+        const dz = z - line[n].z;
+        const d = dx * dx + dz * dz;
+        // (the first of two at the same distance, as a walk from the top would find)
+        if (d < best || (d === best && n < at)) {
+          best = d;
+          at = n;
+        }
+      }
     }
-  }
   if (at < 0) return null;
   // between this station and whichever neighbour the point lies toward
   const p = line[at];

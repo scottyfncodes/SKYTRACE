@@ -1,14 +1,7 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { rng } from '../core/math';
-import { forestAt, type HeightField } from './terrain';
-import { BASE, FORESTS, STRIP_BY_ID, VILLAGE_HOUSES, stripPoint } from './worldData';
-
-/** The forest as it is drawn, and how tall the tree standing at a point is (0: open ground). */
-export interface Forest {
-  mesh: THREE.InstancedMesh;
-  heightAt(x: number, z: number): number;
-}
+import { type HeightField } from './terrain';
+import { BASE, STRIP_BY_ID, VILLAGE_HOUSES, stripPoint } from './worldData';
 
 const matCache = new Map<number, THREE.MeshLambertMaterial>();
 export function mat(color: number, extra?: Partial<THREE.MeshLambertMaterialParameters>): THREE.MeshLambertMaterial {
@@ -51,97 +44,9 @@ export function house(w: number, d: number, wallH: number, wall: number, roof: n
 }
 
 export function place(obj: THREE.Object3D, hf: HeightField, x: number, z: number, rotY = 0, sink = 0.2): THREE.Object3D {
-  obj.position.set(x, hf.sample(x, z) - sink, z);
+  obj.position.set(x, hf.peek(x, z) - sink, z);
   obj.rotation.y = rotY;
   return obj;
-}
-
-// ---------------- trees ----------------
-/** The forest, as instanced trees, with a lookup so a vehicle hits the trees that are drawn and no others. */
-export function buildTrees(hf: HeightField): Forest {
-  const canopy = new THREE.ConeGeometry(1, 1, 6);
-  canopy.translate(0, 0.5, 0);
-  const cCol = new Float32Array(canopy.attributes.position.count * 3).fill(1);
-  canopy.setAttribute('color', new THREE.BufferAttribute(cCol, 3));
-  const trunk = new THREE.CylinderGeometry(0.1, 0.14, 0.25, 5);
-  trunk.translate(0, 0.12, 0);
-  const tCol = new Float32Array(trunk.attributes.position.count * 3);
-  for (let i = 0; i < trunk.attributes.position.count; i++) {
-    tCol[i * 3] = 0.35;
-    tCol[i * 3 + 1] = 0.26;
-    tCol[i * 3 + 2] = 0.18;
-  }
-  trunk.setAttribute('color', new THREE.BufferAttribute(tCol, 3));
-  const geo = mergeGeometries([trunk, canopy], false)!;
-  const material = new THREE.MeshLambertMaterial({ vertexColors: true });
-
-  // candidate positions on a jittered grid inside forest bounds. Every candidate draws all its
-  // numbers whether or not a tree grows there, so felling for a road or a yard in one place
-  // never moves, resizes or recolours a tree anywhere else: the valley stays the valley.
-  const r = rng(4242);
-  interface Spot { x: number; z: number; d: number; pick: number; h: number; w: number; turn: number; tint: number; autumn: boolean }
-  const spots: Spot[] = [];
-  const spacing = 12;
-  for (const f of FORESTS) {
-    const R = f.r * 1.15;
-    for (let z = f.z - R; z <= f.z + R; z += spacing) {
-      for (let x = f.x - R; x <= f.x + R; x += spacing) {
-        const jx = x + (r() - 0.5) * spacing;
-        const jz = z + (r() - 0.5) * spacing;
-        const grows = r();
-        const h = 8 + r() * 9;
-        const spot: Spot = { x: jx, z: jz, d: 0, pick: r(), h, w: 3 + r() * 2.2 + h * 0.12, turn: r() * Math.PI * 2, tint: r(), autumn: r() < 0.12 };
-        if (Math.abs(jx) > 1190 || Math.abs(jz) > 1190) continue;
-        spot.d = forestAt(jx, jz);
-        if (spot.d > 0.12 && grows < spot.d * 0.95) spots.push(spot);
-      }
-    }
-  }
-  // overlapping forests can grow more than is worth drawing: thin them evenly
-  const MAX = 7200;
-  const chosen = spots.length > MAX ? spots.filter((sp) => sp.pick < MAX / spots.length) : spots;
-  const mesh = new THREE.InstancedMesh(geo, material, chosen.length);
-  const m = new THREE.Matrix4();
-  const q = new THREE.Quaternion();
-  const s = new THREE.Vector3();
-  const p = new THREE.Vector3();
-  const col = new THREE.Color();
-  const dark = new THREE.Color(0x2d5428);
-  const light = new THREE.Color(0x5a8a3a);
-  const autumn = new THREE.Color(0x8a7a30);
-  const CELL = 16;
-  const grid = new Map<number, { x: number; z: number; r: number; h: number }[]>();
-  const key = (i: number, j: number) => i * 4096 + j;
-  const up = new THREE.Vector3(0, 1, 0);
-  chosen.forEach((sp, i) => {
-    const { h, w } = sp;
-    const k = key(Math.floor(sp.x / CELL), Math.floor(sp.z / CELL));
-    const tree = { x: sp.x, z: sp.z, r: w * 0.6, h: h * 0.85 };
-    const list = grid.get(k);
-    if (list) list.push(tree);
-    else grid.set(k, [tree]);
-    p.set(sp.x, hf.sample(sp.x, sp.z) - 0.3, sp.z);
-    q.setFromAxisAngle(up, sp.turn);
-    s.set(w, h, w);
-    m.compose(p, q, s);
-    mesh.setMatrixAt(i, m);
-    col.copy(dark).lerp(light, sp.tint).lerp(autumn, sp.autumn ? 0.6 : 0);
-    col.multiplyScalar(0.85 + 0.3 * sp.d);
-    mesh.setColorAt(i, col);
-  });
-  mesh.instanceMatrix.needsUpdate = true;
-  if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-  mesh.frustumCulled = false;
-  const heightAt = (x: number, z: number): number => {
-    const ci = Math.floor(x / CELL);
-    const cj = Math.floor(z / CELL);
-    let top = 0;
-    for (let i = ci - 1; i <= ci + 1; i++)
-      for (let j = cj - 1; j <= cj + 1; j++)
-        for (const t of grid.get(key(i, j)) ?? []) if (t.h > top && Math.hypot(t.x - x, t.z - z) < t.r) top = t.h;
-    return top;
-  };
-  return { mesh, heightAt };
 }
 
 // ---------------- structures ----------------
@@ -187,7 +92,7 @@ export function buildProps(hf: HeightField): WorldProps {
       h.add(chimney);
       const puff = new THREE.Mesh(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshLambertMaterial({ color: 0xd9d4c8, transparent: true, opacity: 0.5 }));
       g.add(puff);
-      smokes.push({ mesh: puff, base: new THREE.Vector3(x + 2, hf.sample(x, z) + 6, z), phase: r() * 6, rate: 0.35 });
+      smokes.push({ mesh: puff, base: new THREE.Vector3(x + 2, hf.peek(x, z) + 6, z), phase: r() * 6, rate: 0.35 });
     }
   });
   const chapel = house(7, 12, 5, 0xb5ab95, 0x4e4a46);
@@ -300,7 +205,7 @@ export function buildProps(hf: HeightField): WorldProps {
   mine.add(spoil2);
   const genPuff = new THREE.Mesh(new THREE.SphereGeometry(0.8, 6, 5), new THREE.MeshLambertMaterial({ color: 0xb8b4ac, transparent: true, opacity: 0.35 }));
   g.add(genPuff);
-  smokes.push({ mesh: genPuff, base: new THREE.Vector3(680 + 5, hf.sample(680, -420) + 6, -420 - 2), phase: 2, rate: 0.5 });
+  smokes.push({ mesh: genPuff, base: new THREE.Vector3(680 + 5, hf.peek(680, -420) + 6, -420 - 2), phase: 2, rate: 0.5 });
   g.add(place(mine, hf, 680, -420, Math.PI));
 
   // ---- stone ring ----

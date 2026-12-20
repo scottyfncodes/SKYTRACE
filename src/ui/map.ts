@@ -22,9 +22,9 @@ export function valleyImage(): HTMLCanvasElement {
     for (let i = 0; i < MAP_PX; i++) {
       const x = -WORLD_HALF + (i + 0.5) * step;
       const z = -WORLD_HALF + (j + 0.5) * step;
-      const h = hf.sample(x, z);
+      const h = hf.coarseSample(x, z);
       // light from the north-west
-      const shade = clamp(1 + (hf.sample(x - step, z - step) - h) * 0.03, 0.7, 1.25);
+      const shade = clamp(1 + (hf.coarseSample(x - step, z - step) - h) * 0.03, 0.7, 1.25);
       let r: number, g: number, b: number;
       if (h < 0.5) [r, g, b] = [74, 168, 222];
       else if (h > 330) [r, g, b] = [245, 248, 252];
@@ -33,7 +33,7 @@ export function valleyImage(): HTMLCanvasElement {
         r = 120 + t * 90;
         g = 190 - t * 20;
         b = 95 + t * 60;
-        const f = forestAt(x, z);
+        const f = forestAt(x, z, h);
         r -= f * 55;
         g -= f * 40;
         b -= f * 40;

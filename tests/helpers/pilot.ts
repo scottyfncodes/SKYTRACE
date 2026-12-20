@@ -9,15 +9,14 @@ import { stepHold, trimOf, type HoldSpec, type Item } from '../../src/freight/ca
 import { arrival, departure, groundAt } from '../../src/freight/field';
 import { airAt, meanWind, type Sky } from '../../src/freight/weather';
 import { GEAR, HERON, STOCK, parked, speeds, stepPlane, type PlaneEnv, type PlaneEvent, type PlaneInput, type PlaneState, type Tune } from '../../src/vehicle/plane';
-import { buildTrees } from '../../src/world/props';
+import { treeTop } from '../../src/world/plants';
 import { getHeightField } from '../../src/world/terrain';
 import { STRIP_BY_ID, stripAt, stripYaw, type StripId } from '../../src/world/worldData';
 
 const hf = getHeightField();
 const height = (x: number, z: number): number => hf.sample(x, z);
-let forest: ReturnType<typeof buildTrees> | null = null;
-/** The forest as the game builds it (once: it is the same every time). */
-export const trees = (): ReturnType<typeof buildTrees> => (forest ??= buildTrees(hf));
+/** The forest as the game plants it: how tall the tree over a point stands. */
+export const trees = (): { heightAt(x: number, z: number): number } => ({ heightAt: treeTop });
 
 export const CALM: Sky = { from: 250, speed: 0, gust: 0, haze: 0, rain: 0 };
 
