@@ -1,9 +1,13 @@
 /**
- * The sky over the valley: a wind that backs and freshens from one leg to the
- * next, gusts on top of it, haze, rain that comes for a few legs and goes,
+ * The sky over the valley: a wind that backs and freshens as the weather
+ * moves on, gusts on top of it, haze, rain that comes for a spell and goes,
  * the river that rises behind it, and the air the terrain makes of it (lift
  * where the wind climbs a slope, sink and rough air in the lee). Pure and
- * deterministic, so the same leg always has the same weather.
+ * deterministic, so the same hour of the same day always has the same weather.
+ *
+ * The weather is a function of one number, `w`, that moves on steadily: the
+ * working day (day.ts) says how far it moves in a day. `legs` is how many
+ * legs the outfit has run, and only softens it for a newcomer.
  */
 import { clamp } from '../core/math';
 
@@ -30,15 +34,15 @@ export interface Wind {
 /** A newcomer's wind is capped at this, rising with every leg flown, until the valley blows as it likes (m/s). */
 export const windCap = (leg: number): number => 3 + leg * 0.5;
 
-/** The weather for a leg. The first two are kind; after that it wanders, and blows harder as the legs add up. */
-export function skyFor(leg: number): Sky {
-  if (leg < 2) return { from: 250, speed: 1.5 + leg, gust: 0.1, haze: 0, rain: 0 };
-  const speed = Math.min(windCap(leg), clamp(4.6 + 3.2 * Math.sin(leg * 0.83) + 1.8 * Math.sin(leg * 0.37 + 1.3), 0.5, 9.5));
-  const from = (((250 + 70 * Math.sin(leg * 0.41) + 150 * Math.sin(leg * 0.13 + 2)) % 360) + 360) % 360;
-  const gust = clamp((0.15 + 0.3 * (0.5 + 0.5 * Math.sin(leg * 1.7 + 0.5))) * (speed / 6), 0, 0.6);
-  // a wet spell of a few legs, then a dozen dry ones
-  const rain = clamp(1.6 * Math.sin(leg * 0.47 + 5.2) - 0.9, 0, 1);
-  const haze = Math.max(clamp(0.5 * Math.sin(leg * 0.29 + 4) + 0.1, 0, 0.55), rain * 0.5);
+/** The weather at `w`. A newcomer's first two legs are kind; after that it wanders, and blows harder as the legs add up. */
+export function skyFor(w: number, legs = w): Sky {
+  if (legs < 2) return { from: 250, speed: 1.5 + Math.max(0, legs), gust: 0.1, haze: 0, rain: 0 };
+  const speed = Math.min(windCap(legs), clamp(4.6 + 3.2 * Math.sin(w * 0.83) + 1.8 * Math.sin(w * 0.37 + 1.3), 0.5, 9.5));
+  const from = (((250 + 70 * Math.sin(w * 0.41) + 150 * Math.sin(w * 0.13 + 2)) % 360) + 360) % 360;
+  const gust = clamp((0.15 + 0.3 * (0.5 + 0.5 * Math.sin(w * 1.7 + 0.5))) * (speed / 6), 0, 0.6);
+  // a wet spell, then a dry one more than twice as long
+  const rain = clamp(1.6 * Math.sin(w * 0.47 + 5.2) - 0.9, 0, 1);
+  const haze = Math.max(clamp(0.5 * Math.sin(w * 0.29 + 4) + 0.1, 0, 0.55), rain * 0.5);
   return { from, speed, gust, haze, rain };
 }
 
@@ -49,12 +53,12 @@ export const wetness = (sky: Pick<Sky, 'rain'>): number => clamp(sky.rain * 1.8,
 export const rainWord = (sky: Pick<Sky, 'rain'>): string => (sky.rain <= 0 ? '' : sky.rain < 0.35 ? 'Showers' : sky.rain < 0.7 ? 'Rain' : 'Heavy rain');
 
 /**
- * The river's height against its ordinary level (m): it comes up a leg or two behind the rain and falls away through
- * the dry spell after, so it is lowest just before the weather breaks. The first two legs find it as the chart shows it.
+ * The river's height against its ordinary level (m): it comes up some hours behind the rain and falls away through
+ * the dry spell after, so it is lowest just before the weather breaks. A newcomer's first two legs find it as the chart shows it.
  */
-export function riverLevel(leg: number): number {
-  if (leg < 2) return 0;
-  return 0.2 + 0.6 * Math.sin((leg - 1.5) * 0.47 + 5.2);
+export function riverLevel(w: number, legs = w): number {
+  if (legs < 2) return 0;
+  return 0.2 + 0.6 * Math.sin((w - 1.5) * 0.47 + 5.2);
 }
 /** The river in a word. */
 export const levelWord = (level: number): string => (level < -0.15 ? 'Low' : level < 0.35 ? 'Fair' : 'High');

@@ -191,6 +191,8 @@ export function payFor(goods: Pick<Goods, 'mass' | 'trait'>, from: PlaceId, to: 
 
 /** Seconds a fair run takes each of them, by how far it is its own way. */
 const PACE: Record<Vehicle, (d: number) => number> = { heron: (d) => d / 26 + 50, truck: (d) => d / 11 + 60, scow: (d) => d / 7 + 70 };
+/** Seconds a fair run takes a vehicle between two places it serves. */
+export const fairRun = (v: Vehicle, a: PlaceId, b: PlaceId): number => PACE[v](wayDistance(v, a, b));
 /** Moving freight from one vehicle to another costs this long (s). */
 const CHANGE = 30;
 

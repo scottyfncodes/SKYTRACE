@@ -2,15 +2,17 @@
  * The paperwork: what an arrival was worth. A receipt for a delivery (each
  * load by its condition, the tip for the hurried ones, the bonus for an
  * arrival nobody felt and for a run of loaded legs, less fuel, repairs and
- * whatever fell off on the way), and the bill for a wreck. Pure, tested.
+ * whatever fell off on the way), the bill for a wreck, and the ledger that
+ * adds the day up at dusk. Pure, tested.
  */
 import { RUINED, type Item } from './cargo';
-import { opensAt, standingOf, type Company } from './company';
+import { noTally, opensAt, standingOf, type Company } from './company';
+import { DAWN, KEEP } from './day';
 import { rushTip, type Vehicle } from './jobs';
 import type { CrashWhy } from '../vehicle/plane';
 import type { SinkWhy } from '../vehicle/boat';
 import type { WreckWhy } from '../vehicle/truck';
-import { PLACE_BY_ID, type PlaceId } from '../world/worldData';
+import { PLACES, PLACE_BY_ID, type PlaceId } from '../world/worldData';
 
 export type Grade = 'greaser' | 'smooth' | 'firm' | 'hard';
 export const GRADE: Record<Grade, { stamp: string; line: string }> = {
@@ -170,6 +172,15 @@ function handOver(c: Company, at: PlaceId, a: Arrival): Receipt {
   const repairs = Math.round(c.wear);
   if (repairs > 0) lines.push({ label: 'Repairs', note: 'Wear and knocks', amount: -repairs });
   const total = lines.reduce((sum, l) => sum + l.amount, 0);
+  // the day's ledger: what came in, and what each kind of cost took
+  const day = c.today;
+  day.legs++;
+  day.loads += good;
+  day.fuel += a.fuel;
+  day.repairs += repairs;
+  const lost = -c.losses.reduce((sum, l) => sum + l.amount, 0);
+  day.lost += lost;
+  day.freight += total + a.fuel + repairs + lost;
   c.cash += total;
   c.earned += Math.max(0, total);
   c.wear = 0;
@@ -236,6 +247,10 @@ export function wreck(c: Company, why: Why, vehicle: Vehicle = 'heron'): Bill {
   lines.push({ label: 'Recovery', note: vehicle === 'truck' ? `Winched out, towed to ${home}` : vehicle === 'scow' ? `Raised, towed to ${home}` : `Trucked back to ${home}`, amount: -RECOVERY });
   lines.push(vehicle === 'truck' ? { label: 'Repairs', note: 'Cab, bed and springs', amount: -RIGHTING } : vehicle === 'scow' ? { label: 'Repairs', note: 'Hull, deck and engine', amount: -SALVAGE } : { label: 'Rebuild', amount: -REBUILD });
   const total = lines.reduce((a, l) => a + l.amount, 0);
+  const put = RECOVERY + (vehicle === 'truck' ? RIGHTING : vehicle === 'scow' ? SALVAGE : REBUILD);
+  c.today.legs++;
+  c.today.wrecks += put;
+  c.today.lost += -total - put;
   c.cash += total;
   c.items = [];
   c.losses = [];
@@ -252,5 +267,45 @@ export const TOW = 120;
 export function tow(c: Company): number {
   c.cash -= TOW;
   c.legs++;
+  c.today.legs++;
+  c.today.wrecks += TOW;
   return TOW;
+}
+
+/** The day added up, as it goes on the ledger at dusk. */
+export interface DayLedger {
+  day: number;
+  legs: number;
+  loads: number;
+  lines: Line[];
+  /** What the day came to after everything. */
+  net: number;
+  /** Better than any day before it. */
+  best: boolean;
+}
+
+/**
+ * Close the day: charge its keep, add it up, and turn to the next dawn. The
+ * outfit sleeps where it stopped with what it has aboard; every board in the
+ * valley has fresh freight by morning.
+ */
+export function closeDay(c: Company): DayLedger {
+  const t = c.today;
+  const lines: Line[] = [{ label: 'Freight', note: t.legs ? `${t.loads} ${t.loads === 1 ? 'load' : 'loads'}, ${t.legs} ${t.legs === 1 ? 'leg' : 'legs'}` : 'Nothing carried', amount: t.freight }];
+  if (t.fuel) lines.push({ label: 'Fuel', amount: -t.fuel });
+  if (t.repairs) lines.push({ label: 'Repairs', note: 'Wear and knocks', amount: -t.repairs });
+  if (t.lost) lines.push({ label: 'Freight lost', note: 'Paid for', amount: -t.lost });
+  if (t.wrecks) lines.push({ label: 'Wrecks and tows', amount: -t.wrecks });
+  lines.push({ label: 'Yard and wages', note: 'Every day', amount: -KEEP });
+  const net = lines.reduce((sum, l) => sum + l.amount, 0);
+  c.cash -= KEEP;
+  const best = net > c.bestDay && net > 0;
+  if (best) c.bestDay = net;
+  const ledger: DayLedger = { day: c.day, legs: t.legs, loads: t.loads, lines, net, best: best && c.day > 1 };
+  c.day++;
+  c.clock = DAWN;
+  c.today = noTally();
+  for (const p of PLACES) c.visits[p.id]++;
+  c.taken = [];
+  return ledger;
 }
