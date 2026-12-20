@@ -18,15 +18,16 @@ import { RUINED, cells, settleHold, shiftTo, stepHold, stow, toggleStrap, trimOf
 import { VEHICLE_NAME, boatTuneOf, buy, canSwitch, holdOf, loadCompany, newCompany, pickUp, saveCompany, setDown, standingOf, standingTitle, switchVehicle, truckTuneOf, tuneOf, type Company, type UpgradeId } from '../freight/company';
 import { FOOTING, SURFACE_WORD, arrival, departure, footing, groundAt, groundWord } from '../freight/field';
 import { firstStop, journey, nextStop, offersAt, openPlaces, roadStop, servedBy, serves, type Vehicle } from '../freight/jobs';
-import { TOW, loseLoad, settle, settleRoad, settleWater, tow, wreck, type FlightLog } from '../freight/ledger';
+import { TOW, closeDay, loseLoad, settle, settleRoad, settleWater, tow, wreck, type FlightLog } from '../freight/ledger';
 import { helmsman, onWay, reachName, shortOf, waterEnv, waterLimit } from '../freight/pilotage';
 import { bendLimit, chauffeur, stretches, type Stretch } from '../freight/route';
-import { airAt, chopHeight, chopWord, compass, kmh, meanWind, riverLevel, skyFor, wetness, windAt, type Sky, type Wind } from '../freight/weather';
+import { airAt, chopHeight, chopWord, compass, kmh, meanWind, wetness, windAt, type Sky, type Wind } from '../freight/weather';
+import { DAWN, DUSK, KEEP, MIN_PER_SEC, TOW_TIME, TURNAROUND, WRECK_TIME, canLeave, daylight, hhmm, levelAt, outlook, skyAt } from '../freight/day';
 import { BY, renderBoard, renderWorkshop } from '../ui/board';
 import { $, clock, money } from '../ui/dom';
 import { Hud, LEAN_WARN, THIN, TOUCH, type HudModel } from '../ui/hud';
 import { valleyImage } from '../ui/map';
-import { showBill, showReceipt } from '../ui/paper';
+import { showBill, showLedger, showReceipt } from '../ui/paper';
 import { SCOW, afloat, draughtOf, stepBoat, trimOf as floatsAt, type BoatEnv, type BoatInput, type BoatState } from '../vehicle/boat';
 import { loadSize } from '../vehicle/deckLoad';
 import { HeronMesh } from '../vehicle/heronMesh';
@@ -172,6 +173,9 @@ export class FreightGame {
   private hired = false;
   /** The way a hired helmsman is following, and the landing it ends on. */
   private laid: { to: LandingDef; way: { x: number; z: number }[] } | null = null;
+  /** The time of day under way (minutes after midnight), and whether dusk has been called on this leg. */
+  private clock = DAWN;
+  private dusked = false;
 
   constructor(private readonly root: HTMLElement) {
     const canvas = $<HTMLCanvasElement>('gl');
@@ -215,7 +219,7 @@ export class FreightGame {
 
     this.prefs = loadPrefs(localStorage);
     this.company = loadCompany(localStorage);
-    this.newDay();
+    this.readSky();
     const home = PLACE_BY_ID[HOME];
     this.plane = this.parkedAt(home.strip!);
     this.truck = parkedTruck(home.yard!.x, home.yard!.z, 0, this.ground.height(home.yard!.x, home.yard!.z));
@@ -255,7 +259,7 @@ export class FreightGame {
       this.confirm('Start a new outfit?', 'The cash, the standing and the workshop work all go. Your controls stay as they are.', 'Start again', 'Keep this one', () => {
         this.company = newCompany();
         this.save();
-        this.newDay();
+        this.readSky();
         this.park();
         this.showTitle();
       }),
@@ -280,6 +284,13 @@ export class FreightGame {
       renderWorkshop(this.company);
     });
     tap('b-go', () => this.depart());
+    tap('b-close', () => {
+      const c = this.company;
+      const left = DUSK - c.clock;
+      // (with the day nearly done there is nothing to talk anybody out of)
+      if (left <= 60) return this.closeDay();
+      this.confirm('Close the day?', `It is ${hhmm(c.clock)}, with ${Math.floor(left / 60)} ${left < 120 ? 'hour' : 'hours'} of light left. The yard and the wages cost ${money(KEEP)} whenever the day ends.`, 'Close the day', 'Keep working', () => this.closeDay());
+    });
     $('b-vehicle').addEventListener('click', (e) => {
       const v = (e.target as HTMLElement).closest<HTMLElement>('[data-vehicle]')?.dataset.vehicle as Vehicle | undefined;
       if (v) this.bringRound(v);
@@ -428,11 +439,20 @@ export class FreightGame {
     return this.sailing ? !!this.boat.wrecked : this.driving ? !!this.truck.wrecked : !!this.plane.crashed;
   }
 
-  /** Today's weather and today's river, by how many legs the outfit has run. */
-  private newDay(): void {
-    const legs = this.company.legs;
-    this.sky = skyFor(legs);
-    this.level = riverLevel(legs);
+  /** The light at this minute of the day: on the land and the water, and the lamps that come on as it goes. */
+  private setLight(min: number): void {
+    const d = daylight(min);
+    this.foam.setLight(this.bundle.setDaylight(d));
+    for (const v of [this.heron, this.rig, this.scow]) v.setLamps(d.night);
+  }
+
+  /** The weather, the river and the light, at this hour of the outfit's day. */
+  private readSky(): void {
+    const c = this.company;
+    this.clock = c.clock;
+    this.sky = skyAt(c.day, c.clock, c.legs);
+    this.level = levelAt(c.day, c.clock, c.legs);
+    this.setLight(c.clock);
     const wind = meanWind(this.sky);
     this.waterEnv = waterEnv(this.height, this.roads, this.level, wind);
     this.bundle.water.setLevel(this.level);
@@ -534,12 +554,14 @@ export class FreightGame {
 
   private enterBoard(): void {
     const c = this.company;
+    // (coming back off a leg that was given up: the time it took has still gone)
+    if (this.mode === 'trip') c.clock = Math.round(this.clock);
     this.mode = 'board';
     this.paused = false;
     this.hud.show(false);
     this.audio.quiet();
     $('title').hidden = true;
-    this.newDay();
+    this.readSky();
     this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));
     const place = PLACE_BY_ID[c.at];
     this.offers = place.standing <= standingOf(c) ? offersAt(c.at, c.visits[c.at], standingOf(c)) : [];
@@ -665,7 +687,12 @@ export class FreightGame {
   // ------------------------------------------------------------ the trip
 
   private depart(): void {
+    const c = this.company;
+    if (!canLeave(c.clock)) return this.closeDay();
     this.audio.click();
+    c.clock += TURNAROUND;
+    this.clock = c.clock;
+    this.dusked = !canLeave(this.clock);
     this.save();
     $('board').hidden = true;
     this.mode = 'trip';
@@ -749,6 +776,11 @@ export class FreightGame {
   }
 
   private stepTrip(dt: number): void {
+    this.clock += dt * MIN_PER_SEC;
+    if (!this.dusked && !canLeave(this.clock)) {
+      this.dusked = true;
+      this.hud.notify('Dusk: the light is going', false, 3);
+    }
     if (this.sailing) this.stepSail(dt);
     else if (this.driving) this.stepDrive(dt);
     else this.stepFlight(dt);
@@ -1324,8 +1356,26 @@ export class FreightGame {
     if (here) return this.enterBoard();
     if ((this.driving || this.sailing) && this.stopped <= TOW_AFTER) return;
     tow(this.company);
+    this.clock += TOW_TIME;
     this.audio.denied();
     this.enterBoard();
+  }
+
+  /** Add the day up, and turn to the next dawn. */
+  private closeDay(): void {
+    const c = this.company;
+    this.mode = 'paper';
+    this.audio.click();
+    $('board').hidden = true;
+    const ledger = closeDay(c);
+    this.readSky();
+    this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));
+    // (the river may have moved in the night: she lies on the beach at this morning's level)
+    this.park();
+    this.save();
+    showLedger(ledger, c, outlook(c.day, c.legs));
+    window.setTimeout(() => this.audio.stamp(), 330);
+    if (ledger.net > 0) window.setTimeout(() => this.audio.cash(), 760);
   }
 
   /** What the freight still aboard needs next, where it can be had here. */
@@ -1345,6 +1395,7 @@ export class FreightGame {
   private delivered(at: PlaceId): void {
     const c = this.company;
     const told = this.sailing ? 'sailed' : this.driving ? 'drove' : 'first';
+    c.clock = Math.round(this.clock);
     this.mode = 'paper';
     this.hud.show(false);
     this.audio.quiet();
@@ -1355,7 +1406,7 @@ export class FreightGame {
         : settle(c, this.log, at);
     if (r.delivered && !c.told.includes(told)) c.told.push(told);
     settleHold(c.items);
-    this.newDay();
+    this.readSky();
     // the river has moved under her: she lies on the beach at today's level
     if (this.sailing) this.park();
     this.save();
@@ -1369,7 +1420,8 @@ export class FreightGame {
     this.mode = 'paper';
     this.hud.show(false);
     const bill = wreck(c, this.sailing ? (this.boat.wrecked ?? 'holed') : this.driving ? (this.truck.wrecked ?? 'rolled') : (this.plane.crashed ?? 'hard'), c.vehicle);
-    this.newDay();
+    c.clock = Math.round(this.clock + WRECK_TIME);
+    this.readSky();
     if (this.sailing) this.park();
     this.save();
     showBill(bill, c);
@@ -1422,6 +1474,7 @@ export class FreightGame {
       // standing at the place: the view walks slowly round the vehicle
       this.cam.update(camera, f, dt, floor, { orbit: { x: f.x, y: f.y + 0.6, z: f.z, r: this.sailing ? 19 : this.driving ? 15 : 21, t: this.t, a0: -f.yaw + 2.5 } });
     }
+    if (trip) this.setLight(this.clock);
     this.rain.update(dt, this.sky.rain, camera.position, wind);
     // the board covers the valley: draw it now and then, not sixty times a second
     this.frames++;
@@ -1433,7 +1486,7 @@ export class FreightGame {
     const hold = holdOf(c);
     const trim = trimOf(hold, c.items, this.legT);
     const t = this.target();
-    const base = { target: t, ...this.plate(t), wind, hold, items: c.items, trim, wanted: stops, open: new Set(openPlaces(standingOf(c))) };
+    const base = { target: t, ...this.plate(t), clock: this.clock, wind, hold, items: c.items, trim, wanted: stops, open: new Set(openPlaces(standingOf(c))) };
     if (this.sailing) {
       const b = this.boat;
       const st = this.waterEnv.stream(b.x, b.z);
@@ -1523,6 +1576,13 @@ export class FreightGame {
     /** Run the trip forward without waiting for the clock. */
     step: (seconds: number): void => {
       for (let i = 0; i < seconds * 60 && this.mode === 'trip'; i++) this.stepTrip(1 / 60);
+    },
+    /** Set the time of day (minutes after midnight), on the board or under way. */
+    hour: (min: number): void => {
+      this.company.clock = min;
+      if (this.mode === 'trip') this.clock = min;
+      else if (this.mode === 'board') this.enterBoard();
+      else this.readSky();
     },
   };
 }

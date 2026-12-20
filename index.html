@@ -50,9 +50,9 @@
               </div>
             </div>
             <dl class="facts">
+              <div><dt id="b-day"></dt><dd id="b-clock"></dd><i class="daybar" aria-hidden="true"><i id="b-daybar"></i></i></div>
               <div><dt>Wind</dt><dd id="b-wind"></dd></div>
-              <div><dt>Sky</dt><dd id="b-sky"></dd></div>
-              <div><dt id="b-standing-lab">Standing</dt><dd id="b-standing"></dd></div>
+              <div><dt id="b-sky-lab">Sky</dt><dd id="b-sky"></dd></div>
               <div><dt>Cash</dt><dd id="b-cash"></dd></div>
             </dl>
             <button id="b-settings" class="btn quiet" type="button">Settings</button>
@@ -62,6 +62,7 @@
               <div class="col-head">
                 <h3>Freight waiting</h3>
                 <button id="b-workshop" class="btn quiet" type="button" hidden>Workshop</button>
+                <button id="b-close" class="btn quiet" type="button">Close the day</button>
               </div>
               <ul id="b-offers"></ul>
             </section>
@@ -106,9 +107,12 @@
             <canvas id="minimap" aria-hidden="true"></canvas>
             <span id="wind-read" class="wind-read"></span>
           </div>
-          <button id="btn-pause" class="placard pause" type="button" aria-label="Pause">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
-          </button>
+          <div class="hud-side">
+            <button id="btn-pause" class="placard pause" type="button" aria-label="Pause">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+            </button>
+            <span id="hud-clock" class="placard hud-clock" aria-label="Time of day"></span>
+          </div>
         </div>
         <div class="inst placard" aria-hidden="true">
           <div class="inst-cell inst-speed">
