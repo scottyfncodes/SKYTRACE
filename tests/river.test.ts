@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { reachName, sound } from '../src/freight/pilotage';
 import { chopHeight, chopWord, levelWord, riverLevel } from '../src/freight/weather';
 import { SCOW, STOCK } from '../src/vehicle/boat';
-import { BEACH_GRADE, BECK_MOUTH, NARROWS, OFFING, SHALLOWS, beckAt, halfWidth, landingAt, openWater, passage, passageFrom, riverAt, riverPoint, streamSpeed, waterDistance, wayLength } from '../src/world/river';
+import { BEACH_GRADE, BECK_MOUTH, NARROWS, basinMile, exposure, OFFING, SHALLOWS, beckAt, halfWidth, landingAt, openWater, passage, passageFrom, riverAt, riverPoint, streamSpeed, waterDistance, wayLength } from '../src/world/river';
 import { LAKE, LANDINGS, PLACE_BY_ID } from '../src/world/worldData';
 import { bed, water } from './helpers/helm';
 
@@ -28,7 +28,7 @@ describe('a landing', () => {
   });
 
   it('is at every place the scow serves, and nowhere else', () => {
-    expect(LANDINGS.map((l) => l.id).sort()).toEqual(['airfield', 'birk', 'inn', 'lowmoor', 'sands']);
+    expect(LANDINGS.map((l) => l.id).sort()).toEqual(['airfield', 'birk', 'forcefoot', 'inn', 'lowmoor', 'port', 'sands', 'skerry']);
     for (const l of LANDINGS) expect(PLACE_BY_ID[l.id].landing).toBe(l);
   });
 });
@@ -44,13 +44,13 @@ describe('the river', () => {
     expect(deepest).toBeLessThan(-SHALLOWS.depth + 0.15);
     const n = riverPoint(NARROWS.s);
     expect(bed(n.x, n.z)).toBeLessThan(-3.8);
-    expect(halfWidth(NARROWS.s)).toBeLessThan(halfWidth(1500) * 0.7);
+    expect(halfWidth(NARROWS.s)).toBeLessThan(halfWidth(basinMile(1500)) * 0.7);
   });
 
   it('runs down its bed, faster as it rises, and the lake does not run at all', () => {
     expect(streamSpeed(-0.4)).toBeLessThan(streamSpeed(0));
     expect(streamSpeed(0)).toBeLessThan(streamSpeed(0.8));
-    const p = riverPoint(1500);
+    const p = riverPoint(basinMile(1500));
     const fair = water(0).stream(p.x, p.z);
     const high = water(0.8).stream(p.x, p.z);
     expect(fair.x * p.tx + fair.z * p.tz).toBeGreaterThan(streamSpeed(0) * 0.85);
@@ -76,12 +76,16 @@ describe('the river', () => {
     expect(new Set(levels.map(levelWord))).toEqual(new Set(['Low', 'Fair', 'High']));
   });
 
-  it('is ruffled by the wind on the open lake far more than under its own banks', () => {
-    expect(chopHeight(2, true)).toBe(0);
-    expect(chopHeight(10, true)).toBeGreaterThan(chopHeight(6, true));
-    expect(chopHeight(10, false)).toBeLessThan(chopHeight(10, true) * 0.5);
-    expect(chopWord(chopHeight(2, true))).toBe('Flat');
-    expect(chopWord(chopHeight(12, true))).toBe('Rough');
+  it('is ruffled by the wind on the open lake far more than under its own banks, and most of all at sea', () => {
+    const river = exposure(riverPoint(basinMile(1500)).x, riverPoint(basinMile(1500)).z);
+    const lake = exposure(LAKE.x, LAKE.z);
+    const sea = exposure(3300, 2600);
+    expect(chopHeight(2, lake)).toBe(0);
+    expect(chopHeight(10, lake)).toBeGreaterThan(chopHeight(6, lake));
+    expect(chopHeight(10, river)).toBeLessThan(chopHeight(10, lake) * 0.5);
+    expect(chopHeight(10, sea)).toBeGreaterThan(chopHeight(10, lake) * 1.4);
+    expect(chopWord(chopHeight(2, lake))).toBe('Flat');
+    expect(chopWord(chopHeight(12, lake))).toBe('Rough');
   });
 });
 
@@ -115,7 +119,7 @@ describe('a way by water', () => {
     const lake = passageFrom(LAKE.x, LAKE.z, landing('sands'));
     expect(lake[0]).toEqual({ x: LAKE.x, z: LAKE.z });
     for (const p of lake.slice(0, -1)) expect(bed(p.x, p.z)).toBeLessThan(-0.3);
-    const mid = riverPoint(1200);
+    const mid = riverPoint(basinMile(1200));
     const down = passageFrom(mid.x, mid.z, landing('lowmoor'));
     const back = passageFrom(mid.x, mid.z, landing('airfield'));
     for (const way of [down, back]) for (const p of way.slice(0, -1)) expect(bed(p.x, p.z)).toBeLessThan(-0.3);

@@ -19,7 +19,7 @@
   </head>
   <body>
     <div id="app">
-      <canvas id="gl" role="img" aria-label="The valley: a bush plane, a flatbed truck, landing strips, roads, mountains, forest and a lake"></canvas>
+      <canvas id="gl" role="img" aria-label="The country: a bush plane, a flatbed truck and a scow, landing strips, roads, a river, mountains, badlands and the sea"></canvas>
 
       <div id="loading"><b>SKYTRACE</b><span>FREIGHT</span><small>Fuelling up</small></div>
 
@@ -28,7 +28,7 @@
         <div class="title-tag">
           <p class="typed title-co">Varrow Air Freight</p>
           <h1 class="wordmark">SKYTRACE<span>FREIGHT</span></h1>
-          <p class="title-line">An aeroplane, a flatbed, a scow, and a valley waiting on its freight.</p>
+          <p class="title-line">An aeroplane, a flatbed, a scow, and a country waiting on its freight.</p>
           <p id="title-facts" class="typed title-facts" hidden></p>
           <button id="btn-start" class="btn primary" type="button">Freight board</button>
           <div class="title-links">
@@ -55,7 +55,7 @@
               <div><dt id="b-sky-lab">Sky</dt><dd id="b-sky"></dd></div>
               <div><dt>Cash</dt><dd id="b-cash"></dd></div>
             </dl>
-            <button id="b-settings" class="btn quiet" type="button">Settings</button>
+            <div class="head-acts"><button id="b-chart" class="btn quiet" type="button">Chart</button><button id="b-settings" class="btn quiet" type="button">Settings</button></div>
           </header>
           <div class="sheet-body">
             <section class="offers" aria-label="Freight waiting">
@@ -168,6 +168,19 @@
           <p id="p-standing" class="p-standing"></p>
           <p id="p-opened" class="p-opened" hidden></p>
           <button id="p-ok" class="btn primary" type="button"></button>
+        </div>
+      </section>
+
+      <!-- ===== CHART OF THE COUNTRY ===== -->
+      <section id="chart" class="screen overlay" hidden aria-label="Chart of the country">
+        <div class="form chart">
+          <header class="form-head chart-head">
+            <h2>The country</h2>
+            <button id="c-close" class="btn quiet" type="button">Done</button>
+          </header>
+          <canvas id="c-map" role="img" aria-label="Chart of the country: tap a place to read about it"></canvas>
+          <div id="c-view" class="seg" role="group" aria-label="How much of the country"><button type="button" data-view="country">Country</button><button type="button" data-view="valley">Valley</button></div>
+          <div id="c-place" class="chart-place" aria-live="polite"></div>
         </div>
       </section>
 

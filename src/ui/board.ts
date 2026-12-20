@@ -179,7 +179,7 @@ function planRoad(m: BoardModel, trim: ReturnType<typeof trimOf>): void {
 }
 
 /** The bottom, for a sounding. */
-const bed = (x: number, z: number): number => getHeightField().sample(x, z);
+const bed = (x: number, z: number): number => getHeightField().peek(x, z);
 
 /** What this weight, where it sits, and today's river mean on the water to the first stop. */
 function planWater(m: BoardModel, trim: ReturnType<typeof trimOf>): void {
@@ -204,7 +204,7 @@ function planWater(m: BoardModel, trim: ReturnType<typeof trimOf>): void {
   const thin = spare < 0.35;
   const rough = s.chop * 1.6 > s.freeboard;
   const set = s.fair < 0.3 && s.against < 0.3 ? 'Slack water' : s.fair >= s.against ? `Stream ${kmh(s.fair)} km/h with her` : `Stream ${kmh(s.against)} km/h against her`;
-  const fact = thin ? `${Math.round(spare * 100)} cm to spare over ${s.where}` : rough ? `Lake ${chopWord(s.chop).toLowerCase()}, ${s.freeboard.toFixed(1)} m of side` : set;
+  const fact = thin ? `${Math.round(spare * 100)} cm to spare over ${s.where}` : rough ? `${s.rough} ${chopWord(s.chop).toLowerCase()}, ${s.freeboard.toFixed(1)} m of side` : set;
   plan('Draught', value, draws / s.least, `${km(s.length)}. ${fact}. Tightest bend ${kmh(s.bendSpeed)} km/h.`, false, thin || rough);
 }
 

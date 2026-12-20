@@ -191,7 +191,15 @@ export class RoadNetwork {
   }
 
   private build(def: RoadDef, ground: (x: number, z: number) => number): void {
-    const pts = resample(smoothLine(def.pts), STATION);
+    // an end drawn at a corner of a road already built has to meet that road where it really runs, its corners
+    // rounded: where the two carriageways would not touch there is open ground at the junction, and a dogleg in
+    // every way through it, so the end is moved onto the other road
+    const line: Pt[] = def.pts.map((p) => [p[0], p[1]] as const);
+    for (const k of [0, line.length - 1]) {
+      const other = this.nearestStation(line[k][0], line[k][1], JOIN);
+      if (other && Math.hypot(other.x - line[k][0], other.z - line[k][1]) > (def.width + this.roadOf(other).def.width) / 2) line[k] = [other.x, other.z];
+    }
+    const pts = resample(smoothLine(line), STATION);
     const n = pts.length;
     const tx: number[] = [];
     const tz: number[] = [];

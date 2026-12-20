@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { clamp, rng } from '../core/math';
+import { bake } from './bake';
 import { box, house, mat, place } from './props';
 import { beaconTexture, nameBoard } from './roadsView';
 import type { HeightField } from './terrain';
@@ -95,7 +96,7 @@ export function buildLandings(hf: HeightField): LandingView {
 
     const mark = at(l, 6, 0);
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 200, 12, 1, true), new THREE.MeshBasicMaterial({ map: tex, color: 0xffa23a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
-    beam.position.set(mark.x, hf.sample(mark.x, mark.z) + 100, mark.z);
+    beam.position.set(mark.x, hf.peek(mark.x, mark.z) + 100, mark.z);
     beam.visible = false;
     beams.set(l.id, beam);
     group.add(beam);
@@ -144,5 +145,6 @@ export function buildLandings(hf: HeightField): LandingView {
       (beam.material as THREE.MeshBasicMaterial).opacity = o;
     }
   };
+  bake(group);
   return { group, update };
 }

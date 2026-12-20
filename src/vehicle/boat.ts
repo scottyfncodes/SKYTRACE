@@ -61,7 +61,7 @@ export interface BoatSpec {
   bounds: number;
 }
 
-export const SCOW: BoatSpec = { name: 'Scow', emptyMass: 2600, rated: 3600, length: 11, beam: 4.4, thrust: 9000, free: 15, astern: 0.6, drag: 20, side: 900, windage: 9, turn: 0.5, helmG: 2.6, draught: 0.4, sink: 0.22 / 1000, sideHeight: 1.55, groundDrag: 5.5, hole: 1.5, crash: 3.5, capsize: 0.6, bounds: 1150 };
+export const SCOW: BoatSpec = { name: 'Scow', emptyMass: 2600, rated: 3600, length: 11, beam: 4.4, thrust: 9000, free: 15, astern: 0.6, drag: 20, side: 900, windage: 9, turn: 0.5, helmG: 2.6, draught: 0.4, sink: 0.22 / 1000, sideHeight: 1.55, groundDrag: 5.5, hole: 1.5, crash: 3.5, capsize: 0.6, bounds: 3950 };
 
 /** What the yard has done to her. */
 export interface BoatTune {

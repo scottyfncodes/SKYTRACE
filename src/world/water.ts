@@ -7,15 +7,9 @@
  */
 import * as THREE from 'three';
 import { clamp } from '../core/math';
-import { TERRAIN_SEGMENTS, type HeightField } from './terrain';
-import { WORLD_HALF, WORLD_SIZE } from './worldData';
-
-/** The bed is handed to the shader as a picture: this range of heights (m), eight bits deep. */
-const BED_LOW = -6;
-const BED_SPAN = 9;
 
 export interface Water {
-  mesh: THREE.Mesh;
+  material: THREE.ShaderMaterial;
   /** Stand the water at this height (m). */
   setLevel(level: number): void;
   /** `overcast` 0..1 takes the light off it; `chop` is the height of the waves on open water (m). */
@@ -25,17 +19,11 @@ export interface Water {
   update(t: number): void;
 }
 
-export function buildWater(hf: HeightField): Water {
-  const n = TERRAIN_SEGMENTS + 1;
-  const data = new Uint8Array(n * n);
-  const step = WORLD_SIZE / TERRAIN_SEGMENTS;
-  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) data[j * n + i] = Math.round(clamp((hf.sample(-WORLD_HALF + i * step, -WORLD_HALF + j * step) - BED_LOW) / BED_SPAN, 0, 1) * 255);
-  const bed = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.UnsignedByteType);
-  bed.magFilter = bed.minFilter = THREE.LinearFilter;
-  bed.needsUpdate = true;
-
-  const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE);
-  geo.rotateX(-Math.PI / 2);
+/**
+ * The look of the water. It is drawn tile by tile where the land dips under it (`waterTile`), each vertex
+ * carrying the height of the bed under it, and it stands at the day's level.
+ */
+export function buildWater(): Water {
   const mat = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
@@ -43,7 +31,6 @@ export function buildWater(hf: HeightField): Water {
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
-        bed: { value: null },
         level: { value: 0 },
         t: { value: 0 },
         chop: { value: 0 },
@@ -54,24 +41,24 @@ export function buildWater(hf: HeightField): Water {
       },
     ]),
     vertexShader: `
-      varying vec2 vBed; varying vec2 vAt;
+      attribute float bed; uniform float level;
+      varying float vBed; varying vec2 vAt;
       #include <fog_pars_vertex>
       void main() {
-        vec4 world = modelMatrix * vec4(position, 1.0);
+        vec4 world = modelMatrix * vec4(position.x, position.y + level, position.z, 1.0);
         vAt = world.xz;
-        // texel centres sit on the terrain's own vertices
-        vBed = (world.xz + ${WORLD_HALF.toFixed(1)}) / ${WORLD_SIZE.toFixed(1)} * ${((n - 1) / n).toFixed(6)} + ${(0.5 / n).toFixed(6)};
+        vBed = bed;
         vec4 mvPosition = viewMatrix * world;
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform sampler2D bed; uniform float level; uniform float t; uniform float chop; uniform float light;
+      uniform float level; uniform float t; uniform float chop; uniform float light;
       uniform vec3 deep; uniform vec3 shoal; uniform vec3 foam;
-      varying vec2 vBed; varying vec2 vAt;
+      varying float vBed; varying vec2 vAt;
       #include <fog_pars_fragment>
       void main() {
-        float depth = level - (texture2D(bed, vBed).r * ${BED_SPAN.toFixed(1)} + ${BED_LOW.toFixed(1)});
+        float depth = level - vBed;
         // thin water is pale: a boat's length of warning before a bar
         float k = smoothstep(0.25, 2.3, depth);
         vec3 c = mix(shoal, deep, k);
@@ -86,16 +73,12 @@ export function buildWater(hf: HeightField): Water {
         #include <fog_fragment>
       }`,
   });
-  mat.uniforms.bed.value = bed;
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'water';
   const u = mat.uniforms;
   let cloud = 1;
   let hour = 1;
   return {
-    mesh,
+    material: mat,
     setLevel: (level) => {
-      mesh.position.y = level;
       u.level.value = level;
     },
     setSky: (overcast, chop) => {
@@ -111,6 +94,49 @@ export function buildWater(hf: HeightField): Water {
       u.t.value = t;
     },
   };
+}
+
+/** Water over a square of ground: a grid of `n` cells a side from (x0, z0), `step` metres apart, the bed's height at each vertex. */
+export function waterTile(x0: number, z0: number, n: number, step: number, bedAt: (i: number, j: number) => number, material: THREE.Material): THREE.Mesh {
+  const v = n + 1;
+  const pos = new Float32Array(v * v * 3);
+  const bed = new Float32Array(v * v);
+  for (let j = 0; j < v; j++)
+    for (let i = 0; i < v; i++) {
+      const k = j * v + i;
+      pos[k * 3] = x0 + i * step;
+      pos[k * 3 + 2] = z0 + j * step;
+      bed[k] = bedAt(i, j);
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('bed', new THREE.BufferAttribute(bed, 1));
+  geo.setIndex(gridIndex(n));
+  geo.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geo, material);
+  mesh.name = 'water';
+  return mesh;
+}
+
+/** The triangles of an n-by-n grid of cells, facing up. */
+export function gridIndex(n: number): THREE.BufferAttribute {
+  const v = n + 1;
+  const idx = new (v * v > 65535 ? Uint32Array : Uint16Array)(n * n * 6);
+  let k = 0;
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const a = j * v + i;
+      const b = a + 1;
+      const c = a + v;
+      const d = c + 1;
+      idx[k++] = a;
+      idx[k++] = c;
+      idx[k++] = b;
+      idx[k++] = b;
+      idx[k++] = c;
+      idx[k++] = d;
+    }
+  return new THREE.BufferAttribute(idx, 1);
 }
 
 interface Fleck {

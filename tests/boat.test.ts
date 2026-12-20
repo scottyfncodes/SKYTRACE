@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SCOW, STOCK, afloat, carry, draughtOf, freeboardOf, listOf, stepBoat, topSpeed, trimOf, turningCircle, type BoatEnv, type BoatEvent, type BoatInput, type BoatState, type BoatTune } from '../src/vehicle/boat';
-import { riverPoint, streamSpeed } from '../src/world/river';
+import { basinMile, riverPoint, streamSpeed } from '../src/world/river';
 import { PLACE_BY_ID } from '../src/world/worldData';
 import { water } from './helpers/helm';
 
@@ -91,7 +91,7 @@ describe('the scow under way', () => {
   });
 
   it('goes where the stream takes her, and where the wind pushes her', () => {
-    const p = riverPoint(1500);
+    const p = riverPoint(basinMile(1500));
     const b = afloat(p.x, p.z, 0, 0);
     sail(b, water(0), STOP, 20);
     const down = (b.x - p.x) * p.tx + (b.z - p.z) * p.tz;

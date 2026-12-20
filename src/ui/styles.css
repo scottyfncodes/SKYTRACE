@@ -332,6 +332,11 @@ button:focus-visible,
   padding: var(--s2) var(--s3) var(--s2) var(--s4);
   border-bottom: 2px solid var(--ink);
 }
+.head-acts {
+  display: flex;
+  flex: none;
+  gap: var(--s3);
+}
 .where {
   display: flex;
   align-items: center;
@@ -927,6 +932,120 @@ button:focus-visible,
   flex: 1;
   min-width: 180px;
 }
+/* ---------- the chart of the country ---------- */
+.form.chart {
+  --chart: min(calc(100dvh - var(--safe-t) - var(--safe-b) - 36px), 600px);
+  width: min(900px, 100%);
+  overflow: hidden;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  grid-template-areas: 'map head' 'map view' 'map place';
+  column-gap: var(--s4);
+  row-gap: var(--s2);
+  padding: var(--s3) var(--s4);
+}
+.chart-head {
+  grid-area: head;
+  align-items: center;
+}
+#c-view {
+  grid-area: view;
+  justify-self: start;
+}
+#c-map {
+  grid-area: map;
+  display: block;
+  width: var(--chart);
+  height: var(--chart);
+  border: 2px solid var(--ink);
+  border-radius: 2px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.chart-place {
+  grid-area: place;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: grid;
+  align-content: start;
+  gap: var(--s2);
+}
+.cp-head {
+  display: flex;
+  gap: var(--s2);
+  align-items: flex-start;
+}
+.cp-head .mark svg {
+  width: 20px;
+  height: 20px;
+  margin-top: 2px;
+}
+.cp-head h3 {
+  margin: 0;
+  font: 400 21px/1.05 var(--f-mark);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.cp-head p {
+  margin: 2px 0 0;
+  font: 600 15px/1.2 var(--f-label);
+  color: var(--ink-2);
+}
+.cp-lock {
+  justify-self: start;
+  margin: 0;
+  padding: 4px 8px 3px;
+  font: 400 14px/1 var(--f-mark);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--red);
+  border: 2px solid currentColor;
+  transform: rotate(-2deg);
+}
+.chart-place h4 {
+  margin: var(--s1) 0 0;
+  padding-top: var(--s2);
+  border-top: 1px solid var(--rule);
+  font: 600 12px/1 var(--f-label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.cp-rows {
+  margin: 0;
+  display: grid;
+  gap: 5px;
+}
+.cp-rows div {
+  display: grid;
+  grid-template-columns: 70px minmax(0, 1fr);
+  gap: var(--s2);
+}
+.cp-rows dt {
+  font: 600 12px/1.45 var(--f-label);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.cp-rows dd {
+  margin: 0;
+  font: 500 15px/1.3 var(--f-label);
+}
+.cp-rows.trade {
+  padding-top: var(--s2);
+  border-top: 1px solid var(--rule);
+}
+@media (orientation: portrait) {
+  .form.chart {
+    --chart: min(calc(100vw - var(--safe-l) - var(--safe-r) - 36px), 560px);
+    overflow-y: auto;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+    grid-template-areas: 'head' 'view' 'map' 'place';
+  }
+}
+
 .jobs li {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -1161,6 +1280,21 @@ button:focus-visible,
 }
 
 /* ---------- flight: cockpit placards ---------- */
+/* ?perf: a measuring readout, over everything and in the way of nothing */
+.perf {
+  position: absolute;
+  top: var(--safe-t);
+  left: 50%;
+  z-index: 50;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: var(--r);
+  background: rgba(23, 27, 30, 0.82);
+  color: var(--plate-ink);
+  font: 11px/1.35 var(--f-type);
+  white-space: pre;
+  pointer-events: none;
+}
 .hud {
   position: absolute;
   inset: 0;
@@ -1855,16 +1989,19 @@ button:focus-visible,
     flex-wrap: wrap;
     gap: var(--s2) var(--s4);
   }
+  /* the place's name has the top line to itself; the chart and the settings sit under the day's facts */
   .where {
     order: 1;
-  }
-  #b-settings {
-    order: 2;
+    flex: 1 0 100%;
   }
   .facts {
-    order: 3;
+    order: 2;
     flex: 1 0 100%;
     justify-content: space-between;
+  }
+  .head-acts {
+    order: 3;
+    margin-left: auto;
   }
   .sheet-body {
     display: block;

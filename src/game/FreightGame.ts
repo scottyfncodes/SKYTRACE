@@ -26,7 +26,8 @@ import { DAWN, DUSK, KEEP, MIN_PER_SEC, TOW_TIME, TURNAROUND, WRECK_TIME, canLea
 import { BY, renderBoard, renderWorkshop } from '../ui/board';
 import { $, clock, money } from '../ui/dom';
 import { Hud, LEAN_WARN, THIN, TOUCH, type HudModel } from '../ui/hud';
-import { valleyImage } from '../ui/map';
+import { paintMaps } from '../ui/map';
+import { DISTRICT, drawChart, inValley, pickPlace, placeSheet, placesIn, type ChartView } from '../ui/chart';
 import { showBill, showLedger, showReceipt } from '../ui/paper';
 import { SCOW, afloat, draughtOf, stepBoat, trimOf as floatsAt, type BoatEnv, type BoatInput, type BoatState } from '../vehicle/boat';
 import { loadSize } from '../vehicle/deckLoad';
@@ -35,13 +36,16 @@ import { BRAKE_AT, GEAR, HERON, parked, speeds, stepPlane, type PlaneEnv, type P
 import { FLATBED, parkedTruck, stepTruck, type TruckEnv, type TruckInput, type TruckState } from '../vehicle/truck';
 import { ScowMesh } from '../vehicle/scowMesh';
 import { TruckMesh } from '../vehicle/truckMesh';
+import { nearOnly } from '../world/bake';
 import { buildCountryside } from '../world/countryside';
 import { Dust } from '../world/dust';
 import { Ground, type GroundKind } from '../world/ground';
 import { buildLandings, type LandingView } from '../world/landingsView';
-import { buildProps, buildTrees, updateProps, type Forest, type WorldProps } from '../world/props';
+import { buildLandmarks, type Landmarks } from '../world/landmarks';
+import { buildProps, updateProps, type WorldProps } from '../world/props';
+import { treeTop } from '../world/plants';
 import { Rain } from '../world/rain';
-import { BEACH_GRADE, OFFING, landingAt, openWater, passage, passageFrom, wayLength } from '../world/river';
+import { BEACH_GRADE, OFFING, atSea, landingAt, openWater, passage, passageFrom, wayLength } from '../world/river';
 import type { RoadNetwork, Station } from '../world/roads';
 import { buildRoads, buildYards, type YardView } from '../world/roadsView';
 import { createScene, type SceneBundle } from '../world/scene';
@@ -51,6 +55,7 @@ import { getRoads } from '../world/terrain';
 import { Foam } from '../world/water';
 import { HOME, PLACE_BY_ID, STRIPS, YARD_RADIUS, stripAt, stripDistance, stripNamed, stripYaw, yardAt, type LandingDef, type PlaceDef, type PlaceId, type StripDef, type StripId, type Surface } from '../world/worldData';
 import { ChaseCamera, type Followed } from './camera';
+import { PerfReadout } from '../ui/perf';
 import { BRAKE_BAND, ROAD_BAND, WATER_BAND, leverToPedals, leverToTelegraph, leverToThrottle, pedalsToLever, telegraphToLever, throttleToLever } from './lever';
 
 type Mode = 'title' | 'board' | 'trip' | 'paper';
@@ -66,6 +71,8 @@ const STOP_FROM = 8;
 /** A truck stops on the road for all sorts of reasons, and a boat touches bottom: a tow is only offered once it has sat this long, seconds. */
 const TOW_AFTER = 4;
 const NOWHERE: ReadonlySet<PlaceId> = new Set();
+/** The longest the title waits for the ground round home to be drawn (s). */
+const BOOT_WAIT = 8;
 
 export class FreightGame {
   private readonly bundle: SceneBundle;
@@ -74,8 +81,10 @@ export class FreightGame {
   private readonly strips: StripView;
   private readonly yards: YardView;
   private readonly landings: LandingView;
-  private readonly forest: Forest;
+  /** The world's built things, baked: their small pieces are drawn only near the camera. */
+  private readonly built: THREE.Object3D[];
   private readonly props: WorldProps;
+  private readonly landmarks: Landmarks;
   private readonly heron = new HeronMesh();
   private readonly rig = new TruckMesh();
   private readonly scow = new ScowMesh();
@@ -97,6 +106,8 @@ export class FreightGame {
   /** The water as the scow feels it today, and how high the river stands (m above the ordinary). */
   private waterEnv!: BoatEnv;
   private level = 0;
+  private mapsPainted = false;
+  private chart: { view: ChartView; selected: PlaceId } = { view: 'country', selected: HOME };
   private prefs: Prefs;
   private company: Company;
 
@@ -176,6 +187,11 @@ export class FreightGame {
   /** The time of day under way (minutes after midnight), and whether dusk has been called on this leg. */
   private clock = DAWN;
   private dusked = false;
+  /** Still drawing the ground round home, behind the loading card; and when it was done (ms since the page opened). */
+  private booting = true;
+  loadTime = 0;
+  /** The `?perf` readout, when asked for. */
+  private readonly perf: PerfReadout | null;
 
   constructor(private readonly root: HTMLElement) {
     const canvas = $<HTMLCanvasElement>('gl');
@@ -184,8 +200,8 @@ export class FreightGame {
     const height = (this.height = (x: number, z: number): number => hf.sample(x, z));
     this.roads = getRoads();
     this.ground = new Ground(height, this.roads);
-    this.forest = buildTrees(hf);
     this.props = buildProps(hf);
+    this.landmarks = buildLandmarks(hf, this.bundle.water.material);
     this.strips = buildStrips(hf);
     this.yards = buildYards(this.ground);
     this.landings = buildLandings(hf);
@@ -197,12 +213,14 @@ export class FreightGame {
       m.visible = false;
       this.spilled.push(m);
     }
-    scene.add(this.forest.mesh, this.props.group, buildCountryside(hf).group, buildRoads(this.roads, hf), this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
-    valleyImage();
+    const country = buildCountryside(hf).group;
+    const roads = buildRoads(this.roads, hf);
+    this.built = [this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group];
+    scene.add(this.props.group, this.landmarks.group, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
 
     this.env = {
       height,
-      obstacle: (x, z) => this.forest.heightAt(x, z),
+      obstacle: treeTop,
       // a wet strip takes longer to stop on
       ground: (x, z) => {
         const g = groundAt(x, z, height);
@@ -213,7 +231,7 @@ export class FreightGame {
     };
     this.truckEnv = {
       ground: (x, z) => footing(this.ground.at(x, z), wetness(this.sky)),
-      obstacle: (x, z) => this.forest.heightAt(x, z),
+      obstacle: treeTop,
       rail: (x, z, clear) => this.ground.rail(x, z, clear),
     };
 
@@ -237,8 +255,10 @@ export class FreightGame {
     });
 
     this.showTitle();
-    $('loading').hidden = true;
-    if (new URLSearchParams(location.search).has('qa')) (window as unknown as { __freight: FreightGame }).__freight = this;
+    $('title').hidden = true;
+    const asked = new URLSearchParams(location.search);
+    if (asked.has('qa')) (window as unknown as { __freight: FreightGame }).__freight = this;
+    this.perf = asked.has('perf') ? new PerfReadout(this.root) : null;
     requestAnimationFrame(this.frame);
   }
 
@@ -273,6 +293,36 @@ export class FreightGame {
     tap('w-close', () => {
       $('workshop').hidden = true;
       this.drawBoard();
+    });
+    tap('b-chart', () => {
+      this.audio.click();
+      const here = this.company.at;
+      this.chart = { view: DISTRICT[here] === 'The valley' ? 'valley' : 'country', selected: here };
+      $('chart').hidden = false;
+      this.drawChart();
+    });
+    tap('c-close', () => {
+      $('chart').hidden = true;
+    });
+    $('c-view').addEventListener('click', (e) => {
+      const view = (e.target as HTMLElement).closest<HTMLElement>('[data-view]')?.dataset.view as ChartView | undefined;
+      if (!view || view === this.chart.view) return;
+      this.audio.click();
+      this.chart.view = view;
+      if (!placesIn(view).some((p) => p.id === this.chart.selected)) this.chart.selected = view === 'valley' ? HOME : this.chart.selected;
+      this.drawChart();
+    });
+    $('c-map').addEventListener('click', (e) => {
+      const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+      const u = (e.clientX - r.left) / r.width;
+      const v = (e.clientY - r.top) / r.height;
+      // a finger's width, whatever size the chart is drawn
+      const id = pickPlace(this.chart.view, u, v, 22 / r.width);
+      if (id) this.chart.selected = id;
+      else if (this.chart.view === 'country' && inValley(u, v)) this.chart.view = 'valley';
+      else return;
+      this.audio.click();
+      this.drawChart();
     });
     $('w-list').addEventListener('click', (e) => {
       const id = (e.target as HTMLElement).closest<HTMLElement>('[data-buy]')?.dataset.buy as UpgradeId | undefined;
@@ -358,7 +408,17 @@ export class FreightGame {
     for (const b of document.querySelectorAll<HTMLElement>('#pause [data-opt]')) b.setAttribute('aria-pressed', String(now[b.dataset.opt!] === b.dataset.val));
   }
 
+  /** The chart of the country, as it stands open on the board. */
+  private drawChart(): void {
+    const c = this.company;
+    const standing = standingOf(c);
+    drawChart($<HTMLCanvasElement>('c-map'), { ...this.chart, here: c.at, open: new Set(openPlaces(standing)) });
+    $('c-place').innerHTML = placeSheet(this.chart.selected, c.at, standing);
+    for (const b of document.querySelectorAll<HTMLElement>('#c-view [data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === this.chart.view));
+  }
+
   private resize(): void {
+    if (!$('chart').hidden) this.drawChart();
     const w = this.root.clientWidth || window.innerWidth;
     const h = this.root.clientHeight || window.innerHeight;
     this.bundle.renderer.setSize(w, h, false);
@@ -444,6 +504,7 @@ export class FreightGame {
     const d = daylight(min);
     this.foam.setLight(this.bundle.setDaylight(d));
     for (const v of [this.heron, this.rig, this.scow]) v.setLamps(d.night);
+    this.landmarks.setNight(d.night);
   }
 
   /** The weather, the river and the light, at this hour of the outfit's day. */
@@ -456,7 +517,7 @@ export class FreightGame {
     const wind = meanWind(this.sky);
     this.waterEnv = waterEnv(this.height, this.roads, this.level, wind);
     this.bundle.water.setLevel(this.level);
-    this.bundle.water.setSky(wetness(this.sky), chopHeight(wind.speed, true));
+    this.bundle.water.setSky(wetness(this.sky), chopHeight(wind.speed, 1));
   }
 
   /** The scow lying on a beach with her ramp down, as she is while she loads. */
@@ -896,7 +957,7 @@ export class FreightGame {
     }
 
     if (!p.onGround && p.stall > 0.5 && p.agl > 2) this.hud.notify('Too slow: nose down', true, 0.35, 3);
-    else if (p.boundaryWarning) this.hud.notify('Edge of the valley', false, 0.5);
+    else if (p.boundaryWarning) this.hud.notify('Edge of the map', false, 0.5);
 
     this.audio.fly({ throttle: p.throttle, speed: p.speed, rolling: p.onGround ? Math.abs(p.gs) : 0, rough: p.onGround ? this.env.ground(p.x, p.z).rough : 0, stall: p.onGround ? 0 : p.stall });
     this.arrive(dt);
@@ -1431,12 +1492,23 @@ export class FreightGame {
   // ------------------------------------------------------------ every frame
 
   private frame = (now: number): void => {
+    const began = performance.now();
     requestAnimationFrame(this.frame);
     const dt = clamp((now - this.last) / 1000 || 0, 0, 0.05);
     this.last = now;
     this.t += dt;
+    // the title waits behind the loading card until the ground round home is drawn (or for so long, and no longer)
+    if (this.booting && (this.bundle.terrain.settled(this.plane.x, this.plane.z) || this.t > BOOT_WAIT)) {
+      this.booting = false;
+      this.loadTime = performance.now();
+      $('loading').hidden = true;
+      if (this.mode === 'title') $('title').hidden = false;
+    }
+    // the map sheets are painted a little at a time off the trip, a few milliseconds a frame, till they are done
+    if (!this.mapsPainted && this.mode !== 'trip') this.mapsPainted = paintMaps(4);
     if (this.mode === 'trip' && !this.paused) this.stepTrip(dt);
     this.draw(this.paused ? 0 : dt);
+    if (this.perf) this.perf.tick(now, performance.now() - began, this.bundle.renderer, { loadTime: this.loadTime, ...this.bundle.terrain.stats });
   };
 
   private draw(dt: number): void {
@@ -1462,9 +1534,11 @@ export class FreightGame {
     this.yards.update(this.t, this.driving ? stops : NOWHERE, camera.position);
     this.landings.update(this.t, this.sailing ? stops : NOWHERE, camera.position);
     updateProps(this.props, this.t);
-    this.bundle.update(dt, this.t);
-
+    if (this.frames % 4 === 0) for (const b of this.built) nearOnly(b, camera.position);
+    this.landmarks.update(this.t, this.level);
     const f = this.followed();
+    // (behind the loading card the ground gets most of the frame)
+    this.bundle.update(dt, this.t, f, this.booting ? 14 : 4);
     // (a road is not always where the land is: a bridge, a cutting; and a camera does not go under the river)
     const floor = this.sailing ? (x: number, z: number): number => Math.max(hf.sample(x, z), this.level) : this.driving ? (x: number, z: number): number => this.ground.height(x, z) : (x: number, z: number): number => hf.sample(x, z);
     if (trip) {
@@ -1476,9 +1550,11 @@ export class FreightGame {
     }
     if (trip) this.setLight(this.clock);
     this.rain.update(dt, this.sky.rain, camera.position, wind);
-    // the board covers the valley: draw it now and then, not sixty times a second
+    // the board covers the valley, and the loading card covers everything: draw it now and then, not sixty times a
+    // second (often enough while loading that the shaders are ready when the card goes)
     this.frames++;
-    if (this.mode !== 'board' || this.frames % 6 === 0) renderer.render(scene, camera);
+    const every = this.booting ? 8 : this.mode === 'board' ? 6 : 1;
+    if (this.frames % every === 0) renderer.render(scene, camera);
   }
 
   private hudModel(wind: Wind, stops: ReadonlySet<PlaceId>): HudModel {
@@ -1493,7 +1569,7 @@ export class FreightGame {
       const run = Math.hypot(st.x, st.z);
       // the bends allow so much through the water: over the ground it is that and what the stream gives or takes
       const set = -st.x * Math.sin(b.yaw) - st.z * Math.cos(b.yaw);
-      const word = openWater(b.x, b.z) ? `Lake ${chopWord(this.waterEnv.chop(b.x, b.z)).toLowerCase()}` : run > 0.3 ? `Stream ${kmh(run)}` : 'Slack water';
+      const word = openWater(b.x, b.z) ? `${atSea(b.x, b.z) ? 'Sea' : 'Lake'} ${chopWord(this.waterEnv.chop(b.x, b.z)).toLowerCase()}` : run > 0.3 ? `Stream ${kmh(run)}` : 'Slack water';
       const water = { speed: b.made, limit: this.bendLimit + set, keel: b.keel, list: b.roll / SCOW.capsize, word, beach: this.left < 170 && !!t?.landing };
       return { ...base, at: b, air: null, road: null, water, bearing: this.bearing, route: this.course, lever: this.input.touchThrottle ?? telegraphToLever(b.lever), band: WATER_BAND, braking: b.lever < -0.02 };
     }

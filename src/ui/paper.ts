@@ -31,7 +31,7 @@ function total(label: string, n: number): void {
 function standingLine(c: Company): string {
   const level = standingOf(c);
   const togo = toNextStanding(c);
-  return togo > 0 ? `${standingTitle(level)}. ${togo} more ${togo === 1 ? 'delivery' : 'deliveries'} to ${standingTitle(level + 1)}.` : `${standingTitle(level)}. There is nobody the valley trusts more.`;
+  return togo > 0 ? `${standingTitle(level)}. ${togo} more ${togo === 1 ? 'delivery' : 'deliveries'} to ${standingTitle(level + 1)}.` : `${standingTitle(level)}. There is nobody in the country trusted more.`;
 }
 
 /** `onward`: what the freight still aboard needs next, said once under the standing. */

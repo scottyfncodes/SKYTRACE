@@ -1,6 +1,6 @@
 # SKYTRACE: FREIGHT
 
-A freight game for the phone browser. You run a small outfit in the Varrow Basin with one of each: a bush plane for the strips, a six-wheel flatbed for the roads, a flat-bowed scow for the river, and the same freight on all three. You get paid for what arrives in one piece.
+A freight game for the phone browser. You run a small outfit out of Varrow Airfield with one of each: a bush plane for the strips, a six-wheel flatbed for the roads, a flat-bowed scow for the river and the sea, and the same freight on all three. The country is 8 km across: a river valley in the middle, a market dale to the west, a mountain range to the north, badlands to the east and a harbour on the coast. You get paid for what arrives in one piece.
 
 **Play it:** https://scottyfncodes.github.io/SKYTRACE/
 
@@ -26,7 +26,7 @@ The day starts at 06:00 and the light goes at 18:00. Every second under way take
 - **The board keeps the time.** It gives the day, the hour and how much of the day has gone, and the button that sends you off says when you should be there.
 - **The weather moves through the day.** The board gives the next change before dusk: rain by 12:30, dry by 13:00. The forecast is always right, so a dry morning is something to plan around.
 - **Nothing leaves after dusk.** Whatever is still out finishes its leg in failing light and then in the dark, with its lamps lit. The board warns you when a leg would end after dark, and the load is still yours to take.
-- **The ledger closes the day.** Freight in, fuel, repairs, freight lost, wrecks and tows, and $40 for the yard and the wages whatever the day brought. It is stamped in the black or in the red, it gives tomorrow's weather and river, and every board in the valley has fresh freight in the morning. Freight still aboard stays aboard. You can close the day early, and the $40 is owed either way.
+- **The ledger closes the day.** Freight in, fuel, repairs, freight lost, wrecks and tows, and $40 for the yard and the wages whatever the day brought. It is stamped in the black or in the red, it gives tomorrow's weather and river, and every board in the country has fresh freight in the morning. Freight still aboard stays aboard. You can close the day early, and the $40 is owed either way.
 
 ![Dusk on the river with a load for the airfield, 820 m to run](docs/screenshots/dusk.png)
 
@@ -74,24 +74,60 @@ Weight lengthens the takeoff run, flattens the climb, raises the stall speed and
 
 ## The ground
 
-Ten places, rated like ski runs.
+![The chart of the country on the freight board: five districts, eighteen places, the roads and the river, and the sheet for Port Varrow](docs/screenshots/chart.png)
 
-| Place | By air | By road | By water | What it asks |
-| --- | --- | --- | --- | --- |
-| Varrow Airfield | Sealed, 240 m | Valley Road | The slip on the lake | Long and flat. Home. The lake drains to the river down the Beck. |
-| Varrow Village | | Valley Road | | On the sealed road, west of the bridge. |
-| Bridge Inn | | Valley Road | A beach above the bridge | Where the road meets the river. |
-| Harrow Quarry | Gravel, 210 m | Valley Road, 12% up from the bridge | | Drops away to the west, high ground to the east. |
-| Varrow Sands | Soft sand, 190 m | | A beach under the strip | The sand holds you back on takeoff. The river is off the east end. |
-| Lowmoor Farm | | | A beach below the ford | The ford is between the farm and everywhere else. Opens once you have some standing. |
-| Keld Sawmill | Grass, 150 m | Haul Road or the Forest Track | | Short, with trees at both ends. Opens with the farm. |
-| Blackwater Mine | | Gorge Road | | Gravel down the floor of Harrow Gorge. Opens with the farm. |
-| Birk Camp | | | A beach above the Narrows | Rock on both sides and the stream at its fastest. Opens last. |
-| Kell Shoulder | Grass, 130 m | | | On the mountain. Uphill in, downhill out, and no second try. Opens last. |
+Eighteen places in five districts, rated like ski runs. The valley is where you start. The rest of the country opens as the outfit earns standing, a district at a time, and every place in it has its own trade: market goods out of Ashby, copper out of Redwater, coal, tea and mail off the boats at Port Varrow, fleeces down from High Corrie, and lamp oil and a new lens out to Skerry Light.
 
-Four roads. The Valley Road is sealed and crosses the river on the bridge. The Gorge Road and the Haul Road are gravel: less grip, and a rougher ride for anything fragile. The Forest Track is the short way to the sawmill, a narrow dirt track at 16%.
+| Place | District | By air | By road | By water | Opens |
+| --- | --- | --- | --- | --- | --- |
+| Varrow Airfield | The valley | Sealed, 240 m | Valley Road, Dale Road | The slip on the lake | Home |
+| Varrow Village | The valley | | Valley Road | | At once |
+| Bridge Inn | The valley | | Valley Road | A beach above the bridge | At once |
+| Harrow Quarry | The valley | Gravel, 210 m | Valley Road, Gorge, Haul and Port Roads | | At once |
+| Varrow Sands | The valley | Soft sand, 190 m | | A beach under the strip | At once |
+| Keld Sawmill | The valley | Grass, 150 m | Haul Road or the Forest Track | | Bush pilot |
+| Blackwater Mine | The valley | | Gorge Road or the Mine Track | | Bush pilot |
+| Lowmoor Farm | The valley | | | A beach below the ford | Bush pilot |
+| Ashby Field | The Dale | Grass, 250 m | Dale, Riverside and Fell Roads | | Bush pilot |
+| Force Foot | The Dale | | Riverside Road or the Force Track | The pool under the falls | Bush pilot |
+| Port Varrow | The coast | Sealed, 250 m | Port Road | The quay on the estuary | Bush pilot |
+| Birk Camp | The valley | | | A beach above the Narrows | Mountain pilot |
+| Kell Shoulder | The valley | Grass, 130 m | | | Mountain pilot |
+| Tarn Dam | Kell Range | Gravel, 190 m | Fell Road or the Force Track | | Mountain pilot |
+| Redwater | The badlands | Gravel, 220 m | Redwater Road or the Mine Track | | Mountain pilot |
+| Table Mesa | The badlands | Gravel, 210 m | | | Trusted hand |
+| Skerry Light | The coast | Grass, 170 m | | Across the sea, down the buoyed channel | Trusted hand |
+| High Corrie | Kell Range | Grass, 140 m | | | Old hand |
 
-One river, 3.3 km of it. The deep water runs on the outside of every bend and a bar builds on the inside. From the top: Birk Camp, the Narrows, the mouth of the Beck, Varrow Sands, the Elbow, the Bridge Inn, the bridge and its piers, the ford, Lowmoor Farm.
+Every far place has something to steer by: the church tower and the mill at Ashby, the dam on Kell Tarn and Kell Force falling sheer into the pool at Force Foot, the bothy and its fold in High Corrie, the smelter chimney at Redwater, the survey camp on top of Table Mesa, the cranes on the quay at Port Varrow, the light on the Skerries and the buoys that mark the channel out to it.
+
+![Kell Force from below: the beck off the shelf, the falls, the pool and the boatyard at Force Foot, and the river leaving for the valley](docs/screenshots/force.png)
+
+**Eleven roads, 16 km of them.** Where the country gives a choice, it is a real one. Tarn Dam is 2.3 km up the Fell Road from Ashby at 10%, or 800 m up the Force Track from the boatyard at 12% on dirt, which turns to mud in the rain. Redwater is down the sealed Redwater Road to Harrow Cross and round by the Port Road, or straight over the badlands to the mine on the Mine Track, dirt again. The Valley Road crosses the river on the bridge; the Dale Road and the Port Road are the long sealed roads out of the basin.
+
+| Road | Surface | Steepest | Length |
+| --- | --- | --- | --- |
+| Valley Road | Sealed | 12% | 1.7 km |
+| Gorge Road | Gravel | 12% | 0.8 km |
+| Haul Road | Gravel | 10% | 0.6 km |
+| Forest Track | Dirt | 16% | 0.5 km |
+| Dale Road | Sealed | 10% | 1.9 km |
+| Riverside Road | Gravel | 10% | 1.8 km |
+| Fell Road | Gravel | 10% | 2.3 km |
+| Force Track | Dirt | 12% | 0.8 km |
+| Port Road | Sealed | 10% | 2.8 km |
+| Redwater Road | Sealed | 10% | 1.2 km |
+| Mine Track | Dirt | 12% | 1.9 km |
+
+![The flatbed on the Dale Road with 710 m to run to Ashby Field, the Kell Range on the right](docs/screenshots/dale.png)
+
+**One river, from the falls to the sea.** The Varrow starts in the pool under Kell Force at Force Foot, runs down the Dale and into the valley through Birk Camp and the Narrows, takes the Beck from the lake, passes Varrow Sands, the Elbow, the Bridge Inn, the bridge and the ford, and widens past Lowmoor into the estuary and the quay at Port Varrow. Through the valley every bend and bar is where it always was. Past the estuary mouth the stream dies and the sea takes over: no current, but the wind raises a sea there more than half as big again as the chop on the lake. Skerry Light is out across it, down a channel marked with buoys.
+
+![The scow on the upper river with 2 km to run to Force Foot: pale water is thin water](docs/screenshots/river-head.png)
+
+**The weather finds the exposed places.** There is one sky over the whole country, but high ground and open water feel more of it. Air rises up the windward face of a ridge and sinks off its lee, so the strips on steep high ground, in the Kell Range and on top of the mesa, are the rough ones on a windy day. Open sea takes the most chop, the lake less, the river under its banks least. A wet day turns the dirt short cuts to mud and lengthens every landing roll; the same rain lets a full deck over the ford.
+
+**The chart and the map.** The board has a chart of the whole country and a closer one of the valley. Touch a place for its sheet: its strip, its road and its water, what it sends and what it takes, the standing it opens at, and how far it is from where you stand by each vehicle. Under way, the map in the corner follows you across the country, with the kind of ground or water you are on, and a pointer on its rim for a place off the edge.
 
 ## The weather
 
@@ -114,7 +150,7 @@ The weather moves with the clock, and the same hour of the same day always has t
 - A landing nobody felt, a truck eased to a stop on the mark, or a ramp put down on dry sand earns a bonus on the freight.
 - Fuel is charged by the time on the way, and repairs by what the undercarriage, the springs or the hull took.
 - The workshop sells three lines of upgrades for each vehicle. The aeroplane: engine, undercarriage, hold straps. The flatbed: engine (speed up a hill with a load), running gear (mud tyres, then air brakes) and bed (more straps, then drop sides). The scow: engine (a coarse screw, then a second diesel), hull (a steel shoe, then a double bottom) and deck (chain binders, then bulwarks).
-- Deliveries build standing with the valley, and standing opens the harder places.
+- Deliveries build standing, and standing opens the far country a district at a time: four deliveries for a bush pilot, ten for a mountain pilot, twenty for a trusted hand and thirty-four for an old hand. A far place pays for its distance, so the long legs are where the money is once they are open.
 - The yard and the wages cost $40 a day, charged when the day is closed. The ledger adds up the day, and remembers the best one.
 
 ![A receipt for the scow: three loads handed over at the Bridge Inn, the beaching stamped ASHORE](docs/screenshots/water-receipt.png)
@@ -166,14 +202,19 @@ The rules are pure modules with tests, and the game shell wires them to the scen
 | `src/freight/day.ts` | The working day: the clock, what a leg takes off it, the weather's place in it, the light, the forecast |
 | `src/freight/ledger.ts` | Receipts, landing and stopping grades, lost loads, wreck bills, the day's ledger |
 | `src/freight/company.ts` | Cash, standing, the three vehicles and their upgrades, freight set down to change over, the day and its tally, the save |
-| `src/world/` | Terrain as a function over plain data, strips, engineered roads and the bridge, the river bed and its water, props, scene |
+| `src/world/worldData.ts` | The country as plain data: districts, places, strips, roads, the river's line, landmarks |
+| `src/world/terrainView.ts` | The ground in 400 m tiles: coarse blocks across the whole country, fine tiles near the camera, surveyed on a worker thread nearest first |
+| `src/world/bake.ts` | Merges the still pieces of every place into a few meshes, and draws the small ones only nearby |
+| `src/world/` | Terrain as a function over plain data, strips, engineered roads and the bridge, the river bed, the estuary and the sea, landmarks, props, scene |
+| `src/ui/chart.ts`, `src/ui/map.ts` | The chart of the country on the board, and the map that follows you under way |
+| `src/ui/perf.ts` | The `?perf` readout |
 | `src/game/FreightGame.ts` | The shell: loop, camera, HUD, board, paperwork |
-| `tests/legs.test.ts` | A scripted pilot flies to every strip and back, empty and loaded, and through a dozen legs of rising wind |
-| `tests/roads.test.ts` | A hired driver takes the flatbed over every road, empty and with two tonnes, dry and in the rain |
-| `tests/passage.test.ts` | A hired helmsman takes the scow between the beaches, through the bridge, into the Beck and over the ford, light and with a full deck, at three heights of river |
+| `tests/legs.test.ts` | A scripted pilot flies to every strip in the country and back, empty and loaded, and through a dozen legs of rising wind |
+| `tests/roads.test.ts` | A hired driver takes the flatbed over every road in the country, empty and with two tonnes, dry and in the rain |
+| `tests/passage.test.ts` | A hired helmsman takes the scow between the landings, through the bridge, into the Beck, over the ford, up to Force Foot, down the estuary and across the sea to Skerry Light, light and with a full deck, at three heights of river |
 
-Adding `?qa` to the URL exposes `window.__freight` for scripted checks in a browser.
+Adding `?qa` to the URL exposes `window.__freight` for scripted checks in a browser. Adding `?perf` shows frames per second and the slowest frame, the game's own work per frame, draw calls, triangles, memory, how long the game took to load and how much of the country is standing around you. It is the readout to have open on a phone: what to check on a real iPhone is in [the device checklist](docs/FREIGHT.md#10-on-a-real-iphone).
 
 ## Where it is going
 
-Three vehicle classes: planes, trucks and boats, on one cargo model, with terrain, weather and payload as the difficulty. One of each is in: the bush plane, the six-wheel flatbed and the beaching landing craft, and the three share a working day that ends in a ledger. Next is the network: depots, and hired crews who repeat the runs you have proved. Then a bigger country. The direction, the roadmap and what each phase has to prove are in [docs/FREIGHT.md](docs/FREIGHT.md).
+Three vehicle classes: planes, trucks and boats, on one cargo model, with terrain, weather and payload as the difficulty. One of each is in: the bush plane, the six-wheel flatbed and the beaching landing craft. They share a working day that ends in a ledger, in a country of eighteen places that opens a district at a time. Next is the network: depots, and hired crews who repeat the runs you have proved. The direction, the roadmap and what each phase has to prove are in [docs/FREIGHT.md](docs/FREIGHT.md).

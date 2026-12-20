@@ -40,10 +40,11 @@ describe('standing', () => {
     expect(toNextStanding({ standingPts: 999 })).toBe(0);
   });
 
-  it('opens the sawmill and the mine, then the shoulder, and the touchier freight', () => {
-    expect(opensAt(2)).toEqual(['Keld Sawmill', 'Blackwater Mine', 'Lowmoor Farm', 'Fragile and heavy freight']);
-    expect(opensAt(3)).toEqual(['Kell Shoulder', 'Birk Camp', 'Livestock']);
-    expect(opensAt(4)).toEqual([]);
+  it('opens the sawmill and the mine and the near country, then the shoulder and the far country, and the touchier freight', () => {
+    expect(opensAt(2)).toEqual(['Keld Sawmill', 'Ashby Field', 'Port Varrow', 'Blackwater Mine', 'Lowmoor Farm', 'Force Foot', 'Fragile and heavy freight']);
+    expect(opensAt(3)).toEqual(['Kell Shoulder', 'Tarn Dam', 'Redwater', 'Birk Camp', 'Livestock']);
+    expect(opensAt(4)).toEqual(['Table Mesa', 'Skerry Light']);
+    expect(opensAt(5)).toEqual(['High Corrie']);
   });
 });
 

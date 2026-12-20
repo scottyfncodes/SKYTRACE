@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { clamp, fbm, rng } from '../core/math';
-import { canyonDist, forestAt, getHeightField, TERRAIN_SEGMENTS, type HeightField } from './terrain';
-import { tintFarmland } from './countryside';
+import { fbm, lerp, rng, smoothstep } from '../core/math';
+import { COARSE, COARSE_N, getHeightField, type HeightField } from './terrain';
+import { TerrainView } from './terrainView';
 import { buildWater, type Water } from './water';
-import { CANYON, STRIPS, WORLD_HALF, WORLD_SIZE, stripDistance, type Pt, type Surface } from './worldData';
+import { WORLD_HALF, type Pt } from './worldData';
 
 export const PALETTE = {
   skyTop: 0x3f8fdc,
@@ -17,12 +17,14 @@ export interface SceneBundle {
   renderer: THREE.WebGLRenderer;
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
-  terrain: THREE.Mesh;
+  /** The ground, the water and what grows on it, drawn in tiles round the camera. */
+  terrain: TerrainView;
   heightField: HeightField;
   clouds: THREE.Group;
   /** The river, the Beck and the lake, at the day's level. */
   water: Water;
-  update(dt: number, t: number): void;
+  /** Move the clouds and the water on, and bring the ground round `focus` (what the camera follows) up to date. */
+  update(dt: number, t: number, focus: { x: number; z: number }, budget?: number): void;
   /** 1: a clear day; lower closes the haze in. `overcast` 0..1 greys the sky over and takes the sun off the ground, as rain does. */
   setVisibility(v: number, overcast?: number): void;
   /**
@@ -40,13 +42,13 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   renderer.toneMappingExposure = 1.05;
 
   const scene = new THREE.Scene();
-  const fog = new THREE.Fog(PALETTE.fog, 700, 2600);
+  const fog = new THREE.Fog(PALETTE.fog, HAZE.near, HAZE.far);
   scene.fog = fog;
 
-  const camera = new THREE.PerspectiveCamera(62, 1, 1, 4200);
+  const camera = new THREE.PerspectiveCamera(62, 1, 1.5, 9000);
 
   // sky dome: simple gradient shader with a warm sun glow
-  const skyGeo = new THREE.SphereGeometry(3800, 24, 12);
+  const skyGeo = new THREE.SphereGeometry(8500, 24, 12);
   const skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
@@ -74,26 +76,33 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   scene.add(sun);
 
   const heightField = getHeightField();
-  const terrain = buildTerrain(heightField);
-  scene.add(terrain);
-  scene.add(buildSkirt(heightField));
-  const water = buildWater(heightField);
-  scene.add(water.mesh);
+  const water = buildWater();
+  // the survey works on its own thread, so the game never stops to work out the ground ahead
+  const worker = typeof Worker === 'undefined' ? undefined : new Worker(new URL('./survey.worker.ts', import.meta.url), { type: 'module' });
+  const terrain = new TerrainView(heightField, water, worker);
+  scene.add(terrain.group);
+  scene.add(...buildBeyond(heightField, water.material));
   const clouds = buildClouds();
   scene.add(clouds);
 
-  const update = (dt: number, t: number): void => {
+  /** `budget`: milliseconds the ground may spend building this frame. */
+  const update = (dt: number, t: number, focus: { x: number; z: number }, budget = 4): void => {
     water.update(t);
+    terrain.update(focus.x, focus.z, budget);
+    // the clouds drift east over a field that goes with the camera: one leaving it on one side comes back on the other
     for (const c of clouds.children) {
       c.position.x += dt * 2.2;
-      if (c.position.x > WORLD_HALF + 500) c.position.x = -WORLD_HALF - 500;
+      if (c.position.x > camera.position.x + CLOUD_REACH) c.position.x -= CLOUD_REACH * 2;
+      if (c.position.x < camera.position.x - CLOUD_REACH) c.position.x += CLOUD_REACH * 2;
+      if (c.position.z > camera.position.z + CLOUD_REACH) c.position.z -= CLOUD_REACH * 2;
+      if (c.position.z < camera.position.z - CLOUD_REACH) c.position.z += CLOUD_REACH * 2;
     }
     sky.position.copy(camera.position);
   };
   const cloudMat = (clouds.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial;
   const clearSky = new THREE.Color(PALETTE.skyHorizon);
   const clearTop = new THREE.Color(PALETTE.skyTop);
-  const clearFog = new THREE.Color(PALETTE.fog);
+  const distance = new THREE.Color(0x8ea3b4);
   const sunGlow = new THREE.Color(0xfff2d0);
   const murk = new THREE.Color(0xb9c4cc);
   // a rain sky: slate overhead, a paler grey where it meets the hills
@@ -117,10 +126,11 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   const apply = (): void => {
     const { light, warm, night } = hour;
     const clear = 1 - o;
-    fog.near = 90 + 610 * k;
-    fog.far = 520 + 2080 * k;
-    fog.color.copy(murk).lerp(clearFog, k).lerp(drizzle, o).lerp(peach, warm * 0.45 * clear).lerp(nightFog, night);
+    fog.near = 90 + (HAZE.near - 90) * k;
+    fog.far = 520 + (HAZE.far - 520) * k;
     skyMat.uniforms.horizon.value.copy(murk).lerp(clearSky, k).lerp(drizzle, o).lerp(peach, warm * 0.8 * clear).lerp(nightLow, night);
+    // the haze is the horizon's own colour, a little bluer and darker: far hills fade toward the sky without turning to snow
+    fog.color.copy(skyMat.uniforms.horizon.value).lerp(distance, 0.3 * clear * (1 - night)).lerp(nightFog, night * 0.5);
     skyMat.uniforms.top.value.copy(clearTop).lerp(slate, o).lerp(nightTop, night);
     skyMat.uniforms.sunColor.value.copy(sunGlow).lerp(lowGlow, warm).multiplyScalar(clear * (1 - night));
     sun.color.copy(dayLight).lerp(lowSun, warm).lerp(moon, night);
@@ -149,123 +159,90 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   return { renderer, scene, camera, terrain, heightField, clouds, water, update, setVisibility, setDaylight };
 }
 
-/** What the ground looks like round a strip of each surface: how far it reaches (m), its colour, and how much of the grass it hides. */
-const YARD: Record<Surface, { reach: number; color: number; cover: number }> = {
-  tarmac: { reach: 26, color: 0x8fbf52, cover: 0.7 },
-  gravel: { reach: 85, color: 0xc7b995, cover: 0.95 },
-  grass: { reach: 22, color: 0x9cc457, cover: 0.75 },
-  sand: { reach: 34, color: 0xe0d39f, cover: 0.9 },
-};
+/** How far the haze begins and closes in on a clear day (m). */
+const HAZE = { near: 1100, far: 4600 } as const;
+/** The rings of the country beyond the map: how far out each lies from its edge (m). */
+const RINGS = [0, 30, 90, 200, 380, 650, 1050, 1650, 2500, 3700, 5200];
 
-function buildTerrain(hf: HeightField): THREE.Mesh {
-  const seg = TERRAIN_SEGMENTS;
-  const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, seg, seg);
-  geo.rotateX(-Math.PI / 2);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
-  const colors = new Float32Array(pos.count * 3);
-  const c = new THREE.Color();
-  const grassLow = new THREE.Color(0x5fa83a);
-  const meadow = new THREE.Color(0x92c24c);
-  const upland = new THREE.Color(0xb5b56a);
-  const rock = new THREE.Color(0xa0968a);
-  const crest = new THREE.Color(0x9c958d);
-  const snow = new THREE.Color(0xf7fafd);
-  const sand = new THREE.Color(0xe0d39f);
-  const forestFloor = new THREE.Color(0x3c7a32);
-  const scratch = new THREE.Color();
-  const marsh = new THREE.Color(0x5b7a44);
-  const cliffA = new THREE.Color(0xc0713f);
-  const cliffB = new THREE.Color(0xd99a5e);
-  const cliffC = new THREE.Color(0x9a5233);
-  const dust = new THREE.Color(0xc9ab7c);
-  const smoothstepN = (e0: number, e1: number, v: number) => {
-    const t = clamp((v - e0) / (e1 - e0), 0, 1);
-    return t * t * (3 - 2 * t);
-  };
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const h = hf.sample(x, z);
-    pos.setY(i, h);
-    const n = hf.normal(x, z);
-    const slope = 1 - n[1];
-    const f = forestAt(x, z);
-    const v = fbm(x / 90, z / 90, 2) * 0.5 + 0.5;
-    if (h < 2.5) c.copy(sand);
-    else if (h < 7) c.copy(marsh).lerp(sand, 0.3);
-    else {
-      const t = clamp((h - 7) / 110, 0, 1);
-      c.copy(grassLow).lerp(meadow, clamp(v * 1.4, 0, 1)).lerp(upland, Math.pow(t, 1.3));
-      if (h > 150) c.lerp(crest, clamp((h - 150) / 80, 0, 1));
-    }
-    // the patchwork of fields on the open lowland
-    if (h >= 7) tintFarmland(x, z, h, slope, c, scratch);
-    c.lerp(rock, clamp((slope - 0.12) * 3.2, 0, 1));
-    // snow on Mount Kell, thinning on the steepest crags
-    if (h > 320) c.lerp(snow, clamp((h - 320) / 45, 0, 1) * (1 - clamp((slope - 0.45) * 2, 0, 0.35)));
-    c.lerp(forestFloor, f * 0.8);
-    // Harrow Gorge: banded sandstone walls and a dusty floor, so the canyon reads from anywhere
-    if (x > 560 && x < 940 && z > -480 && z < 420) {
-      const cd = canyonDist(x, z).d;
-      if (cd < CANYON.rim * 1.35) {
-        const band = Math.sin(h * 0.42 + fbm(x / 40, z / 40, 2) * 2.2);
-        scratch.copy(band > 0.35 ? cliffA : band > -0.3 ? cliffB : cliffC);
-        const wall = clamp((slope - 0.06) * 6, 0, 1) * smoothstepN(CANYON.rim * 1.35, CANYON.floor, cd);
-        c.lerp(scratch, wall);
-        if (cd < CANYON.floor + 4) c.lerp(dust, 0.75);
-      }
-    }
-    // the worn ground round a strip: the quarry's yard, the beach at the sands, mown grass elsewhere
-    for (const st of STRIPS) {
-      const yard = YARD[st.surface];
-      const d = stripDistance(st, x, z);
-      if (d > yard.reach + 30) continue;
-      const ragged = yard.reach * (0.75 + 0.5 * v);
-      c.lerp(scratch.setHex(yard.color), smoothstepN(ragged, ragged * 0.45, d) * yard.cover);
-    }
-    // gentle valley shading for a diorama feel
-    c.multiplyScalar(0.92 + 0.12 * clamp(h / 120, 0, 1));
-    colors[i * 3] = c.r;
-    colors[i * 3 + 1] = c.g;
-    colors[i * 3 + 2] = c.b;
+/**
+ * The country goes on past the edge of the map: the range north, the moor west, the badlands east, the sea south
+ * and east. A backdrop in the haze, never visited: rings of ground round the square, the first exactly the edge of
+ * the map, the rest broadening and settling outward. The sea is water over all of it, hidden where land stands up.
+ */
+function buildBeyond(hf: HeightField, waterMaterial: THREE.Material): THREE.Mesh[] {
+  const wide = hf.coarse();
+  const n = COARSE_N - 1;
+  // the edge of the map, once round, anticlockwise from the north-west corner
+  const loop: { x: number; z: number; h: number; nx: number; nz: number }[] = [];
+  const at = (i: number, j: number) => wide[j * COARSE_N + i];
+  for (let t = 0; t < n; t++) loop.push({ x: -WORLD_HALF, z: -WORLD_HALF + t * COARSE, h: at(0, t), nx: -1, nz: 0 });
+  for (let t = 0; t < n; t++) loop.push({ x: -WORLD_HALF + t * COARSE, z: WORLD_HALF, h: at(t, n), nx: 0, nz: 1 });
+  for (let t = 0; t < n; t++) loop.push({ x: WORLD_HALF, z: WORLD_HALF - t * COARSE, h: at(n, n - t), nx: 1, nz: 0 });
+  for (let t = 0; t < n; t++) loop.push({ x: WORLD_HALF - t * COARSE, z: -WORLD_HALF, h: at(n - t, 0), nx: 0, nz: -1 });
+  // corners go out on the diagonal
+  for (const c of [0, n, 2 * n, 3 * n]) {
+    const p = loop[c];
+    p.nx = Math.sign(p.x);
+    p.nz = Math.sign(p.z);
   }
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'terrain';
-  return mesh;
-}
-
-/** The cut edge of the terrain model, like a diorama table. */
-function buildSkirt(hf: HeightField): THREE.Mesh {
-  const n = 96;
+  const N = loop.length;
   const verts: number[] = [];
+  const cols: number[] = [];
+  const beds: number[] = [];
+  const c = new THREE.Color();
+  for (const out of RINGS) {
+    // the further out, the broader the shapes: the edge's heights averaged over more of it
+    const span = Math.round(out / 90);
+    for (let k = 0; k < N; k++) {
+      let sum = 0;
+      for (let d = -span; d <= span; d++) sum += loop[(k + d + N) % N].h;
+      const e = sum / (2 * span + 1);
+      const p = loop[k];
+      const x = p.x + p.nx * out;
+      const z = p.z + p.nz * out;
+      const settle = smoothstep(0, 600, out);
+      let h: number;
+      if (e < 0.5) h = lerp(p.h, -12, settle);
+      else {
+        const ridged = 1 - Math.abs(fbm(x / 1100 + 5.5, z / 1100 - 1.3, 3));
+        const lift = e > 120 ? 0.9 : 0.35;
+        h = lerp(p.h, e * (1 - 0.3 * smoothstep(0, 5200, out)) + e * lift * (ridged * ridged - 0.35), settle);
+      }
+      verts.push(x, h, z);
+      beds.push(h);
+      // colour by height and by which country it is: snow on the high range, red rock east, moor and fell, a strand
+      if (h < 1.5) c.setHex(0xb9ae8a);
+      else if (h > 330) c.setHex(0xe9edf0);
+      else if (x > 1600 && z < 1200) c.setHex(0x9a6a48).lerp(new THREE.Color(0x7b6a4e), smoothstep(150, 320, h));
+      else c.setHex(0x6d8446).lerp(new THREE.Color(0x7c7458), smoothstep(40, 180, h)).lerp(new THREE.Color(0x8a8379), smoothstep(200, 320, h));
+      cols.push(c.r, c.g, c.b);
+    }
+  }
   const idx: number[] = [];
-  const edge = (fx: (t: number) => number, fz: (t: number) => number) => {
-    const base = verts.length / 3;
-    for (let i = 0; i <= n; i++) {
-      const t = i / n;
-      const x = fx(t);
-      const z = fz(t);
-      verts.push(x, hf.sample(x, z) + 0.2, z, x, -90, z);
+  for (let r = 0; r < RINGS.length - 1; r++)
+    for (let k = 0; k < N; k++) {
+      const a = r * N + k;
+      const b = r * N + ((k + 1) % N);
+      const a2 = a + N;
+      const b2 = b + N;
+      idx.push(a, a2, b, b, a2, b2);
     }
-    for (let i = 0; i < n; i++) {
-      const a = base + i * 2;
-      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-    }
-  };
-  const H = WORLD_HALF;
-  edge((t) => -H + t * 2 * H, () => -H);
-  edge(() => H, (t) => -H + t * 2 * H);
-  edge((t) => H - t * 2 * H, () => H);
-  edge(() => -H, (t) => H - t * 2 * H);
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const mat = new THREE.MeshLambertMaterial({ color: PALETTE.earth, side: THREE.DoubleSide });
-  return new THREE.Mesh(geo, mat);
+  const land = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  // the sea: a flat sheet at the water's level over the same rings, knowing how deep it stands everywhere
+  const flat = verts.slice();
+  for (let i = 1; i < flat.length; i += 3) flat[i] = 0;
+  const sgeo = new THREE.BufferGeometry();
+  sgeo.setAttribute('position', new THREE.Float32BufferAttribute(flat, 3));
+  sgeo.setAttribute('bed', new THREE.Float32BufferAttribute(beds, 1));
+  sgeo.setIndex(idx);
+  const sea = new THREE.Mesh(sgeo, waterMaterial);
+  sea.frustumCulled = false;
+  return [land, sea];
 }
 
 /** A strip of ground laid along a line and draped over the terrain (landing strips and their paint). */
@@ -296,7 +273,7 @@ export function ribbon(pts: readonly Pt[], width: number, hf: HeightField, lift:
     dz /= l;
     const ox = -dz * width * 0.5;
     const oz = dx * width * 0.5;
-    verts.push(x + ox, hf.sample(x + ox, z + oz) + lift, z + oz, x - ox, hf.sample(x - ox, z - oz) + lift, z - oz);
+    verts.push(x + ox, hf.peek(x + ox, z + oz) + lift, z + oz, x - ox, hf.peek(x - ox, z - oz) + lift, z - oz);
     if (i < samples.length - 1) {
       const a = i * 2;
       idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
@@ -331,16 +308,19 @@ function cloudTexture(): THREE.CanvasTexture {
   return t;
 }
 
+/** How far the clouds reach either way from the camera (m). */
+const CLOUD_REACH = 2200;
+
 function buildClouds(): THREE.Group {
   const g = new THREE.Group();
   const tex = cloudTexture();
   const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, opacity: 0.85, fog: true });
   const r = rng(7);
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 22; i++) {
     const w = 220 + r() * 260;
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 0.6), mat);
     m.rotation.x = -Math.PI / 2;
-    m.position.set((r() - 0.5) * 3400, 430 + r() * 140, (r() - 0.5) * 3000);
+    m.position.set((r() - 0.5) * 2 * CLOUD_REACH, 430 + r() * 140, (r() - 0.5) * 2 * CLOUD_REACH);
     m.rotation.z = r() * Math.PI;
     g.add(m);
   }

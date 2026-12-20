@@ -63,9 +63,9 @@ export function riverLevel(w: number, legs = w): number {
 /** The river in a word. */
 export const levelWord = (level: number): string => (level < -0.15 ? 'Low' : level < 0.35 ? 'Fair' : 'High');
 
-/** How high the wind raises the water (m): a chop on the open lake, a ripple on the river under its banks. */
-export const chopHeight = (windSpeed: number, open: boolean): number => clamp((windSpeed - 3) * 0.06, 0, 0.55) * (open ? 1 : 0.3);
-/** The lake in a word. */
+/** How high the wind raises the water (m), by how exposed it is: a ripple on the river under its banks, a chop on the lake, a sea outside. */
+export const chopHeight = (windSpeed: number, exposure: number): number => clamp((windSpeed - 3) * 0.06, 0, 0.55) * exposure;
+/** Open water in a word. */
 export const chopWord = (chop: number): string => (chop < 0.08 ? 'Flat' : chop < 0.22 ? 'Ruffled' : chop < 0.36 ? 'Choppy' : 'Rough');
 
 /** "From 315" blows toward 135. The gusts come and go with time. */

@@ -2,7 +2,7 @@
 
 The direction for turning SkyTrace into a freight game, and the record of what has been built.
 
-**Status: one of each vehicle is built and live.** The Heron flies freight between five strips on the Varrow Basin map, the six-wheel flatbed carries the same freight over four roads, and the scow carries it down 3.3 km of river and across the lake to five beaches: ten places in all, in the dry and in the rain. All three work one day, from 06:00 to dusk, with the weather moving through it and a ledger at the end. Phase 3 is complete.
+**Status: one of each vehicle is built and live, in the 8 km country.** The Heron flies freight between twelve strips, the six-wheel flatbed carries the same freight over eleven roads, and the scow carries it from the pool under Kell Force down the river, across the lake, through the estuary and over the sea to Skerry Light: eighteen places in five districts, in the dry and in the rain. All three work one day, from 06:00 to dusk, with the weather moving through it and a ledger at the end. Phase 4 is complete.
 
 **Decided**
 
@@ -119,18 +119,17 @@ Rail, an airship and a snowcat stay on the long list.
 
 ## 5. The world
 
-The current map is 2.4 km across. A plane crosses it in under thirty seconds, the road network is about 1.5 km and the river about 3 km. It is big enough to prove each vehicle and too small to be the game.
+**The Varrow Country** is 8 km square, built with the same technique as the first map (terrain as a function over plain data). The 2.4 km basin the first three phases were proved on sits in the middle of it unchanged, as the valley, and four districts lie round it:
 
-**The Varrow Country**, about 8 km square, built with the same technique (terrain as a function over plain data), in four districts down one river:
+| District | Setting | Places | Who can reach them |
+| --- | --- | --- | --- |
+| The valley | The basin: farms, forest, the river towns, a quarry and a mine | Ten, from the airfield to Kell Shoulder | All three: here the choice of vehicle is a real one |
+| The Dale | A broad green dale under the Westmoor, the river's head | Ashby Field, Force Foot | Ashby by air or road; Force Foot by road or water |
+| Kell Range | Fells and a shelf with a tarn and a dam, the falls, a high corrie | Tarn Dam, High Corrie | The dam by air or road; the corrie by air only |
+| The badlands | Red ground, washes, terraces and a mesa | Redwater, Table Mesa | The smelter by air or road; the mesa by air only |
+| The coast | The estuary, the harbour, the sea and the Skerries | Port Varrow, Skerry Light | The port by all three; the light by air or sea |
 
-| District | Setting | Who can reach it |
-| --- | --- | --- |
-| Kell Range | Alpine: high strips, a pass, a glacier lake | Planes; trucks when the pass is open |
-| Harrow Badlands | Canyons, mesas, a mine | Trucks on the Gorge Road; planes onto the mesa |
-| Varrow Lowlands | Farms, forest, river towns | All three: here the choice of vehicle is a real one |
-| Port Varrow and the Skerries | Harbour, industry, islands | Boats; planes onto short island strips |
-
-Geography does the gating. Some places only one vehicle can reach, so a single piece of cargo sometimes travels by truck, then boat, then plane, with its condition carried across every leg.
+Geography does the gating. Some places only one vehicle can reach, so a single piece of cargo sometimes travels by truck, then boat, then plane, with its condition carried across every leg. The Phase 4 notes in section 8 say how it was built and where it differs from this plan as first written.
 
 ## 6. The loop
 
@@ -160,7 +159,7 @@ Each phase is one or two merged pull requests and leaves a playable build on the
 | **1. First Freight** (built) | The Heron on the current map. Player-flown takeoff and landing, weight and balance, a gentle stall, wind that matters, five strips of rising difficulty, four cargo traits, loading, receipts, cash, back-hauls. Fire, rescue, the helicopter and the hoist are deleted. | Is flying a loaded plane into a short strip fun on a phone? |
 | **2. Trucks** (built) | The flatbed on the existing roads. Surfaces, grades, rain and mud, rollover. Jobs that go plane then truck. | Does the same cargo feel like a different problem on wheels? |
 | **3. Boats** (built) | The landing craft on the existing river and lake. Current, river level, draught, chop. Three-vehicle jobs. The working day and the dusk ledger, moved here from Phase 2. | Is choosing the vehicle a decision worth making? |
-| **4. The Country** | The 8 km map in four districts. Moving weather fronts, rising and sinking air on the ridges, rated strips and roads. The Pelican, with drops and snatches. | Do terrain and weather carry the difficulty on their own? |
+| **4. The Country** (built) | The 8 km map in four districts round the valley, opened by standing. Weather that bites hardest on high ground and open sea. Rated strips and roads, route choices, landmarks, a chart and a map that follows you. Moving fronts and the Pelican were left out on purpose (see below). | Do terrain and weather carry the difficulty on their own? |
 | **5. The Network** | Proven routes run by hired crews. Build projects that change the map. The Albatross carrying a truck. A second truck and a second boat. Seasons. | Do you want one more day? |
 
 ### Phase 1 as built
@@ -218,11 +217,77 @@ The other half of the phase: a day for the three vehicles to share, and a page t
 - **Known limits.** The weather is read when a leg starts and holds for that leg: rain does not arrive halfway through one, and there is no cell to see coming or to go round. That is Phase 4's. The weather also holds through the night. The dark has no rules of its own: strips are not lit and nothing is harder to grip, it is only harder to see. Standing with the valley left the board's header to make room for the day and is given on every receipt.
 - **How it is checked.** Tests cover the clock and what a leg, a tow and a wreck take off it, the weather's place in the day and its continuity from one dusk to the next dawn, the forecast and the outlook as worded, the light through the day, the day's tally as receipts, wrecks and tows add to it, the ledger's lines and its total, and saves from before the day existed waking on day 1 at dawn. In a browser, a full day was run on the scow at three screen sizes: out at dawn, a load taken late, dusk and dark on the river, the ledger, and the second morning. The aeroplane and the flatbed were each run into the dark.
 
+### Phase 4 as built: the 8 km country
+
+The country round the valley, for the three vehicles that already work it. No vehicle was added and no system was replaced: the clock, the weather calendar, fuel, repairs, freight carried over and the ledger all run as they did, over more ground.
+
+- **Built, not stretched.** The valley is the old map exactly: every strip, road, bend and bar where it was, and every Phase 1 to 3 test still passing against it. The new ground is its own geography round it. The Kell Range rises to the north with a shelf for the tarn and a corrie above it. The Dale runs west under the Westmoor to Ashby. The Harrow Badlands lie east, red, cut by Redwater Wash and topped by a mesa. The coast runs along the south and east with the estuary, the harbour and the Skerries out to sea. The basin's edge is ragged, the range front wanders, and the land and the sea run on past the edge of the map rather than stopping.
+- **Eight new places, each with a trade.** Ashby Field (the market town: grain, cheese, wool, lambs), Force Foot (the boatyard under the falls), Tarn Dam (the waterworks: samples, reports, a sluice gate, a turbine runner), High Corrie (the shepherds' bothy: fleeces, rams, a sheepdog for the vet, and winter hay going up), Redwater (the copper smelter: ingots, wire, sheet, acid), Table Mesa (the survey camp: drill cores, a broken theodolite, a fossil jaw in plaster), Port Varrow (the harbour: coal, tea, chandlery, mail and fish off the boats) and Skerry Light (the lighthouse: lobsters out, lamp oil and a new lens in). The old places trade with the new ones: oak crooks from the sawmill to the boatyard, machine parts from the port to the mine.
+- **Seven new strips, eleven roads, three new landings.** Ashby and the Port have long easy strips; the Tarn shelf, Redwater and the mesa are gravel with something to think about; High Corrie, at 140 m uphill with one try, is the hardest strip in the country and the last to open. Seven new roads join the four from Phase 2, 16 km in all. The new landings are the pool under the falls, the quay at the Port and the beach under Skerry Light.
+- **Route choices.** Two places have a long good road and a short bad one. Tarn Dam is 2.3 km up the Fell Road at 10% on gravel, or 0.8 km up the Force Track beside the falls at 12% on dirt. Redwater is round by the sealed Port and Redwater Roads through Harrow Cross, or straight over the badlands on the Mine Track. In the dry the short way is quicker. In the rain both are mud, with less grip on the steep pitches than anywhere else in the country. The Port can be reached by all three: by air in about three minutes, by the long sealed road, or down the river and the estuary with the heaviest load.
+- **Weather exposure without fronts.** The plan asked for weather fronts that cross the country and can be flown round. They were not built. One sky over the whole country, read when the leg starts, is what the clock, the forecast and the ledger already rely on, and a front would have needed a second weather model running beside it. Exposure was done with the physics already there. Rising and sinking air come from the wind against the slope, so they are strongest on the steep high ground of the Kell Range and the mesa. Chop comes from the wind over open water, scaled by how exposed the water is: the river under its banks at 0.3, the lake at 1, the sea at 1.6. On a windy day the sea ships water over the side of a deep boat at speeds the lake would let her keep.
+- **The Pelican was left out.** The brief for this phase asked for no unnecessary vehicles, and the country gives the three it has enough to do. Drops and snatches wait for a reason to exist.
+- **Opened by standing, a district at a time.** Four deliveries make a bush pilot and open Ashby, Force Foot and the Port alongside the sawmill, the mine and the farm. Ten open the Tarn, Redwater, Birk Camp and Kell Shoulder; twenty the mesa and the light; thirty-four High Corrie. A new player meets the valley first, as before.
+- **Something to steer by.** Every far place has a landmark you can see from a long way off: Ashby's church tower and mill, the dam on Kell Tarn and Kell Force falling sheer into the pool, the bothy and its fold, the smelter chimney and its slag, the survey camp on top of the mesa, the cranes on the quay, the lighthouse, the channel buoys, the smithy at Harrow Cross. Each district has its own ground colours. The haze reaches further.
+- **The chart and the map.** The board has a chart of the country and of the valley, with the districts lettered and every place marked. A place's sheet gives its strip, road and water, what it sends and takes, the standing it opens at, and the distance from where you stand by each vehicle. Under way the minimap is a moving window over the whole country, painted from the same survey as the ground, with a pointer on its rim for a place off the edge.
+- **The ground on a phone.** The country is kept in 400 m tiles worked out when first needed: coarse blocks from a 40 m grid across all of it, fine tiles from a 10 m grid near the camera, surveyed on a worker thread with the ground underfoot first. Trees, hedges and rocks are planted per tile from their position, so the aeroplane hits the same trees the scene draws. Every place's still pieces are merged into a few meshes per patch of ground, and the small ones are drawn only within 2 km. `?perf` shows what that costs.
+- **Economy.** Pay grows with distance, so the far places are where the money is. Averaged over every pair of places, a mid-weight load earns per real second of the day: the Heron $1.43 in the valley and $1.91 in the far country, the flatbed $1.37 and $1.32, the scow $1.10 and $1.23. The aeroplane is the quickest money and the most limited lift; the truck and the scow make it up on weight. The longest truck legs take most of a working day at the pace the pricing assumes, and are honest about it: the board gives the time they should arrive, and a leg can run on past dusk with its lamps lit. Nothing was rebalanced to fit the bigger country.
+- **What driving every new leg turned up.** The hired driver now takes the flatbed over every new road both ways, empty and with a full bed, dry and wet, and the helmsman takes the scow to every new landing. Three things gave way and were fixed at the root. Harrow Cross had fifteen metres of open ground in it, because the Port Road's corner is rounded when it is laid out and the Redwater Road still ended where the corner was drawn: a loaded truck coming down from Redwater went over in the dogleg. A road that ends on another now starts where that road really runs. The Force Track and the Mine Track held 16% for two hundred metres and more, longer than a run at them carries in the mud; they are built to 12% now, still the steepest long climbs in the country. And the hired driver floored it in the mud and dug in; it now eases off when the wheels spin.
+- **Measured, on a proxy for a phone.** In a phone-sized browser (844 by 390 at three device pixels to the CSS pixel) with the CPU slowed four times and a phone's network, the production build is ready to play in 4.7 s. It draws 168 calls at home, 184 at the board and 118 to 271 in the air across the country, with 255,000 to 626,000 triangles, and the game's own work is 13 to 27 ms a frame at that slowdown. The JavaScript heap was 57 MB after crossing the country, with no errors. The Phase 3 build on the same harness drew 125 calls and was ready in 2.8 s, so the country costs about a third more in draw calls and about two seconds at a slow start. The browser used software rendering, so its frame rate means nothing; the real figure needs a real phone (section 10).
+- **Journeys run in a browser.** On the production build, at phone size, through the real board: the flatbed from the airfield to Ashby Field with the country mail (delivered and stamped SHARP), and the scow from the slip on the lake down the Beck, up the river through the Narrows to Force Foot. Every strip in the country is flown into and out of by the scripted pilot in the test suite.
+- **Known limits.** The weather is still read when a leg starts and holds for the leg. High Corrie and the mesa are reachable only by air and Skerry Light only by air or sea, on purpose. The snow on Mount Kell reads as a pale pink patch on the chart. Buildings and props still do not stop a vehicle. The hired crews remain test tools until Phase 5.
+- **How it is checked.** Tests cover the twelve strips (graded, clear of trees and tall things, not crossed by a road), the landmarks (nothing on a strip, a road or the water, and the falls dropping sheer into the pool), the merge of still meshes (colours, winding, what is kept apart, what is drawn only nearby), the chart, the map and the `?perf` readout, a road that ends on another meeting it, and every new road, water leg and strip by the hired driver, helmsman and pilot. Not yet checked on a real iPhone: that is section 10, and it is the first thing to do with this build.
+
 ## 9. Risks
 
 - **Landing a plane on a touchscreen.** Phase 1 has a landing assist (on by default, in Settings), a ground shadow and a beam on the threshold. It has been flown by script and in a desktop browser with touch emulation; it still needs hands on real phones to tune.
 - **Driving on a touchscreen.** The flatbed has been driven by script, by keyboard and with touch emulation in a desktop browser. Like the landing, the stick and the lever need hands on real phones to tune.
 - **Helming on a touchscreen.** The scow has been sailed by script, by keyboard and with touch emulation in a desktop browser. The beaching in particular, judged by eye over the bow, needs hands on real phones to tune.
-- **The 8 km map on a phone.** The terrain is one mesh today and will need to be drawn in chunks with less detail far away.
+- **The 8 km map on a phone.** The ground is drawn in tiles with less detail far away and the places are merged into a few meshes, and on a slowed-down desktop browser it holds up. Whether it holds 60 frames a second, stays cool and keeps its memory on a real iPhone has not been measured. Section 10 is the list.
 - **Scope.** Three vehicle classes is three games' worth of handling. The roadmap ships one vehicle per class before any class gets a second.
 
+## 10. On a real iPhone
+
+Everything above was checked by script, by keyboard and in a desktop browser at phone size, with touch emulated and the CPU slowed. That is a proxy. It does not tell you how a thumb finds the lever, how hot the phone gets, how Safari's toolbars eat the screen, or how fast a real GPU draws the country. These are the checks to make on an iPhone, in Safari, with the live link, and with `?perf` added to it for the numbers.
+
+**Before you start.** Note the model and iOS version. Do one run with Low Power Mode off and one with it on. Hold the phone in landscape; check portrait on the board and the chart too.
+
+**Controls and touch targets**
+
+- [ ] Every button on the title, board, load sheet, chart, receipt, wreck report, workshop, settings and ledger can be hit first time with a thumb, without zooming, and nothing fires twice.
+- [ ] The stick and the lever answer from the first touch, track a thumb that slides off them, and let go cleanly. Two thumbs at once never swap roles.
+- [ ] The lever's mark (power above, brakes or astern below) can be found by feel in the flatbed and the scow.
+- [ ] A long press, a double tap or a pinch never zooms the page, selects text or opens the share sheet.
+- [ ] The safe areas: nothing under the notch or the Dynamic Island, nothing under the home bar, in either landscape direction.
+
+**Camera and navigation**
+
+- [ ] The camera behind each vehicle shows the strip, the bend or the beach ahead in time to act on it.
+- [ ] A landing at Kell Shoulder and at High Corrie can be judged from the screen: the threshold, the slope, the shadow.
+- [ ] The scow's beaching at Force Foot and at Skerry Light can be judged over the bow.
+- [ ] The beacon over the destination and the minimap's pointer are enough to find Ashby, Redwater, the Port and the Tarn without opening the chart.
+
+**HUD and map readability**
+
+- [ ] Every HUD number and label can be read at arm's length in daylight, and after dusk.
+- [ ] The minimap: roads, water and your own arrow are clear; the surface label under it is readable.
+- [ ] The chart: every place name can be read at full size in landscape and portrait, and a place can be picked by touch without picking its neighbour (the valley's cluster especially, on the valley chart).
+- [ ] The load sheet's numbers (the run, the stopping distance, the water under the keel) can be read without squinting.
+
+**Performance and loading** (with `?perf`)
+
+- [ ] Time from tapping the link to a playable title, on Wi-Fi and on mobile data. `ready` in the readout.
+- [ ] Frame rate and the slowest frame at the board, at home, over the badlands, over the coast and on the river. Write down `fps` and `worst`.
+- [ ] Draw calls and triangles over the coast, the heaviest view: the proxy figure is 271 calls.
+- [ ] Ten minutes of play: does the phone get hot, does the frame rate fall, does memory keep climbing, does Safari reload the page?
+- [ ] Leave the game for the home screen and come back: it should be where you left it, not a blank screen or a reload.
+
+**Complete journeys**
+
+- [ ] The Heron: the airfield to Ashby Field and back with a load, then a far strip such as Redwater or Tarn Dam, then High Corrie once it is open.
+- [ ] The flatbed: the airfield to Ashby Field on the Dale Road; then up to Tarn Dam by the Force Track, in the rain if the day allows.
+- [ ] The scow: the slip on the lake to Force Foot, and the Port to Skerry Light across the sea on a windy day.
+- [ ] A relay: freight that changes vehicle, carried to its end.
+- [ ] A full day, dawn to the ledger, and the next morning.
+
+Write the results into the pull request that follows, with the phone's model, and treat anything that fails here as a bug in the build, not in the player.

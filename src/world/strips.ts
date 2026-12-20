@@ -7,9 +7,10 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { Wind } from '../freight/weather';
+import { bake } from './bake';
 import { box, mat, place } from './props';
 import { ribbon } from './scene';
-import type { HeightField } from './terrain';
+import { type HeightField, beyond, rangeAt } from './terrain';
 import { STRIPS, depotPoint, stripPoint, type StripDef, type StripId, type Surface } from './worldData';
 
 const SURFACE_COLOR: Record<Surface, number> = { tarmac: 0x4a4e54, gravel: 0xa39a88, grass: 0x86b651, sand: 0xe3d3a0 };
@@ -40,7 +41,10 @@ function surface(s: StripDef, hf: HeightField): THREE.Group {
   const g = new THREE.Group();
   const half = s.length / 2;
   const w = s.width;
-  g.add(mark(s, hf, -half, half, 0, w, SURFACE_COLOR[s.surface], 0.3));
+  // grass up on the range is fell grass, cropped short: a strip there is greener than the hill, not a lawn
+  const fell = s.surface === 'grass' ? clamp(rangeAt(s.x, s.z) * beyond(s.x, s.z), 0, 1) : 0;
+  const colour = new THREE.Color(SURFACE_COLOR[s.surface]).lerp(new THREE.Color(0x8c9152), fell * 0.85).getHex();
+  g.add(mark(s, hf, -half, half, 0, w, colour, 0.3));
   if (s.surface === 'tarmac') {
     // edge lines, a dashed centre line, and piano keys at each end
     for (const side of [-1, 1]) g.add(mark(s, hf, -half + 2, half - 2, side * (w / 2 - 0.9), 0.5, PAINT, 0.4));
@@ -49,8 +53,8 @@ function surface(s: StripDef, hf: HeightField): THREE.Group {
   } else {
     // a bush strip: a whitewashed board across each end, and the wheel tracks worn down the middle
     for (const end of [-1, 1]) g.add(mark(s, hf, end * (half - 3), end * (half - 5.5), 0, w - 2, PAINT, 0.4));
-    const worn = s.surface === 'grass' ? 0x9a9a5c : s.surface === 'sand' ? 0xcfbd88 : 0x8f8676;
-    for (const side of [-1, 1]) g.add(mark(s, hf, -half + 10, half - 10, side * 1.5, 1.1, worn, 0.36));
+    const worn = s.surface === 'grass' ? (fell > 0.5 ? 0x75704a : 0x9a9a5c) : s.surface === 'sand' ? 0xcfbd88 : 0x8f8676;
+    for (const side of [-1, 1]) g.add(mark(s, hf, -half + 10, half - 10, side * 1.5, 1.1, worn, 0.4));
   }
   return g;
 }
@@ -69,7 +73,7 @@ function markers(hf: HeightField): THREE.InstancedMesh {
   const mesh = new THREE.InstancedMesh(geo, mat(MARKER), spots.length);
   const m = new THREE.Matrix4();
   spots.forEach((p, i) => {
-    m.makeTranslation(p.x, hf.sample(p.x, p.z), p.z);
+    m.makeTranslation(p.x, hf.peek(p.x, p.z), p.z);
     mesh.setMatrixAt(i, m);
   });
   mesh.instanceMatrix.needsUpdate = true;
@@ -225,12 +229,15 @@ export function buildStrips(hf: HeightField): StripView {
     socks.push(windsock(s, hf, group));
     group.add(depot(s, hf));
     const beam = new THREE.Mesh(new THREE.CylinderGeometry(5, 5, 260, 12, 1, true), new THREE.MeshBasicMaterial({ map: tex, color: 0xffa23a, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
-    beam.position.set(s.x, hf.sample(s.x, s.z) + 130, s.z);
+    beam.position.set(s.x, hf.peek(s.x, s.z) + 130, s.z);
     beam.visible = false;
     beacons.set(s.id, beam);
     group.add(beam);
   }
   group.add(markers(hf));
+  // the socks swing (each sleeve all of a piece); the rest stands still
+  for (const k of socks) bake(k.sleeve);
+  bake(group, socks.map((k) => k.pivot));
 
   const update = (t: number, wind: Wind, wanted: ReadonlySet<StripId>, eye: THREE.Vector3): void => {
     // the sock swings to point where the air is going, and lifts as it freshens
