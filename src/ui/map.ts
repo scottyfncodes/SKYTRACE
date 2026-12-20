@@ -4,7 +4,7 @@
  * heather, lit from the north-west), and the roads kept as paths in world
  * metres so they stay sharp however close the map is drawn.
  */
-import { clamp } from '../core/math';
+import { clamp, lerp } from '../core/math';
 import { badlandsAt, beyond, forestAt, getHeightField, getRoads, rangeAt } from '../world/terrain';
 import { BECK_HALF, beckCourse, halfWidth, riverCourse } from '../world/river';
 import { LAKE, TARN, WORLD_HALF, type RoadSurface } from '../world/worldData';
@@ -89,12 +89,13 @@ function groundInk(hf: ReturnType<typeof getHeightField>, x: number, z: number, 
   const out = beyond(x, z);
   let r: number, g: number, b: number;
   if (h < 0.5) [r, g, b] = [74, 168, 222];
-  else if (h > 330 + 100 * out) [r, g, b] = [245, 248, 252];
   else {
-    const t = clamp(h / 300, 0, 1);
-    r = 120 + t * 90;
-    g = 190 - t * 20;
-    b = 95 + t * 60;
+    // the same stops as the ground itself: green low ground, olive upland, grey crest, then snow
+    const up = clamp(h / 117, 0, 1);
+    const crest = clamp((h - 150) / 80, 0, 1);
+    r = lerp(lerp(120, 181, up), 156, crest);
+    g = lerp(lerp(190, 181, up), 151, crest);
+    b = lerp(lerp(95, 106, up), 143, crest);
     if (out > 0) {
       // the districts as they read from the air: rust badlands, tawny fell, heather moor
       const bad = badlandsAt(x, z) * out;
@@ -104,6 +105,11 @@ function groundInk(hf: ReturnType<typeof getHeightField>, x: number, z: number, 
       g += (138 - g) * bad + (160 - g) * fell + (118 - g) * moor;
       b += (92 - b) * bad + (112 - b) * fell + (112 - b) * moor;
     }
+    // snow as the ground wears it: lower on the basin's own Kell than on the range's tops
+    const snow = clamp((h - (320 + 105 * out)) / 45, 0, 1);
+    r = lerp(r, 245, snow);
+    g = lerp(g, 248, snow);
+    b = lerp(b, 252, snow);
     const f = forestAt(x, z, h);
     r -= f * 55;
     g -= f * 40;

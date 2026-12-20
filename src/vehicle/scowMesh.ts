@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import { damp } from '../core/math';
 import type { HoldSpec, Item } from '../freight/cargo';
 import type { BoatState } from './boat';
+import { bake } from '../world/bake';
 import { DeckLoad } from './deckLoad';
 import { Lamps } from './lamps';
 
@@ -114,6 +115,9 @@ export class ScowMesh {
     for (const x of [-BEAM / 2 + 0.3, BEAM / 2 - 0.3]) this.ramp.add(part(0.1, 0.34, 2.5, HULL, x, 0.16, -1.25));
     b.add(this.ramp);
 
+    // the hull is drawn in one go, and the ramp in another (it swings; the bulwarks come and go; the freight, added after, moves)
+    bake(this.ramp, [], Infinity);
+    bake(b, [this.ramp, ...this.bulwarks], Infinity);
     this.load = new DeckLoad(b, 9);
     this.group.add(b);
   }

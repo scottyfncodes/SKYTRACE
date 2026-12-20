@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { HoldSpec, Item } from '../freight/cargo';
+import { bake } from '../world/bake';
 import { DeckLoad } from './deckLoad';
 import { Lamps } from './lamps';
 import type { TruckState } from './truck';
@@ -104,10 +105,13 @@ export class TruckMesh {
         w.add(new THREE.Mesh(tyre, lambert(0x1b1d1f)), new THREE.Mesh(hub, lambert(z === FRONT ? CREAM : RED)), new THREE.Mesh(spoke, lambert(0x6d7275)));
         w.position.set(x, WHEEL, z);
         w.rotation.order = 'YXZ';
+        bake(w, [], Infinity);
         this.wheels.push({ mesh: w, front: z === FRONT });
         this.group.add(w);
       }
 
+    // the body is drawn in one go (the sides come and go, and the freight is added after: it moves)
+    bake(b, this.sides, Infinity);
     this.load = new DeckLoad(b, 8);
   }
 

@@ -139,3 +139,72 @@ describe('small things far off', () => {
     expect(big.visible).toBe(true);
   });
 });
+
+describe('the vehicles on a phone', () => {
+  const drawn = (o: THREE.Object3D): number => {
+    let n = 0;
+    o.traverseVisible((x) => {
+      if (x instanceof THREE.Mesh) n++;
+    });
+    return n;
+  };
+
+  it('draws each vehicle in a handful of calls, keeping apart what moves and what lights up', async () => {
+    const { HeronMesh } = await import('../src/vehicle/heronMesh');
+    const { TruckMesh } = await import('../src/vehicle/truckMesh');
+    const { ScowMesh } = await import('../src/vehicle/scowMesh');
+    // the body in one, then the lamps, the wheels, the propeller and its disc
+    expect(drawn(new HeronMesh().group)).toBeLessThanOrEqual(11);
+    // the body, four lamps, six wheels
+    expect(drawn(new TruckMesh().group)).toBeLessThanOrEqual(11);
+    // the hull, the ramp, four lamps
+    expect(drawn(new ScowMesh().group)).toBeLessThanOrEqual(6);
+  });
+
+  it('still turns the wheels, swings the ramp and fits the sides', async () => {
+    const { TruckMesh } = await import('../src/vehicle/truckMesh');
+    const { ScowMesh } = await import('../src/vehicle/scowMesh');
+    const rig = new TruckMesh();
+    const wheels = rig.group.children.filter((c) => c !== rig.group.children[0]);
+    expect(wheels).toHaveLength(6);
+    for (const w of wheels) expect(w.children).toHaveLength(1);
+    const scow = new ScowMesh();
+    let hidden = 0;
+    scow.group.traverse((x) => {
+      if (x instanceof THREE.Mesh && !x.visible) hidden++;
+    });
+    // the bulwarks wait, unbaked, for the yard to fit them
+    expect(hidden).toBe(2);
+  });
+});
+
+describe('one patch, one mesh, whoever built it', () => {
+  it('merges what two builders baked on the same ground, and keeps far patches and small things apart', async () => {
+    const { rebake } = await import('../src/world/bake');
+    const a = new THREE.Group();
+    const b = new THREE.Group();
+    a.add(shed());
+    const other = shed();
+    other.position.set(150, 4, -60);
+    b.add(other);
+    const far = shed();
+    far.position.set(2000, 4, 900);
+    b.add(far);
+    bake(a);
+    bake(b);
+    const before = corners(a) + corners(b);
+    // each shed is small enough to be one mesh
+    expect(meshes(a).length + meshes(b).length).toBe(3);
+    const into = new THREE.Group();
+    expect(rebake([a, b], into)).toBe(1);
+    expect(meshes(a)).toHaveLength(0);
+    expect(meshes(b)).toHaveLength(0);
+    const ms = meshes(into);
+    expect(ms).toHaveLength(2);
+    // nothing lost, nothing moved: the far shed's mesh is still where it stood
+    expect(corners(into)).toBe(before);
+    const box = new THREE.Box3();
+    expect(ms.some((m) => box.setFromBufferAttribute(m.geometry.getAttribute('position') as THREE.BufferAttribute).min.x > 1900)).toBe(true);
+    expect(ms.filter((m) => m.userData.reach)).toHaveLength(2);
+  });
+});

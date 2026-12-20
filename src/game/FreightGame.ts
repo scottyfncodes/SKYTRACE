@@ -36,7 +36,7 @@ import { BRAKE_AT, GEAR, HERON, parked, speeds, stepPlane, type PlaneEnv, type P
 import { FLATBED, parkedTruck, stepTruck, type TruckEnv, type TruckInput, type TruckState } from '../vehicle/truck';
 import { ScowMesh } from '../vehicle/scowMesh';
 import { TruckMesh } from '../vehicle/truckMesh';
-import { nearOnly } from '../world/bake';
+import { nearOnly, rebake } from '../world/bake';
 import { buildCountryside } from '../world/countryside';
 import { Dust } from '../world/dust';
 import { Ground, type GroundKind } from '../world/ground';
@@ -74,6 +74,11 @@ const TOW_AFTER = 4;
 const NOWHERE: ReadonlySet<PlaceId> = new Set();
 /** The longest the title waits for the ground round home to be drawn (s). */
 const BOOT_WAIT = 8;
+/**
+ * The patch (m) the places are merged on across their builders. All of it together is about fifty thousand
+ * triangles, so it is cheaper on a phone to draw a little off screen than to make another call.
+ */
+const REBAKE_PATCH = 1000;
 
 export class FreightGame {
   private readonly bundle: SceneBundle;
@@ -216,8 +221,11 @@ export class FreightGame {
     }
     const country = buildCountryside(hf).group;
     const roads = buildRoads(this.roads, hf);
-    this.built = [this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group];
-    scene.add(this.props.group, this.landmarks.group, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
+    // what every builder baked, merged again across them: one mesh of a kind for each patch of ground
+    const baked = new THREE.Group();
+    rebake([this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group], baked, REBAKE_PATCH);
+    this.built = [this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group, baked];
+    scene.add(baked, this.props.group, this.landmarks.group, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
 
     this.env = {
       height,
