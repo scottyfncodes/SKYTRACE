@@ -6,7 +6,7 @@
  */
 import { clamp, lerp, wrapAngle } from '../core/math';
 import { draughtOf, topSpeed, turningCircle, type BoatEnv, type BoatInput, type BoatSpec, type BoatTune } from '../vehicle/boat';
-import { BEACH_GRADE, BECK_HALF, BECK_MOUTH, HALF_WIDTH, NARROWS, SHALLOWS, WAY_UP, beckAt, halfWidth, openWater, riverAt, streamAt } from '../world/river';
+import { BEACH_GRADE, BECK_HALF, BECK_MOUTH, HALF_WIDTH, NARROWS, SHALLOWS, WAY_UP, atSea, beckAt, exposure, halfWidth, onLake, openWater, riverAt, streamAt, ESTUARY_S } from '../world/river';
 import { PIER, piersOf, type RoadNetwork } from '../world/roads';
 import { chopHeight } from './weather';
 
@@ -19,7 +19,7 @@ export function waterEnv(bed: (x: number, z: number) => number, roads: RoadNetwo
     level,
     stream: (x, z) => streamAt(x, z, level, level - bed(x, z)),
     wind,
-    chop: (x, z) => chopHeight(speed, openWater(x, z)),
+    chop: (x, z) => chopHeight(speed, exposure(x, z)),
     pier: (x, z, clear) => {
       for (const p of piers) {
         const dx = x - p.x;
@@ -39,9 +39,11 @@ export function shortOf(b: { x: number; z: number; yaw: number }, env: BoatEnv, 
 
 /** The name of the water at a point, as a boatman would say it. */
 export function reachName(x: number, z: number): string {
-  if (openWater(x, z)) return 'the lake';
-  const r = riverAt(x, z, 60);
+  if (onLake(x, z)) return 'the lake';
+  if (atSea(x, z)) return 'the open sea';
+  const r = riverAt(x, z, 80);
   if (r) {
+    if (r.s > ESTUARY_S.from) return 'the estuary';
     if (Math.abs(r.s - SHALLOWS.s) < SHALLOWS.length / 2 + 40) return 'the ford';
     if (Math.abs(r.s - NARROWS.s) < NARROWS.length / 2 + 30) return 'the Narrows';
     if (Math.abs(r.s - BECK_MOUTH) < 30) return 'the Beck mouth';
@@ -65,8 +67,9 @@ export interface Sounding {
   /** The tightest bend on it (m), and the fastest she can be going through the water and still hold it (m/s). */
   bend: number;
   bendSpeed: number;
-  /** The worst chop on the way (m), and the deck edge above still water (m). */
+  /** The worst chop on the way (m), the water it is on, and the deck edge above still water (m). */
   chop: number;
+  rough: 'Lake' | 'Sea' | 'River';
   freeboard: number;
   /** Seconds a fair run takes. */
   time: number;
@@ -98,7 +101,7 @@ export function sound(way: readonly { x: number; z: number }[], env: BoatEnv, sp
   const top = topSpeed(spec, tune, mass);
   // the widest turn the tightest place on it has room for (m)
   let widest = Infinity;
-  const s: Sounding = { length, least: Infinity, where: '', under: 0, against: 0, fair: 0, bend: Infinity, bendSpeed: top, chop: 0, freeboard: spec.sideHeight - draughtOf(spec, mass), time: 0 };
+  const s: Sounding = { length, least: Infinity, where: '', under: 0, against: 0, fair: 0, bend: Infinity, bendSpeed: top, chop: 0, rough: 'River', freeboard: spec.sideHeight - draughtOf(spec, mass), time: 0 };
   for (let i = 1; i < way.length; i++) {
     const p = way[i];
     const len = at[i] - at[i - 1];
@@ -109,7 +112,11 @@ export function sound(way: readonly { x: number; z: number }[], env: BoatEnv, sp
     const set = st.x * tx + st.z * tz;
     s.against = Math.max(s.against, -set);
     s.fair = Math.max(s.fair, set);
-    s.chop = Math.max(s.chop, env.chop(p.x, p.z));
+    const chop = env.chop(p.x, p.z);
+    if (chop > s.chop) {
+      s.chop = chop;
+      s.rough = atSea(p.x, p.z) ? 'Sea' : onLake(p.x, p.z) ? 'Lake' : 'River';
+    }
     s.time += len / Math.max(1, top * 0.85 + set);
     if (at[i] < APPROACH || at[i] > length - APPROACH) continue;
     const depth = env.level - env.bed(p.x, p.z);

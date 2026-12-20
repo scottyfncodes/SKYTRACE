@@ -55,7 +55,7 @@ export interface TruckSpec {
   bounds: number;
 }
 
-export const FLATBED: TruckSpec = { name: 'Flatbed', emptyMass: 3200, rated: 2400, power: 90000, pull: 24000, brake: 27000, drag: 4.6, wheelbase: 4.4, track: 2.2, lock: 0.62, steerG: 7.5, cgEmpty: 1.12, cgLoad: 3.0, reverse: 6, crashVs: 9, crashV: 9, bounds: 1160 };
+export const FLATBED: TruckSpec = { name: 'Flatbed', emptyMass: 3200, rated: 2400, power: 90000, pull: 24000, brake: 27000, drag: 4.6, wheelbase: 4.4, track: 2.2, lock: 0.62, steerG: 7.5, cgEmpty: 1.12, cgLoad: 3.0, reverse: 6, crashVs: 9, crashV: 9, bounds: 3950 };
 
 /** What the workshop has done to it. */
 export interface TruckTune {

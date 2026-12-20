@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { riverCourse } from '../src/world/river';
 import { STRIP_APRON, STRIP_CUT, forestAt, getHeightField, heightAt } from '../src/world/terrain';
-import { FLATS, HOME, PEAK, PLACE_BY_ID, ROADS, STRIPS, STRIP_BY_ID, WORLD_HALF, depotPoint, keepClear, onStrip, stripAt, stripCoords, stripDistance, stripNamed, stripPoint, stripYaw } from '../src/world/worldData';
+import { BASIN_HALF, FLATS, HOME, PEAK, PLACE_BY_ID, ROADS, STRIPS, STRIP_BY_ID, WORLD_HALF, depotPoint, keepClear, onStrip, stripAt, stripCoords, stripDistance, stripNamed, stripPoint, stripYaw } from '../src/world/worldData';
 import { polylineDist } from '../src/core/math';
 import { HERON } from '../src/vehicle/plane';
 import { trees } from './helpers/pilot';
@@ -56,8 +56,8 @@ describe('terrain', () => {
 describe('strips', () => {
   const hf = getHeightField();
 
-  it('are five, all inside the valley an aeroplane may fly in, home first', () => {
-    expect(STRIPS.map((s) => s.id)).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'kell']);
+  it('are twelve, all inside the country an aeroplane may fly in, home first', () => {
+    expect(STRIPS.map((s) => s.id)).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'kell', 'ashby', 'tarn', 'corrie', 'redwater', 'mesa', 'port', 'skerry']);
     expect(HOME).toBe('airfield');
     for (const s of STRIPS) {
       for (const end of [-1, 1]) {
@@ -116,14 +116,18 @@ describe('strips', () => {
     }
   });
 
-  it('get harder: later ratings are shorter, and need more standing', () => {
-    const byRating = [...STRIPS].sort((a, b) => a.rating - b.rating);
-    for (let i = 1; i < byRating.length; i++) {
-      expect(byRating[i].length).toBeLessThanOrEqual(byRating[i - 1].length);
-      expect(byRating[i].standing).toBeGreaterThanOrEqual(byRating[i - 1].standing);
+  it('get harder: each rating\'s longest is shorter than the last, and in the valley harder ones need more standing', () => {
+    const longest = (r: number): number => Math.max(...STRIPS.filter((s) => s.rating === r).map((s) => s.length));
+    for (let r = 2; r <= 4; r++) expect(longest(r), `rating ${r}`).toBeLessThan(longest(r - 1));
+    const valley = STRIPS.filter((s) => Math.max(Math.abs(s.x), Math.abs(s.z)) < BASIN_HALF).sort((a, b) => a.rating - b.rating);
+    expect(valley).toHaveLength(5);
+    for (let i = 1; i < valley.length; i++) {
+      expect(valley[i].length).toBeLessThanOrEqual(valley[i - 1].length);
+      expect(valley[i].standing).toBeGreaterThanOrEqual(valley[i - 1].standing);
     }
-    expect(STRIP_BY_ID.kell.oneWay).toBe(true);
-    expect(STRIPS.filter((s) => s.oneWay)).toHaveLength(1);
+    // the far country waits on standing, whatever its strips are like
+    for (const s of STRIPS) if (Math.max(Math.abs(s.x), Math.abs(s.z)) >= BASIN_HALF) expect(s.standing, s.id).toBeGreaterThan(1);
+    expect(STRIPS.filter((s) => s.oneWay).map((s) => s.id)).toEqual(['kell', 'corrie']);
   });
 
   it('know where things are on them', () => {

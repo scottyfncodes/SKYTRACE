@@ -7,7 +7,7 @@
  */
 import { clamp, lerp, smoothstep } from '../core/math';
 import { resample } from './roads';
-import { BECK, LAKE, LANDINGS, RIVER_COURSE, type LandingDef, type Pt } from './worldData';
+import { BECK, COAST, ESTUARY, LAKE, LANDINGS, RIVER_COURSE, type LandingDef, type Pt } from './worldData';
 
 /** Half the river's width from bank to bank on an ordinary reach (m). */
 export const HALF_WIDTH = 30;
@@ -22,10 +22,6 @@ const BAR = 0.95;
 /** A bend this tight or tighter has a full bar on its inside (m). */
 const BAR_RADIUS = 115;
 
-/** The Narrows: rock on both sides, half the room and deep. Metres down the river, and how long. */
-export const NARROWS = { s: 550, length: 90, half: 19, depth: 4.4 } as const;
-/** The ford: gravel right across, the shallowest water on the river. */
-export const SHALLOWS = { s: 2725, length: 60, depth: 1.3 } as const;
 
 /** The Beck is a cut: narrow, even, and deep enough. */
 export const BECK_HALF = 18;
@@ -75,9 +71,13 @@ function ease(line: readonly { x: number; z: number }[], reach: number): Pt[] {
   });
 }
 
-function build(pts: readonly Pt[]): RiverPoint[] {
-  // a curve through the points is sharp at each of them: eased, a bend is an arc a boat can hold
-  const line = resample(ease(resample(ease(resample(through(pts), STEP), 3), STEP), 3), STEP);
+type Station = { x: number; z: number; s: number };
+
+/** A smooth line through the points, a station every `STEP` metres: a curve through them, eased so a bend is an arc a boat can hold. */
+const smooth = (pts: readonly Pt[]): Station[] => resample(ease(resample(ease(resample(through(pts), STEP), 3), STEP), 3), STEP);
+
+/** Which way the river runs at each station, and how hard it turns there. */
+function finish(line: readonly Station[]): RiverPoint[] {
   const out = line.map((p, i): RiverPoint => {
     const a = line[Math.max(0, i - 1)];
     const b = line[Math.min(line.length - 1, i + 1)];
@@ -95,8 +95,95 @@ function build(pts: readonly Pt[]): RiverPoint[] {
   return out;
 }
 
-const course = build(RIVER_COURSE);
+const build = (pts: readonly Pt[]): RiverPoint[] => finish(smooth(pts));
+
+/** The nearest point to (x, z) on a run of stations. */
+function onLine(line: readonly Station[], x: number, z: number): { x: number; z: number } {
+  let best = { x: line[0].x, z: line[0].z };
+  let bd = Infinity;
+  for (let i = 0; i < line.length - 1; i++) {
+    const a = line[i];
+    const b = line[i + 1];
+    const dx = b.x - a.x;
+    const dz = b.z - a.z;
+    const t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    const px = a.x + dx * t;
+    const pz = a.z + dz * t;
+    const d = Math.hypot(x - px, z - pz);
+    if (d < bd) {
+      bd = d;
+      best = { x: px, z: pz };
+    }
+  }
+  return best;
+}
+
+/**
+ * The Varrow from the falls to the sea. The reach through the basin was surveyed first, from where it came into the
+ * valley to where it left: it is built exactly as it was, so every bend, bar and pool a boatman learned there is where
+ * it always was. The water above and below is joined on to it out in the country, easing into it over a few stations.
+ */
+function buildRiver(pts: readonly Pt[]): { course: RiverPoint[]; above: number } {
+  const find = (x: number, z: number): number => pts.findIndex((p) => p[0] === x && p[1] === z);
+  const a = find(-1300, -420);
+  const b = find(1298, 880);
+  const core = smooth(pts.slice(a, b + 1));
+  const head = smooth(pts.slice(0, a + 3));
+  const tail = smooth(pts.slice(b - 2));
+  // the joins: this many stations into the surveyed reach, eased over this many either side
+  const SEAM = 6;
+  const EASE_IN = 8;
+  const near = (line: readonly Station[], p: Station): number => line.reduce((bi, q, i) => (Math.hypot(q.x - p.x, q.z - p.z) < Math.hypot(line[bi].x - p.x, line[bi].z - p.z) ? i : bi), 0);
+  const into = core[SEAM];
+  const outOf = core[core.length - 1 - SEAM];
+  const h = near(head, into);
+  const t = near(tail, outOf);
+  const coreStart = core.slice(0, SEAM + 4);
+  const coreEnd = core.slice(core.length - SEAM - 4);
+  const line: { x: number; z: number }[] = [];
+  for (let i = 0; i < h; i++) {
+    const w = clamp((i - (h - EASE_IN)) / EASE_IN, 0, 1);
+    const c = onLine(coreStart, head[i].x, head[i].z);
+    line.push({ x: lerp(head[i].x, c.x, w), z: lerp(head[i].z, c.z, w) });
+  }
+  const first = line.length;
+  for (let i = SEAM; i < core.length - SEAM; i++) line.push(core[i]);
+  const last = line.length - 1;
+  for (let i = t + 1; i < tail.length; i++) {
+    const w = clamp((i - t - 1) / EASE_IN, 0, 1);
+    const c = onLine(coreEnd, tail[i].x, tail[i].z);
+    line.push({ x: lerp(c.x, tail[i].x, w), z: lerp(c.z, tail[i].z, w) });
+  }
+  // metres down: measured along the line, and through the surveyed reach exactly as surveyed
+  const out: Station[] = [];
+  let run = 0;
+  for (let i = 0; i < line.length; i++) {
+    if (i > 0) run += i > first && i <= last ? core[SEAM + i - first].s - core[SEAM + i - first - 1].s : Math.hypot(line[i].x - line[i - 1].x, line[i].z - line[i - 1].z);
+    out.push({ x: line[i].x, z: line[i].z, s: run });
+  }
+  // where the survey's own zero falls on the whole river
+  return { course: finish(out), above: out[first].s - core[SEAM].s };
+}
+
+const river = buildRiver(RIVER_COURSE);
+const course = river.course;
 const beck = build(BECK);
+
+/** The station nearest a point (a plain walk: used before the lookups below are ready). */
+const stationNear = (line: readonly RiverPoint[], x: number, z: number): RiverPoint => line.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a));
+/** How much river runs above where the basin's survey started, where the Varrow came into the valley. */
+const ABOVE = river.above;
+/** Metres down the river from the top, for a mark the basin's survey made. */
+export const basinMile = (s: number): number => s + ABOVE;
+
+/** The Narrows: rock on both sides, half the room and deep. Metres down the river, and how long. */
+export const NARROWS = { s: basinMile(550), length: 90, half: 19, depth: 4.4 } as const;
+/** The ford: gravel right across, the shallowest water on the river. */
+export const SHALLOWS = { s: basinMile(2725), length: 60, depth: 1.3 } as const;
+/** Where the river runs out into the estuary, and where the estuary meets the sea. */
+export const ESTUARY_S = { from: stationNear(course, ...ESTUARY.from).s, mouth: stationNear(course, ...ESTUARY.mouth).s } as const;
+/** The estuary opens to this half width by the mouth, and the channel beyond is buoyed this wide (m). */
+const ESTUARY_HALF = 64;
 
 /** The river from top to bottom, a station every ten metres. */
 export const riverCourse = (): readonly RiverPoint[] => course;
@@ -172,9 +259,23 @@ function nearestOn(line: readonly RiverPoint[], x: number, z: number, reach: num
 export const riverAt = (x: number, z: number, reach = 120): RiverHit | null => nearestOn(course, x, z, reach);
 export const beckAt = (x: number, z: number, reach = 90): RiverHit | null => nearestOn(beck, x, z, reach);
 
+/** Where `s` metres down the river falls among its stations: a station's index, and how far on to the next. */
+function stationAt(s: number): number {
+  let lo = 0;
+  let hi = course.length - 1;
+  if (s <= course[0].s) return 0;
+  if (s >= course[hi].s) return hi - 0.001;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (course[mid].s <= s) lo = mid;
+    else hi = mid;
+  }
+  return lo + (s - course[lo].s) / (course[hi].s - course[lo].s);
+}
+
 /** The point `s` metres down the river and `d` metres left of the middle of it. */
 export function riverPoint(s: number, d = 0): { x: number; z: number; tx: number; tz: number } {
-  const f = clamp(s / STEP, 0, course.length - 1.001);
+  const f = clamp(stationAt(s), 0, course.length - 1.001);
   const i = Math.floor(f);
   const a = course[i];
   const b = course[i + 1];
@@ -188,7 +289,7 @@ export function riverPoint(s: number, d = 0): { x: number; z: number; tx: number
 const bump = (s: number, f: { s: number; length: number }, ease: number): number => smoothstep(f.length / 2 + ease, f.length / 2, Math.abs(s - f.s));
 
 /** Half the river's width `s` metres down it (m). */
-export const halfWidth = (s: number): number => lerp(HALF_WIDTH, NARROWS.half, bump(s, NARROWS, 40));
+export const halfWidth = (s: number): number => lerp(lerp(HALF_WIDTH, NARROWS.half, bump(s, NARROWS, 40)), ESTUARY_HALF, smoothstep(ESTUARY_S.from, ESTUARY_S.mouth, s));
 
 /**
  * How deep the river is cut at a point across it (m below the ordinary level,
@@ -295,11 +396,12 @@ export const streamSpeed = (level: number): number => 1 + 1.1 * clamp(level + 0.
 export function streamAt(x: number, z: number, level: number, depth: number): { x: number; z: number } {
   if (depth <= 0) return { x: 0, z: 0 };
   const deep = clamp(depth / 2.4, 0, 1) ** 0.6;
-  const r = riverAt(x, z, HALF_WIDTH + 6);
+  const r = riverAt(x, z, ESTUARY_HALF + 6);
   if (r) {
     const half = halfWidth(r.s);
     if (Math.abs(r.d) <= half + 4) {
-      const v = streamSpeed(level) * (HALF_WIDTH / half) * deep;
+      // the stream spends itself in the estuary: past the mouth the sea is slack
+      const v = streamSpeed(level) * (HALF_WIDTH / half) * deep * smoothstep(ESTUARY_S.mouth + 120, ESTUARY_S.mouth - 60, r.s);
       return { x: r.tx * v, z: r.tz * v };
     }
   }
@@ -311,15 +413,41 @@ export function streamAt(x: number, z: number, level: number, depth: number): { 
   return { x: 0, z: 0 };
 }
 
-/** Is this open water, where the wind has room to raise a chop? Only the lake is. */
-export const openWater = (x: number, z: number): boolean => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 20;
+/** Is this out on the lake? */
+export const onLake = (x: number, z: number): boolean => Math.hypot(x - LAKE.x, z - LAKE.z) < LAKE.r + 20;
+
+/** How far a point is from the coast (m): positive out to sea, negative inland. */
+export function coastDist(x: number, z: number): number {
+  let best = Infinity;
+  let side = 1;
+  for (let i = 0; i < COAST.length - 1; i++) {
+    const [ax, az] = COAST[i];
+    const dx = COAST[i + 1][0] - ax;
+    const dz = COAST[i + 1][1] - az;
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+    const d = Math.hypot(x - (ax + dx * t), z - (az + dz * t));
+    if (d < best) {
+      best = d;
+      // the coast runs from the south edge north-east: the sea is on its right
+      side = (x - ax) * dz - (z - az) * dx < 0 ? 1 : -1;
+    }
+  }
+  return best * side;
+}
+
+/** Is this out at sea, past the estuary mouth? */
+export const atSea = (x: number, z: number): boolean => coastDist(x, z) > 0;
+/** Is this open water, where the wind has room to raise a chop? The lake is, and the sea more so. */
+export const openWater = (x: number, z: number): boolean => onLake(x, z) || atSea(x, z);
+/** How much room the wind has to raise a chop here: a ripple under the river banks, a chop on the lake, a sea outside. */
+export const exposure = (x: number, z: number): number => (atSea(x, z) ? 1.6 : onLake(x, z) ? 1 : 0.3);
 
 /**
  * The span of the road bridge a boat goes through: how far down the river
  * it stands, and where the middle of the opening is across it (m, as
  * `riverAt` measures `d`). One pier stands almost in mid-stream.
  */
-export const SPAN = { s: 2051, d: 7, length: 20 } as const;
+export const SPAN = { s: basinMile(2051), d: 7, length: 20 } as const;
 
 /** Where the deep water runs at each station: metres left of the middle of the river. */
 const thalweg: number[] = (() => {
@@ -384,7 +512,7 @@ export function passageFrom(x: number, z: number, b: LandingDef): { x: number; z
     const dir = to >= from ? 1 : -1;
     // join and leave the deep water a boat length or two along, not square across the stream
     for (let s = from + dir * 30; dir * (to - dir * 30 - s) >= 0; s += dir * STEP) {
-      const i = clamp(Math.round(s / STEP), 0, course.length - 1);
+      const i = clamp(Math.round(stationAt(s)), 0, course.length - 1);
       const p = course[i];
       out.push({ x: p.x + p.tz * thalweg[i], z: p.z - p.tx * thalweg[i] });
     }
@@ -392,7 +520,7 @@ export function passageFrom(x: number, z: number, b: LandingDef): { x: number; z
   const cut = (from: number, down: boolean): void => {
     for (let i = from; down ? i < beck.length : i >= 0; i += down ? 1 : -1) out.push({ x: beck[i].x, z: beck[i].z });
   };
-  const lake = openWater(x, z);
+  const lake = onLake(x, z);
   const r = lake ? null : riverAt(x, z, HALF_WIDTH + 20);
   const k = lake ? null : beckAt(x, z, BECK_HALF + 20);
   const i = k ? clamp(Math.round(k.s / STEP), 0, beck.length - 1) : 0;

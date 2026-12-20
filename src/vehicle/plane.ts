@@ -49,7 +49,7 @@ export interface PlaneSpec {
   bounds: number;
 }
 
-export const HERON: PlaneSpec = { name: 'Heron', emptyMass: 700, stall: 14, thrust: 3.4, vT: 120, kp: 0.00078, ki: 110, idleDrag: 1.05, maxRoll: 1.0, maxPitch: 0.5, rollRate: 2.6, pitchRate: 1.7, turnGain: 1.05, steer: 0.95, crashVs: 6.5, ceiling: 760, bounds: 1160 };
+export const HERON: PlaneSpec = { name: 'Heron', emptyMass: 700, stall: 14, thrust: 3.4, vT: 120, kp: 0.00078, ki: 110, idleDrag: 1.05, maxRoll: 1.0, maxPitch: 0.5, rollRate: 2.6, pitchRate: 1.7, turnGain: 1.05, steer: 0.95, crashVs: 6.5, ceiling: 760, bounds: 3900 };
 
 /** What the workshop has done to it (1: as built). */
 export interface Tune {

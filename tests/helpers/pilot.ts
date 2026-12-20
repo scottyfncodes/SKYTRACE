@@ -79,8 +79,16 @@ export function flyLeg(from: StripId, to: StripId, o: LegOptions = {}): LegResul
   const aim = { x: B.x - dx * aimAlong, z: B.z - dz * aimAlong, y: B.alt - B.slope * dir * aimAlong };
   // the gate: where the approach begins, as far out as the valley allows
   let out = 520;
-  while (out > 200 && Math.max(Math.abs(aim.x - dx * out), Math.abs(aim.z - dz * out)) > HERON.bounds - 80) out -= 20;
+  // and no further out than the ground under the slope lets it reach: a gate behind a hill is no gate
+  const blocked = (o: number): boolean => {
+    for (let k = 100; k <= o; k += 20) if (height(aim.x - dx * k, aim.z - dz * k) > aim.y + k * SLOPE + 5) return true;
+    return false;
+  };
+  while (out > 200 && (Math.max(Math.abs(aim.x - dx * out), Math.abs(aim.z - dz * out)) > HERON.bounds - 80 || blocked(out))) out -= 20;
   const gate = { x: aim.x - dx * out, z: aim.z - dz * out };
+  // coming at the gate from well off the runway's line, join that line further out first, as a pilot would
+  const join = { x: gate.x - dx * 350, z: gate.z - dz * 350 };
+  let joined = false;
   // high enough to clear everything between here and the gate
   let top = 0;
   for (let k = 0; k <= 40; k++) top = Math.max(top, height(start.x + ((gate.x - start.x) * k) / 40, start.z + ((gate.z - start.z) * k) / 40));
@@ -111,11 +119,16 @@ export function flyLeg(from: StripId, to: StripId, o: LegOptions = {}): LegResul
       // climb straight ahead until clear, then turn for the gate; come down to gate height as it nears
       const gateY = aim.y + out * SLOPE + GEAR;
       const wantY = phase === 'climb' ? cruise : Math.max(gateY, Math.min(cruise, gateY + (dGate - 250) * 0.12));
-      const bearing = Math.atan2(-(gate.x - p.x), -(gate.z - p.z));
+      if (!joined && phase === 'cruise') {
+        const across = Math.abs(wrapAngle(Math.atan2(-(gate.x - p.x), -(gate.z - p.z)) - rwyYaw));
+        joined = across < 0.7 || Math.hypot(join.x - p.x, join.z - p.z) < 180;
+      }
+      const to = joined || phase === 'climb' ? gate : join;
+      const bearing = Math.atan2(-(to.x - p.x), -(to.z - p.z));
       const slow = p.speed < v.stall * 1.3;
       const vy = clamp((wantY - p.y) * 0.5, -4, slow ? 0.5 : 4);
       // slow down before the gate, not on the way down from it
-      const near = phase === 'cruise' && dGate < 420;
+      const near = phase === 'cruise' && dGate < 800;
       const throttle = near ? clamp(0.35 + (v.stall * 1.45 - p.speed) * 0.3, 0, 1) : wantY < p.y - 10 ? 0.25 : 1;
       inp = { ...inp, roll: p.agl > 25 ? track(bearing) : 0, pitch: climbAt(vy), throttle };
       if (phase === 'climb' && p.agl > 40) phase = 'cruise';

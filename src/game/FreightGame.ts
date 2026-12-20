@@ -42,7 +42,7 @@ import { buildLandings, type LandingView } from '../world/landingsView';
 import { buildProps, updateProps, type WorldProps } from '../world/props';
 import { treeTop } from '../world/plants';
 import { Rain } from '../world/rain';
-import { BEACH_GRADE, OFFING, landingAt, openWater, passage, passageFrom, wayLength } from '../world/river';
+import { BEACH_GRADE, OFFING, atSea, landingAt, openWater, passage, passageFrom, wayLength } from '../world/river';
 import type { RoadNetwork, Station } from '../world/roads';
 import { buildRoads, buildYards, type YardView } from '../world/roadsView';
 import { createScene, type SceneBundle } from '../world/scene';
@@ -460,7 +460,7 @@ export class FreightGame {
     const wind = meanWind(this.sky);
     this.waterEnv = waterEnv(this.height, this.roads, this.level, wind);
     this.bundle.water.setLevel(this.level);
-    this.bundle.water.setSky(wetness(this.sky), chopHeight(wind.speed, true));
+    this.bundle.water.setSky(wetness(this.sky), chopHeight(wind.speed, 1));
   }
 
   /** The scow lying on a beach with her ramp down, as she is while she loads. */
@@ -900,7 +900,7 @@ export class FreightGame {
     }
 
     if (!p.onGround && p.stall > 0.5 && p.agl > 2) this.hud.notify('Too slow: nose down', true, 0.35, 3);
-    else if (p.boundaryWarning) this.hud.notify('Edge of the valley', false, 0.5);
+    else if (p.boundaryWarning) this.hud.notify('Edge of the map', false, 0.5);
 
     this.audio.fly({ throttle: p.throttle, speed: p.speed, rolling: p.onGround ? Math.abs(p.gs) : 0, rough: p.onGround ? this.env.ground(p.x, p.z).rough : 0, stall: p.onGround ? 0 : p.stall });
     this.arrive(dt);
@@ -1503,7 +1503,7 @@ export class FreightGame {
       const run = Math.hypot(st.x, st.z);
       // the bends allow so much through the water: over the ground it is that and what the stream gives or takes
       const set = -st.x * Math.sin(b.yaw) - st.z * Math.cos(b.yaw);
-      const word = openWater(b.x, b.z) ? `Lake ${chopWord(this.waterEnv.chop(b.x, b.z)).toLowerCase()}` : run > 0.3 ? `Stream ${kmh(run)}` : 'Slack water';
+      const word = openWater(b.x, b.z) ? `${atSea(b.x, b.z) ? 'Sea' : 'Lake'} ${chopWord(this.waterEnv.chop(b.x, b.z)).toLowerCase()}` : run > 0.3 ? `Stream ${kmh(run)}` : 'Slack water';
       const water = { speed: b.made, limit: this.bendLimit + set, keel: b.keel, list: b.roll / SCOW.capsize, word, beach: this.left < 170 && !!t?.landing };
       return { ...base, at: b, air: null, road: null, water, bearing: this.bearing, route: this.course, lever: this.input.touchThrottle ?? telegraphToLever(b.lever), band: WATER_BAND, braking: b.lever < -0.02 };
     }

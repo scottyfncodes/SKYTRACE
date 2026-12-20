@@ -129,8 +129,11 @@ describe('the board', () => {
 
   it('opens the inn from the first day, the mine and the farm with the sawmill, the camp with the shoulder', () => {
     expect(openPlaces(1)).toEqual(['airfield', 'quarry', 'sands', 'village', 'inn']);
-    expect(openPlaces(2)).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'village', 'mine', 'inn', 'lowmoor']);
+    expect(openPlaces(2)).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'ashby', 'port', 'village', 'mine', 'inn', 'lowmoor', 'forcefoot']);
     expect(openPlaces(3)).toContain('birk');
+    expect(openPlaces(3)).toContain('redwater');
+    expect(openPlaces(4)).not.toContain('corrie');
+    expect(openPlaces(5)).toContain('corrie');
   });
 
   it('opens the harder strips with standing', () => {
@@ -162,7 +165,11 @@ describe('by air, by road, by water, or by more than one', () => {
     expect(servedBy('inn')).toEqual(['truck', 'scow']);
     expect(servedBy('lowmoor')).toEqual(['scow']);
     expect(servedBy('birk')).toEqual(['scow']);
-    expect(INTERCHANGES).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'inn']);
+    expect(servedBy('port')).toEqual(['heron', 'truck', 'scow']);
+    expect(servedBy('skerry')).toEqual(['heron', 'scow']);
+    expect(servedBy('forcefoot')).toEqual(['truck', 'scow']);
+    expect(servedBy('corrie')).toEqual(['heron']);
+    expect(INTERCHANGES).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'ashby', 'tarn', 'redwater', 'port', 'skerry', 'inn', 'forcefoot']);
   });
 
   it('knows which of them can take a load the whole way', () => {
