@@ -7,6 +7,7 @@
  */
 import { clamp, wrapAngle } from '../core/math';
 import { RUINED, cells, itemAt, trimState, type HoldSpec, type Item } from '../freight/cargo';
+import { DUSK, hhmm } from '../freight/day';
 import { compass, kmh, type Wind } from '../freight/weather';
 import { LANDINGS, PLACES, STRIPS, WORLD_HALF, type PlaceId } from '../world/worldData';
 import { cgOffset } from './board';
@@ -42,6 +43,8 @@ export interface HudModel {
   /** The second line of the destination plate, and whether a tip is running out. */
   info: string;
   hurry: boolean;
+  /** The time of day (minutes after midnight). */
+  clock: number;
   wind: Wind;
   hold: HoldSpec;
   items: readonly Item[];
@@ -146,6 +149,10 @@ export class Hud {
       document.querySelector('.inst-height')!.classList.remove('warn', 'hard');
       c.forget('keel-tone', 'safe', 'height', 'lean-tone');
     });
+
+    // the time, in the colour of a warning once the light is short
+    c.set('clock', hhmm(m.clock), (v) => ($('hud-clock').textContent = v));
+    c.set('clock-late', DUSK - m.clock <= 60 ? '1' : '', (v) => $('hud-clock').classList.toggle('late', !!v));
 
     // destination plate
     const t = m.target;

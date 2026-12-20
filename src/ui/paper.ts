@@ -1,9 +1,9 @@
 /**
- * The paperwork: a delivery receipt or a wreck report, as a slip of paper
- * with a rubber stamp on it.
+ * The paperwork: a delivery receipt, a wreck report, or the day's ledger, as
+ * a slip of paper with a rubber stamp on it.
  */
 import { standingOf, standingTitle, toNextStanding, type Company } from '../freight/company';
-import { WRECK_WORDS, gradeWords, type Bill, type Line, type Receipt } from '../freight/ledger';
+import { WRECK_WORDS, gradeWords, type Bill, type DayLedger, type Line, type Receipt } from '../freight/ledger';
 import { PLACE_BY_ID } from '../world/worldData';
 import { $, esc, money } from './dom';
 
@@ -13,7 +13,8 @@ function lines(rows: readonly Line[]): string {
 
 function stamp(text: string, sub: string, tone: 'good' | 'bad' | ''): void {
   const el = $('p-stamp');
-  el.className = `stamp ${tone}`;
+  // (a long stamp is cut smaller where the slip is narrow, so the total beside it stays readable)
+  el.className = `stamp ${tone}${text.length > 9 ? ' long' : ''}`;
   el.innerHTML = `${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}`;
   // restart the animation: the stamp comes down once the slip is in front of you
   void el.offsetWidth;
@@ -66,5 +67,21 @@ export function showBill(b: Bill, c: Company): void {
   $('p-standing').textContent = c.cash < 0 ? `The outfit is ${money(-c.cash)} in the red. Deliveries pay it down.` : standingLine(c);
   $('p-opened').hidden = true;
   $('p-ok').textContent = `Back to ${PLACE_BY_ID[c.at].name}`;
+  $('paper').hidden = false;
+}
+
+/** The day added up. `tomorrow`: the outlook for the day that follows it. */
+export function showLedger(l: DayLedger, c: Company, tomorrow: string): void {
+  $('p-kind').textContent = 'Ledger';
+  $('p-title').textContent = `Day ${l.day}`;
+  const hand = c.cash < 0 ? `${money(-c.cash)} in the red` : `${money(c.cash)} in hand`;
+  $('p-sub').textContent = l.legs ? `Closed with ${hand}` : `Nothing left the yard. ${hand}`;
+  $('p-lines').innerHTML = lines(l.lines);
+  total(l.net >= 0 ? 'Made' : 'Lost', l.net);
+  $('p-stamp').hidden = false;
+  stamp(l.best ? 'Best day yet' : l.net > 0 ? 'In the black' : 'In the red', '', l.net > 0 ? 'good' : 'bad');
+  $('p-standing').textContent = `Tomorrow: ${tomorrow}`;
+  $('p-opened').hidden = true;
+  $('p-ok').textContent = `Start day ${c.day}`;
   $('paper').hidden = false;
 }

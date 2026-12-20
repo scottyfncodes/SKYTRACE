@@ -4,6 +4,7 @@
  * everything else in the valley.
  */
 import * as THREE from 'three';
+import { Lamps } from './lamps';
 import { GEAR, type PlaneState } from './plane';
 
 const CREAM = 0xefe6cf;
@@ -76,6 +77,7 @@ export class HeronMesh {
   private readonly prop = new THREE.Group();
   private readonly disc: THREE.Mesh;
   private readonly wheels: THREE.Mesh[] = [];
+  private readonly lamps = new Lamps();
   private spin = 0;
 
   constructor() {
@@ -130,6 +132,12 @@ export class HeronMesh {
       body.add(strut(new THREE.Vector3(side * 0.62, -0.42, -0.35), new THREE.Vector3(side * 2.9, wingY - 0.08, -0.5), 0.05, DARK));
     }
 
+    // navigation lamps: red on the port tip, green on the starboard, white at the tail, a landing lamp under the nose
+    this.lamps.add(body, 0.2, 0.26, 0.5, 0xc23a22, -5.7, wingY, wingZ - 0.2);
+    this.lamps.add(body, 0.2, 0.26, 0.5, 0x2f8a4c, 5.7, wingY, wingZ - 0.2);
+    this.lamps.add(body, 0.16, 0.16, 0.12, 0xf4e9b8, 0, 0.36, 4.4);
+    this.lamps.add(body, 0.22, 0.12, 0.06, 0xf4e9b8, 0, -0.3, -3.47);
+
     // tail: plane and fin
     body.add(slab(3.7, 0.1, 1.0, CREAM, 0, 0.36, 3.85));
     const fin = new THREE.Shape();
@@ -175,6 +183,11 @@ export class HeronMesh {
 
     this.group.add(body);
     this.group.rotation.order = 'YXZ';
+  }
+
+  /** `night`: 0 in daylight to 1 in the dark. */
+  setLamps(night: number): void {
+    this.lamps.set(night);
   }
 
   sync(p: PlaneState, dt: number): void {

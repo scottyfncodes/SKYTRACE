@@ -401,6 +401,21 @@ button:focus-visible,
 .facts dd.neg {
   color: var(--red);
 }
+.facts dd.late {
+  color: var(--amber);
+}
+/* how much of the working day has gone: ink for what is spent, the rule for what is left */
+.daybar {
+  display: block;
+  height: 3px;
+  margin-top: 2px;
+  background: var(--rule);
+}
+.daybar i {
+  display: block;
+  height: 100%;
+  background: var(--ink);
+}
 .sheet-body {
   flex: 1;
   min-height: 0;
@@ -428,6 +443,9 @@ button:focus-visible,
 .col-head .btn.quiet {
   min-height: 44px;
   margin: -8px 0;
+}
+.offers .col-head h3 {
+  margin-right: auto;
 }
 .col-head .typed {
   font-weight: 700;
@@ -1269,6 +1287,22 @@ button:focus-visible,
   background: rgba(23, 27, 30, 0.82);
   font-variant-numeric: tabular-nums;
 }
+.hud-side {
+  display: grid;
+  gap: var(--s1);
+  justify-items: stretch;
+}
+.hud-clock {
+  padding: 5px 0 4px;
+  font: 700 13px/1 var(--f-label);
+  letter-spacing: 0.04em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+}
+.hud-clock.late {
+  color: var(--signal);
+}
 .pause {
   width: 48px;
   height: 48px;
@@ -1733,6 +1767,10 @@ button:focus-visible,
   }
 }
 @media (max-height: 380px) {
+  .hold {
+    --row: 46px;
+    grid-auto-rows: 42px;
+  }
   .hold.bed {
     --row: 34px;
     grid-auto-rows: 30px;
@@ -1740,13 +1778,35 @@ button:focus-visible,
 }
 @media (max-width: 760px) and (orientation: landscape) {
   .sheet-head {
-    gap: var(--s3);
+    gap: var(--s2);
+  }
+  .facts .pre {
+    display: none;
+  }
+  /* a label and its figure each stay whole: if they will not share a line, the figure takes the next */
+  .run-head {
+    flex-wrap: wrap;
+  }
+  .run-head span,
+  .col-head .typed {
+    white-space: nowrap;
   }
   .where h2 {
     font-size: 19px;
   }
   .facts {
-    gap: var(--s3);
+    gap: var(--s2);
+  }
+  /* the place's name is the heading: the figures give way to it */
+  .facts dt {
+    font-size: 11px;
+    letter-spacing: 0.06em;
+  }
+  .facts dd {
+    font-size: 13px;
+  }
+  .facts .unit {
+    display: none;
   }
   .hold {
     grid-template-columns: repeat(2, 58px);
@@ -1775,6 +1835,10 @@ button:focus-visible,
   }
 }
 @media (orientation: portrait) {
+  .stamp.long {
+    font-size: 18px;
+    left: 30%;
+  }
   .title {
     align-items: flex-end;
     background: linear-gradient(0deg, rgba(16, 20, 22, 0.6), rgba(16, 20, 22, 0) 70%);
@@ -1962,6 +2026,14 @@ button:focus-visible,
   }
 }
 @media (max-width: 760px) and (orientation: landscape) {
+  /* three on the switch and the weight beside it: both give a little */
+  .col-head .seg button {
+    min-width: 0;
+    padding: 0 var(--s2);
+  }
+  .col-head .seg:not([hidden]) ~ .typed {
+    font-size: 12px;
+  }
   .hold.deck {
     grid-template-columns: repeat(3, 42px);
   }

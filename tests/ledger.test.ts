@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../src/freight/cargo';
-import { START_CASH, newCompany, standingOf } from '../src/freight/company';
-import { CHAIN_MAX, FUEL, GRADE, GRADE_ROAD, GRADE_WATER, GREASER_BONUS, LOSS, REBUILD, RECOVERY, RIGHTING, ROAD_FUEL, SALVAGE, TOW, WATER_FUEL, WRECK_WORDS, beachGradeOf, chainBonus, gradeOf, gradeWords, loseLoad, settle, settleRoad, settleWater, stopGradeOf, tow, worth, wreck, type FlightLog } from '../src/freight/ledger';
+import { START_CASH, newCompany, noTally, standingOf } from '../src/freight/company';
+import { DAWN, KEEP } from '../src/freight/day';
+import { CHAIN_MAX, FUEL, GRADE, closeDay, GRADE_ROAD, GRADE_WATER, GREASER_BONUS, LOSS, REBUILD, RECOVERY, RIGHTING, ROAD_FUEL, SALVAGE, TOW, WATER_FUEL, WRECK_WORDS, beachGradeOf, chainBonus, gradeOf, gradeWords, loseLoad, settle, settleRoad, settleWater, stopGradeOf, tow, worth, wreck, type FlightLog } from '../src/freight/ledger';
 
 let id = 1;
 const load = (over: Partial<Item> = {}): Item => ({ id: id++, name: 'Crate', trait: 'rigid', mass: 100, to: 'quarry', from: 'airfield', pay: 100, rush: 0, age: 60, cell: id % 6, strapped: true, condition: 1, slide: 0, slideV: 0, sway: 0, swayV: 0, slosh: 0, sloshV: 0, stress: 0, ...over });
@@ -302,5 +303,100 @@ describe('a tow', () => {
     expect(c.cash).toBe(START_CASH - TOW);
     expect(c.items).toHaveLength(1);
     expect(c.streak).toBe(2);
+  });
+});
+
+describe('the ledger at dusk', () => {
+  it('keeps a tally of the day as the paperwork is written', () => {
+    const c = newCompany();
+    c.items = [load({ pay: 200 }), load({ pay: 80, condition: 0.5 })];
+    loseLoad(c, { name: 'Timber', pay: 60 });
+    c.wear = 12;
+    const r = settle(c, flight({ worst: { vs: 0.3, side: 0 } }), 'quarry');
+    const fuel = Math.round(60 * FUEL);
+    expect(c.today).toEqual({ legs: 1, loads: 2, freight: 200 + 40 + 240 * GREASER_BONUS, fuel, repairs: 12, lost: 60 * LOSS, wrecks: 0 });
+    // the tally is the receipt, sorted by kind
+    expect(c.today.freight - c.today.fuel - c.today.repairs - c.today.lost).toBe(r.total);
+  });
+
+  it('counts a wreck as a leg, its lost freight, and what it cost to put right', () => {
+    const c = newCompany();
+    c.items = [load({ pay: 100 })];
+    const bill = wreck(c, 'trees');
+    expect(c.today).toEqual({ ...noTally(), legs: 1, lost: 100 * LOSS, wrecks: RECOVERY + REBUILD });
+    expect(-c.today.lost - c.today.wrecks).toBe(bill.total);
+    tow(c);
+    expect(c.today.wrecks).toBe(RECOVERY + REBUILD + TOW);
+    expect(c.today.legs).toBe(2);
+  });
+
+  it('adds the day up, charges its keep, and turns to the next dawn', () => {
+    const c = newCompany();
+    c.clock = 17 * 60;
+    c.items = [load({ pay: 300 })];
+    settle(c, flight(), 'quarry');
+    c.taken = [0, 2];
+    const cash = c.cash;
+    const visits = { ...c.visits };
+    const l = closeDay(c);
+    const fuel = Math.round(60 * FUEL);
+    expect(l.lines).toEqual([
+      { label: 'Freight', note: '1 load, 1 leg', amount: 300 },
+      { label: 'Fuel', amount: -fuel },
+      { label: 'Yard and wages', note: 'Every day', amount: -KEEP },
+    ]);
+    expect(l).toMatchObject({ day: 1, legs: 1, loads: 1, net: 300 - fuel - KEEP });
+    // only the keep is new money out: the rest was paid on its own paper
+    expect(c.cash).toBe(cash - KEEP);
+    expect(c.day).toBe(2);
+    expect(c.clock).toBe(DAWN);
+    expect(c.today).toEqual(noTally());
+    // every board in the valley is fresh by morning
+    for (const [id, n] of Object.entries(visits)) expect(c.visits[id as keyof typeof visits]).toBe(n + 1);
+    expect(c.taken).toEqual([]);
+    expect(c.at).toBe('quarry');
+  });
+
+  it('names every kind of cost that was paid, and only those', () => {
+    const c = newCompany();
+    c.items = [load({ pay: 100 })];
+    wreck(c, 'trees');
+    c.items = [load({ pay: 200 })];
+    c.wear = 20;
+    settle(c, flight(), 'quarry');
+    const l = closeDay(c);
+    expect(l.lines.map((x) => x.label)).toEqual(['Freight', 'Fuel', 'Repairs', 'Freight lost', 'Wrecks and tows', 'Yard and wages']);
+    expect(l.net).toBe(l.lines.reduce((a, x) => a + x.amount, 0));
+    expect(l.net).toBeLessThan(0);
+    expect(l.best).toBe(false);
+  });
+
+  it('still charges the keep on a day nothing moved', () => {
+    const c = newCompany();
+    const l = closeDay(c);
+    expect(l.lines).toEqual([
+      { label: 'Freight', note: 'Nothing carried', amount: 0 },
+      { label: 'Yard and wages', note: 'Every day', amount: -KEEP },
+    ]);
+    expect(l.net).toBe(-KEEP);
+    expect(c.cash).toBe(START_CASH - KEEP);
+  });
+
+  it('remembers the best day, and says so when one beats it', () => {
+    const c = newCompany();
+    const earn = (pay: number): ReturnType<typeof closeDay> => {
+      c.items = [load({ pay })];
+      settle(c, flight(), 'quarry');
+      return closeDay(c);
+    };
+    // a first day has nothing to beat
+    const first = earn(300);
+    expect(first.best).toBe(false);
+    expect(c.bestDay).toBe(first.net);
+    expect(earn(200).best).toBe(false);
+    expect(c.bestDay).toBe(first.net);
+    const third = earn(500);
+    expect(third.best).toBe(true);
+    expect(c.bestDay).toBe(third.net);
   });
 });

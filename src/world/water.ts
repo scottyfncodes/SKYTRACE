@@ -20,6 +20,8 @@ export interface Water {
   setLevel(level: number): void;
   /** `overcast` 0..1 takes the light off it; `chop` is the height of the waves on open water (m). */
   setSky(overcast: number, chop: number): void;
+  /** How much of the day's light is on it, 1 at noon: water is only as bright as its sky. */
+  setLight(k: number): void;
   update(t: number): void;
 }
 
@@ -88,6 +90,8 @@ export function buildWater(hf: HeightField): Water {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = 'water';
   const u = mat.uniforms;
+  let cloud = 1;
+  let hour = 1;
   return {
     mesh,
     setLevel: (level) => {
@@ -95,8 +99,13 @@ export function buildWater(hf: HeightField): Water {
       u.level.value = level;
     },
     setSky: (overcast, chop) => {
-      u.light.value = 1 - 0.34 * clamp(overcast, 0, 1);
+      cloud = 1 - 0.34 * clamp(overcast, 0, 1);
+      u.light.value = cloud * hour;
       u.chop.value = chop;
+    },
+    setLight: (k) => {
+      hour = k;
+      u.light.value = cloud * hour;
     },
     update: (t) => {
       u.t.value = t;
@@ -173,6 +182,11 @@ export class Foam {
 
   clear(): void {
     for (const f of this.flecks) f.life = 0;
+  }
+
+  /** Foam is no whiter than the light on it. */
+  setLight(k: number): void {
+    (this.mesh.material as THREE.MeshBasicMaterial).color.setScalar(k);
   }
 
   update(dt: number, level: number, stream: (x: number, z: number) => { x: number; z: number }): void {

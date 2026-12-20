@@ -6,9 +6,10 @@
  */
 import { headingDeg } from '../core/math';
 import { TRAIT, cells, itemAt, payload, strapsUsed, trimOf, trimState, trimWords, type HoldSpec, type Item } from '../freight/cargo';
-import { UPGRADES, VEHICLE_NAME, boatTuneOf, canSwitch, holdOf, nextUpgrade, shedAt, standingOf, standingTitle, toNextStanding, truckTuneOf, tuneOf, type Company, type UpgradeId } from '../freight/company';
+import { UPGRADES, VEHICLE_NAME, boatTuneOf, canSwitch, holdOf, nextUpgrade, shedAt, standingOf, standingTitle, truckTuneOf, tuneOf, type Company, type UpgradeId } from '../freight/company';
+import { DUSK, canLeave, dayShare, eta, forecast, hhmm } from '../freight/day';
 import { SURFACE, SURFACE_WORD, departure, groundWord } from '../freight/field';
-import { directWays, distance, firstStop, journey, nextStop, roadStop, serves, wayDistance, type Vehicle } from '../freight/jobs';
+import { directWays, distance, fairRun, firstStop, journey, nextStop, roadStop, serves, wayDistance, type Vehicle } from '../freight/jobs';
 import { sound, waterEnv } from '../freight/pilotage';
 import { stretches, survey } from '../freight/route';
 import { chopWord, compass, kmh, levelWord, meanWind, rainWord, wetness, windWords, type Sky } from '../freight/weather';
@@ -219,11 +220,20 @@ export function renderBoard(m: BoardModel): void {
   $('b-strip').textContent = p.name;
   $('b-note').textContent = scow ? `${p.landing!.note}.` : truck || !p.strip ? `${p.road}.` : `${SURFACE_WORD[p.strip.surface]}, ${p.strip.length} m. ${p.strip.note}.`;
   // the full wording where the header has room for it, the figure alone where it has not
-  $('b-wind').innerHTML = `<span class="w-long">${windWords(m.sky)}</span><span class="w-short">${windWords(m.sky, true)}</span>`;
+  // (and on the narrowest header the unit goes too: the place's name comes before it)
+  $('b-wind').innerHTML = `<span class="w-long">${windWords(m.sky)}</span><span class="w-short">${windWords(m.sky, true).replace(/ km\/h(, gusting)?/, '<span class="unit">$&</span>')}</span>`;
   $('b-sky').textContent = rainWord(m.sky) || (m.sky.haze > 0.3 ? 'Haze' : 'Dry');
-  const togo = toNextStanding(c);
-  $('b-standing-lab').textContent = togo > 0 ? `Standing, ${togo} to go` : 'Standing';
-  $('b-standing').textContent = standingTitle(level);
+  // the day, how much of it is left, and what the sky will do with the rest
+  const coming = forecast(c.day, c.clock, c.legs);
+  // (said in full where there is room: "Sky, rain by 12:00" over "Dry"; the forecast alone where there is not)
+  $('b-sky-lab').innerHTML = coming ? `<span class="pre">Sky, </span>${esc(coming)}` : 'Sky';
+  const light = canLeave(c.clock);
+  $('b-day').textContent = `Day ${c.day}`;
+  const time = $('b-clock');
+  time.textContent = hhmm(c.clock);
+  time.classList.toggle('late', !light || DUSK - c.clock <= 90);
+  $('b-daybar').style.width = `${dayShare(c.clock) * 100}%`;
+  $('b-close').hidden = !light;
   const cash = $('b-cash');
   cash.textContent = money(c.cash);
   cash.classList.toggle('neg', c.cash < 0);
@@ -278,11 +288,21 @@ export function renderBoard(m: BoardModel): void {
   // away
   // freight that changes vehicle here is going nowhere on this one
   const stops = [...new Set(items.map((i) => nextStop(c.vehicle, p.id, i.to as PlaceId)))].filter((id) => id !== p.id).map((id) => PLACE_BY_ID[id].name);
+  if (!light) {
+    // the sun is down: the only thing left to do with the day is add it up
+    $('b-go-main').textContent = 'Close the day';
+    $('b-go-sub').textContent = 'Too dark to leave. To the ledger';
+    return;
+  }
   $('b-go-main').textContent = truck ? (items.length ? 'Drive out' : 'Drive empty') : scow ? (items.length ? 'Cast off' : 'Cast off empty') : items.length ? 'Take off' : 'Fly empty';
+  // when a fair run would get there, against the light
+  const first = firstStop(c.vehicle, items, p.id);
+  const there = first ? eta(c.clock, fairRun(c.vehicle, p.id, first)) : 0;
+  const when = !first ? '' : there > DUSK ? `, there after dark, about ${hhmm(there)}` : `, there about ${hhmm(there)}`;
   // what stays put changes vehicle here: say which it wants
   const next = [...new Set(items.map((i) => journey(p.id, i.to as PlaceId)?.legs[0]?.by).filter((w): w is Vehicle => !!w && w !== c.vehicle))].map((w) => BY[w]);
   $('b-go-sub').textContent = stops.length
-    ? `For ${stops.join(' and ')}`
+    ? `For ${stops.join(' and ')}${stops.length === 1 ? when : ''}`
     : items.length
       ? `What is aboard goes on by ${next.join(' or ') || 'another way'}`
       : waiting.some(({ it }) => !c.items.includes(it)) || shed.length

@@ -186,6 +186,10 @@ describe('the save', () => {
     c.visits.quarry = 3;
     c.taken = [1];
     c.legs = 9;
+    c.day = 3;
+    c.clock = 14 * 60 + 20;
+    c.today = { legs: 2, loads: 3, freight: 410, fuel: 31, repairs: 6, lost: 0, wrecks: 120 };
+    c.bestDay = 655;
     c.streak = 2;
     c.told = ['first'];
     const it0: Item = { ...makeItem(TRADE.quarry[0], 'quarry', 'airfield'), cell: 2, strapped: true, condition: 0.8 };
@@ -230,6 +234,8 @@ describe('the save', () => {
     expect(c.items[0]).toMatchObject({ name: 'Core samples', cell: 3, sway: 0, swayV: 0 });
     expect(c.shed).toEqual({});
     expect(c.losses).toEqual([]);
+    // and it wakes on the first morning of the first day it has ever had
+    expect(c).toMatchObject({ day: 1, clock: 6 * 60, today: { legs: 0, loads: 0, freight: 0, fuel: 0, repairs: 0, lost: 0, wrecks: 0 }, bestDay: 0 });
   });
 
   it('never parks a vehicle where it cannot be', () => {
@@ -247,6 +253,15 @@ describe('the save', () => {
     expect(c.losses).toEqual([{ label: 'Eggs', amount: -40 }]);
     // and new loads never take the id of one waiting in a shed
     expect(makeItem(TRADE.quarry[0], 'quarry', 'airfield').id).toBeGreaterThan(70);
+  });
+
+  it('does not trust a day or a clock it cannot make sense of', () => {
+    const c = loadCompany(memory(JSON.stringify({ day: -4, clock: 'noon', today: { legs: -2, freight: 'lots' }, bestDay: -50 })));
+    expect(c).toMatchObject({ day: 1, clock: 6 * 60, bestDay: 0 });
+    expect(c.today).toEqual({ legs: 0, loads: 0, freight: 0, fuel: 0, repairs: 0, lost: 0, wrecks: 0 });
+    // a clock from before dawn is dawn; one past dusk stands, because a leg can end after dark
+    expect(loadCompany(memory(JSON.stringify({ clock: 120 }))).clock).toBe(6 * 60);
+    expect(loadCompany(memory(JSON.stringify({ clock: 19 * 60 + 10 }))).clock).toBe(19 * 60 + 10);
   });
 
   it('survives storage that will not store', () => {

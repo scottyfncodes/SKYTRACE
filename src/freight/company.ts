@@ -9,6 +9,7 @@ import type { BoatTune } from '../vehicle/boat';
 import type { TruckTune } from '../vehicle/truck';
 import { HOME, PLACES, PLACE_BY_ID, type PlaceId } from '../world/worldData';
 import { cells, stow, type HoldSpec, type Item } from './cargo';
+import { DAWN } from './day';
 import { VEHICLES, seedIds, servedBy, serves, type Vehicle } from './jobs';
 
 export const SAVE_KEY = 'skytrace.freight.v1';
@@ -134,8 +135,15 @@ export interface Company {
   visits: Record<PlaceId, number>;
   /** Which of this visit's offers have been taken (by position on the board). */
   taken: number[];
-  /** Legs flown: the weather moves on with each. */
+  /** Legs run, by anything: a newcomer's weather is kind for the first few. */
   legs: number;
+  /** The working day, counted from 1, and the minute of it (after midnight). */
+  day: number;
+  clock: number;
+  /** What today has brought in and cost so far: the ledger at dusk adds it up. */
+  today: Tally;
+  /** The best day's takings so far, after everything (0: no day closed in the black yet). */
+  bestDay: number;
   /** Deliveries in a row without flying a leg empty. */
   streak: number;
   /** What is aboard. */
@@ -155,11 +163,26 @@ export interface Company {
   told: string[];
 }
 
+/** A day's work as the ledger counts it. Costs are kept as positive sums. */
+export interface Tally {
+  legs: number;
+  loads: number;
+  /** What the freight paid, with its tips and bonuses. */
+  freight: number;
+  fuel: number;
+  repairs: number;
+  /** Freight lost on the way or in a wreck, paid for. */
+  lost: number;
+  /** Recoveries, rebuilds and tows. */
+  wrecks: number;
+}
+export const noTally = (): Tally => ({ legs: 0, loads: 0, freight: 0, fuel: 0, repairs: 0, lost: 0, wrecks: 0 });
+
 export const START_CASH = 150;
 
 export function newCompany(): Company {
   const visits = Object.fromEntries(PLACES.map((p) => [p.id, 0])) as Record<PlaceId, number>;
-  return { cash: START_CASH, standingPts: 0, upgrades: { engine: 0, gear: 0, hold: 0, motor: 0, running: 0, bed: 0, screw: 0, hull: 0, deck: 0 }, at: HOME, vehicle: 'heron', visits, taken: [], legs: 0, streak: 0, items: [], shed: {}, losses: [], wear: 0, delivered: 0, wrecks: 0, earned: 0, bestStreak: 0, greasers: 0, told: [] };
+  return { cash: START_CASH, standingPts: 0, upgrades: { engine: 0, gear: 0, hold: 0, motor: 0, running: 0, bed: 0, screw: 0, hull: 0, deck: 0 }, at: HOME, vehicle: 'heron', visits, taken: [], legs: 0, day: 1, clock: DAWN, today: noTally(), bestDay: 0, streak: 0, items: [], shed: {}, losses: [], wear: 0, delivered: 0, wrecks: 0, earned: 0, bestStreak: 0, greasers: 0, told: [] };
 }
 
 /** Deliveries needed for each standing, and what the valley calls you at it. */
@@ -291,6 +314,11 @@ export function loadCompany(s: Store): Company {
     for (const pl of PLACES) c.visits[pl.id] = Math.max(0, Math.round(num(p.visits?.[pl.id], 0)));
     c.taken = Array.isArray(p.taken) ? p.taken.filter((n) => Number.isInteger(n)) : [];
     c.legs = Math.max(0, Math.round(num(p.legs, 0)));
+    // an outfit saved before there were days starts one now, at dawn
+    c.day = Math.max(1, Math.round(num(p.day, 1)));
+    c.clock = clamp(Math.round(num(p.clock, DAWN)), DAWN, DAWN + 1440);
+    for (const k of Object.keys(c.today) as (keyof Tally)[]) c.today[k] = Math.max(0, Math.round(num(p.today?.[k], 0)));
+    c.bestDay = Math.max(0, Math.round(num(p.bestDay, 0)));
     c.streak = Math.max(0, Math.round(num(p.streak, 0)));
     const hold = holdOf(c);
     const seen = new Set<number>();
