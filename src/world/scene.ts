@@ -24,7 +24,7 @@ export interface SceneBundle {
   /** The river, the Beck and the lake, at the day's level. */
   water: Water;
   /** Move the clouds and the water on, and bring the ground round `focus` (what the camera follows) up to date. */
-  update(dt: number, t: number, focus: { x: number; z: number }): void;
+  update(dt: number, t: number, focus: { x: number; z: number }, budget?: number): void;
   /** 1: a clear day; lower closes the haze in. `overcast` 0..1 greys the sky over and takes the sun off the ground, as rain does. */
   setVisibility(v: number, overcast?: number): void;
   /**
@@ -85,9 +85,10 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   const clouds = buildClouds();
   scene.add(clouds);
 
-  const update = (dt: number, t: number, focus: { x: number; z: number }): void => {
+  /** `budget`: milliseconds the ground may spend building this frame. */
+  const update = (dt: number, t: number, focus: { x: number; z: number }, budget = 4): void => {
     water.update(t);
-    terrain.update(focus.x, focus.z);
+    terrain.update(focus.x, focus.z, budget);
     // the clouds drift east over a field that goes with the camera: one leaving it on one side comes back on the other
     for (const c of clouds.children) {
       c.position.x += dt * 2.2;

@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three';
 import { clamp, rng } from '../core/math';
+import { bake } from './bake';
 import { box, house, mat, place } from './props';
 import { beaconTexture, nameBoard } from './roadsView';
 import type { HeightField } from './terrain';
@@ -144,5 +145,6 @@ export function buildLandings(hf: HeightField): LandingView {
       (beam.material as THREE.MeshBasicMaterial).opacity = o;
     }
   };
+  bake(group);
   return { group, update };
 }

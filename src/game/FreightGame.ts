@@ -36,6 +36,7 @@ import { BRAKE_AT, GEAR, HERON, parked, speeds, stepPlane, type PlaneEnv, type P
 import { FLATBED, parkedTruck, stepTruck, type TruckEnv, type TruckInput, type TruckState } from '../vehicle/truck';
 import { ScowMesh } from '../vehicle/scowMesh';
 import { TruckMesh } from '../vehicle/truckMesh';
+import { nearOnly } from '../world/bake';
 import { buildCountryside } from '../world/countryside';
 import { Dust } from '../world/dust';
 import { Ground, type GroundKind } from '../world/ground';
@@ -54,6 +55,7 @@ import { getRoads } from '../world/terrain';
 import { Foam } from '../world/water';
 import { HOME, PLACE_BY_ID, STRIPS, YARD_RADIUS, stripAt, stripDistance, stripNamed, stripYaw, yardAt, type LandingDef, type PlaceDef, type PlaceId, type StripDef, type StripId, type Surface } from '../world/worldData';
 import { ChaseCamera, type Followed } from './camera';
+import { PerfReadout } from '../ui/perf';
 import { BRAKE_BAND, ROAD_BAND, WATER_BAND, leverToPedals, leverToTelegraph, leverToThrottle, pedalsToLever, telegraphToLever, throttleToLever } from './lever';
 
 type Mode = 'title' | 'board' | 'trip' | 'paper';
@@ -79,6 +81,8 @@ export class FreightGame {
   private readonly strips: StripView;
   private readonly yards: YardView;
   private readonly landings: LandingView;
+  /** The world's built things, baked: their small pieces are drawn only near the camera. */
+  private readonly built: THREE.Object3D[];
   private readonly props: WorldProps;
   private readonly landmarks: Landmarks;
   private readonly heron = new HeronMesh();
@@ -186,6 +190,8 @@ export class FreightGame {
   /** Still drawing the ground round home, behind the loading card; and when it was done (ms since the page opened). */
   private booting = true;
   loadTime = 0;
+  /** The `?perf` readout, when asked for. */
+  private readonly perf: PerfReadout | null;
 
   constructor(private readonly root: HTMLElement) {
     const canvas = $<HTMLCanvasElement>('gl');
@@ -207,7 +213,10 @@ export class FreightGame {
       m.visible = false;
       this.spilled.push(m);
     }
-    scene.add(this.props.group, this.landmarks.group, buildCountryside(hf).group, buildRoads(this.roads, hf), this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
+    const country = buildCountryside(hf).group;
+    const roads = buildRoads(this.roads, hf);
+    this.built = [this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group];
+    scene.add(this.props.group, this.landmarks.group, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
 
     this.env = {
       height,
@@ -247,7 +256,9 @@ export class FreightGame {
 
     this.showTitle();
     $('title').hidden = true;
-    if (new URLSearchParams(location.search).has('qa')) (window as unknown as { __freight: FreightGame }).__freight = this;
+    const asked = new URLSearchParams(location.search);
+    if (asked.has('qa')) (window as unknown as { __freight: FreightGame }).__freight = this;
+    this.perf = asked.has('perf') ? new PerfReadout(this.root) : null;
     requestAnimationFrame(this.frame);
   }
 
@@ -1481,6 +1492,7 @@ export class FreightGame {
   // ------------------------------------------------------------ every frame
 
   private frame = (now: number): void => {
+    const began = performance.now();
     requestAnimationFrame(this.frame);
     const dt = clamp((now - this.last) / 1000 || 0, 0, 0.05);
     this.last = now;
@@ -1496,6 +1508,7 @@ export class FreightGame {
     if (!this.mapsPainted && this.mode !== 'trip') this.mapsPainted = paintMaps(4);
     if (this.mode === 'trip' && !this.paused) this.stepTrip(dt);
     this.draw(this.paused ? 0 : dt);
+    if (this.perf) this.perf.tick(now, performance.now() - began, this.bundle.renderer, { loadTime: this.loadTime, ...this.bundle.terrain.stats });
   };
 
   private draw(dt: number): void {
@@ -1521,9 +1534,11 @@ export class FreightGame {
     this.yards.update(this.t, this.driving ? stops : NOWHERE, camera.position);
     this.landings.update(this.t, this.sailing ? stops : NOWHERE, camera.position);
     updateProps(this.props, this.t);
+    if (this.frames % 4 === 0) for (const b of this.built) nearOnly(b, camera.position);
     this.landmarks.update(this.t, this.level);
     const f = this.followed();
-    this.bundle.update(dt, this.t, f);
+    // (behind the loading card the ground gets most of the frame)
+    this.bundle.update(dt, this.t, f, this.booting ? 14 : 4);
     // (a road is not always where the land is: a bridge, a cutting; and a camera does not go under the river)
     const floor = this.sailing ? (x: number, z: number): number => Math.max(hf.sample(x, z), this.level) : this.driving ? (x: number, z: number): number => this.ground.height(x, z) : (x: number, z: number): number => hf.sample(x, z);
     if (trip) {
@@ -1535,9 +1550,11 @@ export class FreightGame {
     }
     if (trip) this.setLight(this.clock);
     this.rain.update(dt, this.sky.rain, camera.position, wind);
-    // the board covers the valley: draw it now and then, not sixty times a second
+    // the board covers the valley, and the loading card covers everything: draw it now and then, not sixty times a
+    // second (often enough while loading that the shaders are ready when the card goes)
     this.frames++;
-    if (this.mode !== 'board' || this.frames % 6 === 0) renderer.render(scene, camera);
+    const every = this.booting ? 8 : this.mode === 'board' ? 6 : 1;
+    if (this.frames % every === 0) renderer.render(scene, camera);
   }
 
   private hudModel(wind: Wind, stops: ReadonlySet<PlaceId>): HudModel {

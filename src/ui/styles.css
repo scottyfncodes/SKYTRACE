@@ -1280,6 +1280,21 @@ button:focus-visible,
 }
 
 /* ---------- flight: cockpit placards ---------- */
+/* ?perf: a measuring readout, over everything and in the way of nothing */
+.perf {
+  position: absolute;
+  top: var(--safe-t);
+  left: 50%;
+  z-index: 50;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: var(--r);
+  background: rgba(23, 27, 30, 0.82);
+  color: var(--plate-ink);
+  font: 11px/1.35 var(--f-type);
+  white-space: pre;
+  pointer-events: none;
+}
 .hud {
   position: absolute;
   inset: 0;

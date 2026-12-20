@@ -7,6 +7,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { Wind } from '../freight/weather';
+import { bake } from './bake';
 import { box, mat, place } from './props';
 import { ribbon } from './scene';
 import { type HeightField, beyond, rangeAt } from './terrain';
@@ -53,7 +54,7 @@ function surface(s: StripDef, hf: HeightField): THREE.Group {
     // a bush strip: a whitewashed board across each end, and the wheel tracks worn down the middle
     for (const end of [-1, 1]) g.add(mark(s, hf, end * (half - 3), end * (half - 5.5), 0, w - 2, PAINT, 0.4));
     const worn = s.surface === 'grass' ? (fell > 0.5 ? 0x75704a : 0x9a9a5c) : s.surface === 'sand' ? 0xcfbd88 : 0x8f8676;
-    for (const side of [-1, 1]) g.add(mark(s, hf, -half + 10, half - 10, side * 1.5, 1.1, worn, 0.36));
+    for (const side of [-1, 1]) g.add(mark(s, hf, -half + 10, half - 10, side * 1.5, 1.1, worn, 0.4));
   }
   return g;
 }
@@ -234,6 +235,9 @@ export function buildStrips(hf: HeightField): StripView {
     group.add(beam);
   }
   group.add(markers(hf));
+  // the socks swing (each sleeve all of a piece); the rest stands still
+  for (const k of socks) bake(k.sleeve);
+  bake(group, socks.map((k) => k.pivot));
 
   const update = (t: number, wind: Wind, wanted: ReadonlySet<StripId>, eye: THREE.Vector3): void => {
     // the sock swings to point where the air is going, and lifts as it freshens

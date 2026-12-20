@@ -35,6 +35,8 @@ const GROVE = 2;
 const APRON = 30;
 /** A tile with ground this low anywhere on it has water drawn over it (m). */
 const WET = 1.6;
+/** Ground within this of the start is drawn fine and planted before the title shows; the rest of the country coarse (m). */
+export const SETTLE = 600;
 /** Questions out to the survey at once: few, so the nearest ground is always asked for next. */
 const ASKING = 3;
 
@@ -294,8 +296,8 @@ export class TerrainView {
   private readonly kinds = shapes();
   private readonly surveyor: Surveyor;
   private asking = 0;
-  /** What has been built, for the performance readout. */
-  readonly stats = { fine: 0, blocks: 0, groves: 0, surveyed: 0 };
+  /** What has been built since the page opened, and (`near`, `planted`) what is standing now, for the performance readout. */
+  readonly stats = { fine: 0, blocks: 0, groves: 0, surveyed: 0, near: 0, planted: 0 };
 
   constructor(
     private readonly hf: HeightField,
@@ -429,12 +431,17 @@ export class TerrainView {
     }
   }
 
-  /** Ask for what is wanted next, nearest first: near tiles before far blocks, and the block underfoot before anything. */
+  /**
+   * Ask for what is wanted next: the block underfoot, then the near ground fine, then the whole country coarse (so
+   * there is never a hole to the horizon), then the rest of the fine ground; nearest first within each.
+   */
   private ask(): void {
     if (this.asking >= ASKING) return;
     const want: { d: number; job: SurveyJob; done: () => void }[] = [];
-    for (const b of this.blocks) if (!b.asked) want.push({ d: b.d, job: { kind: 'block', bi: b.bi, bj: b.bj }, done: () => (b.asked = true) });
-    for (const t of this.tiles) if (!t.asked && !t.fine && (t.d < FINE_IN || t.dg < PLANT_IN)) want.push({ d: t.d * 0.5, job: { kind: 'tile', ti: t.ti, tj: t.tj }, done: () => (t.asked = true) });
+    const FAR = 1e6;
+    for (const b of this.blocks) if (!b.asked) want.push({ d: b.d === 0 ? 0 : 2 * FAR + b.d, job: { kind: 'block', bi: b.bi, bj: b.bj }, done: () => (b.asked = true) });
+    for (const t of this.tiles)
+      if (!t.asked && !t.fine && (t.d < FINE_IN || t.dg < PLANT_IN)) want.push({ d: (Math.min(t.d, t.dg) < SETTLE ? FAR : 3 * FAR) + t.d, job: { kind: 'tile', ti: t.ti, tj: t.tj }, done: () => (t.asked = true) });
     want.sort((a, b) => a.d - b.d);
     for (const w of want) {
       if (this.asking >= ASKING) break;
@@ -486,10 +493,12 @@ export class TerrainView {
     }
     for (const g of this.groves) if (g.group && g.d > PLANT_OUT) g.group = this.drop(g.group);
     for (const b of this.blocks) this.holesIn(b);
+    this.stats.near = this.tiles.reduce((n, t) => n + (t.fine ? 1 : 0), 0);
+    this.stats.planted = this.groves.reduce((n, g) => n + (g.group ? 1 : 0), 0);
   }
 
   /** Is everything round this point drawn yet: every block, and fine and planted within `near` metres? */
-  settled(x: number, z: number, near = 600): boolean {
+  settled(x: number, z: number, near = SETTLE): boolean {
     const grove = (g: Grove): number => gap(x, z, -WORLD_HALF + g.gi * GROVE * TILE, -WORLD_HALF + g.gj * GROVE * TILE, GROVE * TILE);
     return this.blocks.every((b) => b.mesh) && this.tiles.every((t) => gap(x, z, t.x0, t.z0, TILE) >= near || t.near) && this.groves.every((g) => grove(g) >= near || g.group);
   }

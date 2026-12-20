@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bake } from './bake';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, fbm } from '../core/math';
 import { forestAt, getRoads, type HeightField } from './terrain';
@@ -134,6 +135,7 @@ export function buildCountryside(hf: HeightField): Countryside {
   const wires = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(wire, 3)), new THREE.LineBasicMaterial({ color: 0x2a2a28, transparent: true, opacity: 0.6 }));
   g.add(wires);
 
+  bake(g);
   return { group: g, counts: { poles: poles.length } };
 }
 

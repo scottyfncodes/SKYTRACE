@@ -9,6 +9,7 @@
 import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { Ground } from './ground';
+import { bake } from './bake';
 import { box, mat } from './props';
 import { PIER, piersOf, type Road, type RoadNetwork, type Station } from './roads';
 import { RATING_COLOR } from './strips';
@@ -168,6 +169,7 @@ export function buildRoads(net: RoadNetwork, hf: HeightField): THREE.Group {
     }
     g.add(bridge(r, hf));
   }
+  bake(g);
   return g;
 }
 
@@ -292,5 +294,6 @@ export function buildYards(ground: Ground): YardView {
       (beam.material as THREE.MeshBasicMaterial).opacity = o;
     }
   };
+  bake(group);
   return { group, update };
 }

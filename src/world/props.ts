@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bake } from './bake';
 import { rng } from '../core/math';
 import { type HeightField } from './terrain';
 import { BASE, STRIP_BY_ID, VILLAGE_HOUSES, stripPoint } from './worldData';
@@ -239,6 +240,7 @@ export function buildProps(hf: HeightField): WorldProps {
     g.add(place(wall, hf, x, z, rot, 0.3));
   }
 
+  bake(g, [towerLight, ...smokes.map((s) => s.mesh)]);
   return { group: g, towerLight, smokes };
 }
 
