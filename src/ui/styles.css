@@ -1848,6 +1848,139 @@ button:focus-visible,
   }
 }
 
+/* ---------- the scow: its deck on the load sheet, and the display under way ---------- */
+
+/* three abreast and three deep: the ramp at the top, the wheelhouse across the bottom, open down both sides until bulwarks are fitted */
+.hold.deck {
+  --row: 46px;
+  grid-template-columns: repeat(3, 54px);
+  grid-auto-rows: 42px;
+  border-radius: 9px 9px 2px 2px;
+  border-style: double dashed solid;
+  border-top-width: 6px;
+  border-bottom-width: 8px;
+}
+.hold.deck.sides {
+  border-style: double solid solid;
+  border-left-width: 4px;
+  border-right-width: 4px;
+}
+.hold.deck .cell,
+.hold.deck .cell.full b {
+  font-size: 12px;
+  line-height: 1;
+}
+.hold.deck .cell.full span {
+  max-width: 48px;
+}
+.hold.deck .cell.strapped::before {
+  top: 2px;
+  height: 3px;
+}
+.hold.deck .cell.strapped::after {
+  bottom: 2px;
+  height: 3px;
+}
+/* three abreast puts the balance point on a load instead of between two: a ring, so the tag under it still reads */
+.hold.deck .cg {
+  width: 20px;
+  height: 20px;
+  margin: -10px;
+  border: 3px solid var(--green);
+  background: none;
+  box-shadow: none;
+}
+.hold.deck .cg.off {
+  border-color: var(--amber);
+}
+.hold.deck .cg.bad {
+  border-color: var(--red);
+}
+/* three vehicles on the switch: each still a thumb wide */
+.col-head .seg button {
+  min-width: 68px;
+}
+
+/* on the water: what is under the keel and how far she lists take the place of height and climb */
+.hud.water .inst-climb {
+  display: none;
+}
+.hud.water .inst-lean {
+  display: grid;
+}
+.hud.water .inst-speed:not(.beach) .tape-safe {
+  /* faster than the bends ahead allow */
+  background: var(--hud-red);
+  opacity: 1;
+  border-radius: 0 1px 1px 0;
+}
+.inst-height.warn b {
+  color: var(--signal);
+}
+.inst-height.hard b {
+  color: var(--hud-red);
+}
+.hud.water .mini-hold {
+  grid-template-columns: repeat(3, 14px);
+  grid-auto-rows: 9px;
+  border-radius: 4px 4px 1px 1px;
+  border-style: double dashed solid;
+  border-top-width: 3px;
+  border-bottom-width: 4px;
+}
+/* the bottom of the lever is astern */
+.hud.water .thr-brake {
+  height: 30%;
+}
+.hud.water .thr-fill {
+  bottom: 30%;
+}
+.hud.water .thr-knob.brake::before {
+  content: 'Astern';
+}
+
+@media (max-height: 420px) {
+  .hold.deck {
+    --row: 40px;
+    grid-auto-rows: 36px;
+  }
+  /* beside a deck three abreast the two things to do with a load sit side by side, so the survey under them still fits */
+  .load-grid.abreast .item-acts {
+    flex-wrap: nowrap;
+  }
+  .load-grid.abreast .item-acts .chip {
+    flex: 1;
+    padding: 0 var(--s1);
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+}
+@media (max-height: 380px) {
+  .hold.deck {
+    --row: 37px;
+    grid-auto-rows: 33px;
+  }
+}
+@media (max-width: 760px) and (orientation: landscape) {
+  .hold.deck {
+    grid-template-columns: repeat(3, 42px);
+  }
+  .hold.deck .cell.full span {
+    max-width: 38px;
+  }
+  /* what is left beside it is a narrow column: one thing to a line, and only what the loading decides */
+  .load-grid.abreast .item-name .trait,
+  .load-grid.abreast .run .more {
+    display: none;
+  }
+  .load-grid.abreast .run-head {
+    flex-wrap: wrap;
+  }
+  .load-grid.abreast .run .typed {
+    font-size: 11px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   * {
     transition-duration: 1ms !important;

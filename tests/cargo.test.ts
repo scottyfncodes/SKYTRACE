@@ -251,6 +251,26 @@ describe('an open bed', () => {
     expect(ride({ ...BED, sides: true }, [item({ cell: 6 })], { aLong: 4.6 }, 3).some((e) => e.type === 'lost')).toBe(true);
   });
 
+  it('a scow\'s wheelhouse stops what slides aft, and her open sides still let it over', () => {
+    const DECK: HoldSpec = { rows: 3, cols: 3, rated: 3600, straps: 3, open: true, closedAft: true, grip: 3 };
+    const aft = item({ cell: 7 });
+    const items = [aft];
+    const seen = ride(DECK, items, { aLong: 5 }, 3);
+    expect(items).toEqual([aft]);
+    expect(seen.some((e) => e.type === 'lost')).toBe(false);
+    expect(seen.some((e) => e.type === 'thump')).toBe(true);
+    expect(ride(DECK, [item({ cell: 5 })], { aLat: 5 }, 3).some((e) => e.type === 'lost')).toBe(true);
+    // bulwarks, when the yard has fitted them, keep it aboard
+    expect(ride({ ...DECK, sides: true }, [item({ cell: 5 })], { aLat: 5 }, 3).some((e) => e.type === 'lost')).toBe(false);
+  });
+
+  it('says which end is heavy in the words of the vehicle', () => {
+    expect(trimWords({ long: 0.5, lat: 0 })).toBe('Tail-heavy');
+    expect(trimWords({ long: 0.5, lat: 0 }, 'bow', 'stern')).toBe('Stern-heavy');
+    expect(trimWords({ long: -0.8, lat: 0.5 }, 'bow', 'stern')).toBe('Very bow-heavy, Heavy to the right');
+    expect(trimWords({ long: 0, lat: 0 }, 'bow', 'stern')).toBe('Balanced');
+  });
+
   it('loses nothing that is tied down, whatever the truck does', () => {
     const items = [item({ cell: 6, strapped: true }), item({ cell: 7, strapped: true })];
     expect(ride(BED, items, { aLong: 6, aLat: 6 }, 3)).toEqual([]);

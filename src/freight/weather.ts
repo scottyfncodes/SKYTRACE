@@ -1,7 +1,7 @@
 /**
  * The sky over the valley: a wind that backs and freshens from one leg to the
  * next, gusts on top of it, haze, rain that comes for a few legs and goes,
- * and the air the terrain makes of it (lift
+ * the river that rises behind it, and the air the terrain makes of it (lift
  * where the wind climbs a slope, sink and rough air in the lee). Pure and
  * deterministic, so the same leg always has the same weather.
  */
@@ -47,6 +47,22 @@ export const wetness = (sky: Pick<Sky, 'rain'>): number => clamp(sky.rain * 1.8,
 
 /** The rain in a word, for the paperwork ('' when dry). */
 export const rainWord = (sky: Pick<Sky, 'rain'>): string => (sky.rain <= 0 ? '' : sky.rain < 0.35 ? 'Showers' : sky.rain < 0.7 ? 'Rain' : 'Heavy rain');
+
+/**
+ * The river's height against its ordinary level (m): it comes up a leg or two behind the rain and falls away through
+ * the dry spell after, so it is lowest just before the weather breaks. The first two legs find it as the chart shows it.
+ */
+export function riverLevel(leg: number): number {
+  if (leg < 2) return 0;
+  return 0.2 + 0.6 * Math.sin((leg - 1.5) * 0.47 + 5.2);
+}
+/** The river in a word. */
+export const levelWord = (level: number): string => (level < -0.15 ? 'Low' : level < 0.35 ? 'Fair' : 'High');
+
+/** How high the wind raises the water (m): a chop on the open lake, a ripple on the river under its banks. */
+export const chopHeight = (windSpeed: number, open: boolean): number => clamp((windSpeed - 3) * 0.06, 0, 0.55) * (open ? 1 : 0.3);
+/** The lake in a word. */
+export const chopWord = (chop: number): string => (chop < 0.08 ? 'Flat' : chop < 0.22 ? 'Ruffled' : chop < 0.36 ? 'Choppy' : 'Rough');
 
 /** "From 315" blows toward 135. The gusts come and go with time. */
 export function windAt(sky: Sky, t: number): Wind {

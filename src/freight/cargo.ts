@@ -35,6 +35,8 @@ export interface HoldSpec {
   /** An open bed: a load that slides past the tail or a side falls off. With `sides` up, only the tail is open. */
   open?: boolean;
   sides?: boolean;
+  /** An open deck with something standing across the after end of it (a wheelhouse): nothing leaves that way. */
+  closedAft?: boolean;
   /** What the floor holds a loose load against (m/s²): a plank bed grips better than a hold's metal floor. */
   grip?: number;
 }
@@ -164,10 +166,10 @@ export function trimOf(h: HoldSpec, items: readonly Item[], t = 0): { mass: numb
 }
 
 /** In words, for the loading plan and the panel. `front` is what the forward end is called: an aeroplane's nose, a truck's cab. */
-export function trimWords(trim: { long: number; lat: number }, front = 'nose'): string {
+export function trimWords(trim: { long: number; lat: number }, front = 'nose', back = 'tail'): string {
   const parts: string[] = [];
   const cap = front[0].toUpperCase() + front.slice(1);
-  if (trim.long > 0.3) parts.push(trim.long > 0.6 ? 'Very tail-heavy' : 'Tail-heavy');
+  if (trim.long > 0.3) parts.push(trim.long > 0.6 ? `Very ${back}-heavy` : `${back[0].toUpperCase() + back.slice(1)}-heavy`);
   else if (trim.long < -0.3) parts.push(trim.long < -0.6 ? `Very ${front}-heavy` : `${cap}-heavy`);
   if (Math.abs(trim.lat) > 0.3) parts.push(trim.lat > 0 ? 'Heavy to the right' : 'Heavy to the left');
   return parts.length ? parts.join(', ') : 'Balanced';
@@ -218,7 +220,7 @@ export function stepHold(h: HoldSpec, items: Item[], m: Motion, dt: number): Hol
     if (step !== 0) {
       const row = rowOf(h, it.cell) + step;
       const next = row * h.cols + colOf(h, it.cell);
-      if (row >= h.rows && h.open) gone.push(it);
+      if (row >= h.rows && h.open && !h.closedAft) gone.push(it);
       else if (row >= 0 && row < h.rows && !itemAt(items, next)) {
         it.cell = next;
         it.slide -= step;

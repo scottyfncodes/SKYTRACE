@@ -1,23 +1,42 @@
 # SKYTRACE: FREIGHT
 
-A freight game for the phone browser. You run a one-aeroplane, one-truck outfit in the Varrow Basin: a bush plane for the strips, a six-wheel flatbed for the roads, and the same freight on both. You get paid for what arrives in one piece.
+A freight game for the phone browser. You run a small outfit in the Varrow Basin with one of each: a bush plane for the strips, a six-wheel flatbed for the roads, a flat-bowed scow for the river, and the same freight on all three. You get paid for what arrives in one piece.
 
 **Play it:** https://scottyfncodes.github.io/SKYTRACE/
 
-![The freight board on the flatbed: two loads on the bed, the balance mark, the stopping distance and the road ahead](docs/screenshots/bed.png)
+![The freight board at Lowmoor Farm with the scow: three loads across the deck, her draught, and 9 cm to spare over the ford](docs/screenshots/deck.png)
 
 ## How a leg goes
 
 1. **Take freight off the board.** Every place has loads waiting for the others. Each has a weight, a destination and a kind: crated, liquid, livestock or fragile.
-2. **Choose what carries it.** Where there is both a strip and a yard, either vehicle can be brought round. Some places have only a strip, some only a road, and the heavy freight is the truck's: the aeroplane lifts 400 kg, the flatbed 2,400. A load for a place this vehicle cannot reach says so on its tag, and goes as far as the place where it can change over.
-3. **Load it.** The sheet shows where the weight sits and what that will cost: the takeoff run against the strip you have, or the stopping distance and the worst of the road ahead. Strap down the load that worries you, or go overweight and find out.
-4. **Fly it or drive it.** The takeoff, the route, the bends and the stop are yours. There is no auto-land and nothing that steers for you.
+2. **Choose what carries it.** A place has a strip, a yard on the road, a beach on the river, or more than one, and whatever can reach it can be brought round. The aeroplane lifts 400 kg, the flatbed 2,400, the scow 3,600. A load for a place this vehicle cannot reach says so on its tag, and goes as far as the place where it can change over.
+3. **Load it.** The sheet shows where the weight sits and what that will cost: the takeoff run against the strip you have, the stopping distance and the worst of the road ahead, or how deep she sits against the thinnest water on the way. Strap down the load that worries you, or go overweight and find out.
+4. **Fly it, drive it or sail it.** The takeoff, the route, the bends and the stop are yours. There is no auto-land and nothing that steers for you.
 5. **Hand it over.** The receipt is written from what the wheels and the freight felt: each load is paid by its condition, the arrival is graded and stamped, fuel and repairs come off.
 6. **Take the back-haul.** There is always freight waiting where you just delivered. Loaded legs in a row build a bonus; going empty ends it.
 
 ![Climbing the forest track to Keld Sawmill with a winding engine on the bed](docs/screenshots/track.png)
 
+## The scow
+
+A flat-bowed landing craft: 3,600 kg on an open deck, nine positions, three abreast and three deep, with a ramp at the bow and the wheelhouse across the stern. She has no brakes. The engine goes ahead or astern, and everything else is planning.
+
+- **Weight** is draught. Empty she draws 0.4 m; a full deck puts her down to 1.2. The river has bars on the inside of its bends and one ford, and the sheet tells you before you leave how much water you will have over the thinnest of it today.
+- **Way** is what she keeps when the engine stops. From a good speed she carries on for some three hundred metres, further with a load, and she turns in a circle that grows with her speed and her weight. A bend entered too fast cannot be finished inside the river. The speed bar marks what the bends ahead allow.
+- **The stream** runs faster in the Narrows and at high water. Going down, it adds to your speed over the ground and takes away your room to turn. Going up, a full deck crawls.
+- **Wind** sets her sideways on the lake, and raises a chop there that comes over the side of a deep boat. Slow down or ship water.
+- **Balance** is list. Weight to one side leans her, and in a hard turn a loose load slides to the low side and makes it worse. Nothing stops it going over the side until bulwarks are fitted.
+- **The delivery is the beaching.** Run the bow up the sand fast enough to carry the ramp to dry ground and gently enough that the beach does not stop her like a wall. Touch too softly and the freight is waded ashore.
+
+![Over the ford at low water with 1,860 kg aboard: ten centimetres under the keel](docs/screenshots/ford.png)
+
+Touch the bottom gently and she sticks: go astern to back off, or call a tow. Hit it at speed and it opens her up.
+
+![Under the bridge and in to the beach at the Bridge Inn](docs/screenshots/beach.png)
+
 ## The flatbed
+
+![The load sheet for the flatbed: two loads on the bed, the balance mark, the stopping distance and the road ahead](docs/screenshots/bed.png)
 
 It carries 2,400 kg on an open bed, eight positions, two abreast and four deep. Nothing holds the freight on but the headboard, the straps and how you drive.
 
@@ -38,19 +57,24 @@ Weight lengthens the takeoff run, flattens the climb, raises the stall speed and
 
 ## The ground
 
-Seven places, rated like ski runs.
+Ten places, rated like ski runs.
 
-| Place | By air | By road | What it asks |
-| --- | --- | --- | --- |
-| Varrow Airfield | Sealed, 240 m | Valley Road | Long and flat. Home. |
-| Varrow Village | | Valley Road | On the sealed road, west of the bridge. |
-| Harrow Quarry | Gravel, 210 m | Valley Road, 12% up from the bridge | Drops away to the west, high ground to the east. |
-| Varrow Sands | Soft sand, 190 m | | The sand holds you back on takeoff. The river is off the east end. |
-| Keld Sawmill | Grass, 150 m | Haul Road or the Forest Track | Short, with trees at both ends. Opens once you have some standing. |
-| Blackwater Mine | | Gorge Road | Gravel down the floor of Harrow Gorge. Opens with the sawmill. |
-| Kell Shoulder | Grass, 130 m | | On the mountain. Uphill in, downhill out, and no second try. Opens last. |
+| Place | By air | By road | By water | What it asks |
+| --- | --- | --- | --- | --- |
+| Varrow Airfield | Sealed, 240 m | Valley Road | The slip on the lake | Long and flat. Home. The lake drains to the river down the Beck. |
+| Varrow Village | | Valley Road | | On the sealed road, west of the bridge. |
+| Bridge Inn | | Valley Road | A beach above the bridge | Where the road meets the river. |
+| Harrow Quarry | Gravel, 210 m | Valley Road, 12% up from the bridge | | Drops away to the west, high ground to the east. |
+| Varrow Sands | Soft sand, 190 m | | A beach under the strip | The sand holds you back on takeoff. The river is off the east end. |
+| Lowmoor Farm | | | A beach below the ford | The ford is between the farm and everywhere else. Opens once you have some standing. |
+| Keld Sawmill | Grass, 150 m | Haul Road or the Forest Track | | Short, with trees at both ends. Opens with the farm. |
+| Blackwater Mine | | Gorge Road | | Gravel down the floor of Harrow Gorge. Opens with the farm. |
+| Birk Camp | | | A beach above the Narrows | Rock on both sides and the stream at its fastest. Opens last. |
+| Kell Shoulder | Grass, 130 m | | | On the mountain. Uphill in, downhill out, and no second try. Opens last. |
 
 Four roads. The Valley Road is sealed and crosses the river on the bridge. The Gorge Road and the Haul Road are gravel: less grip, and a rougher ride for anything fragile. The Forest Track is the short way to the sawmill, a narrow dirt track at 16%.
+
+One river, 3.3 km of it. The deep water runs on the outside of every bend and a bar builds on the inside. From the top: Birk Camp, the Narrows, the mouth of the Beck, Varrow Sands, the Elbow, the Bridge Inn, the bridge and its piers, the ford, Lowmoor Farm.
 
 ## The weather
 
@@ -60,18 +84,22 @@ Four roads. The Valley Road is sealed and crosses the river on the bridge. The G
 
 ![Wet sealed road on the way down to the airfield](docs/screenshots/rain.png)
 
+**The river** follows the rain by a leg or two. After a wet spell it is high: the stream runs hard and there is water over everything. Through the dry days after, it falls, and it is lowest just before the weather breaks. At low water a full deck will not cross the ford, and the board says so before you cast off. So the day that grounds the aeroplane and bogs the truck is the day the scow can carry the most.
+
 ## Money
 
 ![A delivery receipt: one load perfect, one damaged, fuel and repairs deducted, the landing stamped HARD](docs/screenshots/receipt.png)
 
 - Each load pays by its condition on arrival, and heavy freight pays for its weight. A ruined load pays nothing.
 - Hurried loads tip if they arrive inside their time.
-- A landing nobody felt, or a truck eased to a stop on the mark, earns a bonus on the freight.
-- Fuel is charged by the time on the way, and repairs by what the undercarriage took.
-- The workshop sells three lines of upgrades for each vehicle. The aeroplane: engine, undercarriage, hold straps. The flatbed: engine (speed up a hill with a load), running gear (mud tyres, then air brakes) and bed (more straps, then drop sides).
+- A landing nobody felt, a truck eased to a stop on the mark, or a ramp put down on dry sand earns a bonus on the freight.
+- Fuel is charged by the time on the way, and repairs by what the undercarriage, the springs or the hull took.
+- The workshop sells three lines of upgrades for each vehicle. The aeroplane: engine, undercarriage, hold straps. The flatbed: engine (speed up a hill with a load), running gear (mud tyres, then air brakes) and bed (more straps, then drop sides). The scow: engine (a coarse screw, then a second diesel), hull (a steel shoe, then a double bottom) and deck (chain binders, then bulwarks).
 - Deliveries build standing with the valley, and standing opens the harder places.
 
-A wreck costs the freight aboard, the recovery and the repairs. The outfit can go into the red; deliveries pay it down. You are back at a yard or a strip in seconds. Coming to rest somewhere you cannot get out of is cheaper: pay for a tow.
+![A receipt for the scow: three loads handed over at the Bridge Inn, the beaching stamped ASHORE](docs/screenshots/water-receipt.png)
+
+A wreck costs the freight aboard, the recovery and the repairs. The outfit can go into the red; deliveries pay it down. You are back at a yard, a strip or a beach in seconds. Coming to rest somewhere you cannot get out of is cheaper: pay for a tow.
 
 ![A wreck report for the flatbed: freight lost, winched out, cab, bed and springs](docs/screenshots/road-wreck.png)
 
@@ -84,6 +112,8 @@ A wreck costs the freight aboard, the recovery and the repairs. The outfit can g
 | Flatbed: steer | Stick, left thumb | A and D, or left and right |
 | Flatbed: power above the mark, brakes below it | Lever, right thumb | W and S, or up and down |
 | Flatbed: reverse | Once stopped, pull the stick back and bring the power up | Let go of S once stopped, then hold it |
+| Scow: helm | Stick, left thumb | A and D, or left and right |
+| Scow: engine, ahead above the mark and astern below it | Lever, right thumb. It stays where you leave it | W or E ahead, S or Q back, with a rest at stop on the way through |
 | Pause | Pause button | Esc |
 
 Which thumb the stick sits under, whether stick up climbs or dives, the landing assist and sound are in Settings. Progress is saved in the browser.
@@ -104,21 +134,25 @@ The rules are pure modules with tests, and the game shell wires them to the scen
 | --- | --- |
 | `src/vehicle/plane.ts` | The flight model: lift, stall, ground roll, load effects, crashes |
 | `src/vehicle/truck.ts` | The flatbed: drive, grip by surface, grades, weight transfer, rollover, how fast a bend can be taken |
-| `src/freight/cargo.ts` | The hold and the open bed: stowing, straps, shifting, sloshing, loads lost over the side, condition |
+| `src/vehicle/boat.ts` | The scow: thrust and way, the turning circle, the stream and the wind, draught, trim and list, shipping water, grounding, holing, the beach |
+| `src/freight/cargo.ts` | The hold, the open bed and the deck: stowing, straps, shifting, sloshing, loads lost over the side, condition |
 | `src/freight/field.ts` | Strips and footing: which way to depart and arrive, distances, grip on each surface wet and dry |
-| `src/freight/weather.ts` | Wind, gusts, rising and sinking air over terrain, spells of rain |
+| `src/freight/weather.ts` | Wind, gusts, rising and sinking air over terrain, spells of rain, the river's level, the chop on the lake |
 | `src/freight/route.ts` | The road ahead: its stretches, its worst grade and tightest bend, and the hired driver the tests use |
+| `src/freight/pilotage.ts` | The water ahead: the thinnest of it against her draught, the bend she cannot make at speed, and the helmsman the tests use |
 | `src/world/roads.ts` | The road network: engineered profiles, the bridge, routes and distances by road |
+| `src/world/river.ts` | The river as a boat meets it: pools, bars, the ford, the Narrows, the Beck, the stream at any level, the passage between two beaches |
 | `src/freight/jobs.ts` | The freight board: what each place ships, to where, by which vehicle, for how much |
 | `src/freight/ledger.ts` | Receipts, landing and stopping grades, lost loads, wreck bills |
-| `src/freight/company.ts` | Cash, standing, both vehicles and their upgrades, freight set down to change over, the save |
-| `src/world/` | Terrain as a function over plain data, strips, engineered roads and the bridge, props, scene |
+| `src/freight/company.ts` | Cash, standing, the three vehicles and their upgrades, freight set down to change over, the save |
+| `src/world/` | Terrain as a function over plain data, strips, engineered roads and the bridge, the river bed and its water, props, scene |
 | `src/game/FreightGame.ts` | The shell: loop, camera, HUD, board, paperwork |
 | `tests/legs.test.ts` | A scripted pilot flies to every strip and back, empty and loaded, and through a dozen legs of rising wind |
 | `tests/roads.test.ts` | A hired driver takes the flatbed over every road, empty and with two tonnes, dry and in the rain |
+| `tests/passage.test.ts` | A hired helmsman takes the scow between the beaches, through the bridge, into the Beck and over the ford, light and with a full deck, at three heights of river |
 
 Adding `?qa` to the URL exposes `window.__freight` for scripted checks in a browser.
 
 ## Where it is going
 
-Three vehicle classes: planes, trucks and boats, on one cargo model, with terrain, weather and payload as the difficulty. The bush plane and the six-wheel flatbed are in. The beaching landing craft is next. The direction, the roadmap and what each phase has to prove are in [docs/FREIGHT.md](docs/FREIGHT.md).
+Three vehicle classes: planes, trucks and boats, on one cargo model, with terrain, weather and payload as the difficulty. One of each is in: the bush plane, the six-wheel flatbed and the beaching landing craft. The working day and its ledger at dusk are next, then a bigger country. The direction, the roadmap and what each phase has to prove are in [docs/FREIGHT.md](docs/FREIGHT.md).

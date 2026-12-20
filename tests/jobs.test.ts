@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BOARD, HEAVY, INTERCHANGES, TRADE, boardSize, distance, makeItem, nextStop, offersAt, openPlaces, openStrips, payFor, roadDistance, roadStop, rushTime, rushTip, serves, wayOf } from '../src/freight/jobs';
+import { BOARD, HEAVY, INTERCHANGES, TRADE, boardSize, distance, makeItem, nextStop, offersAt, openPlaces, openStrips, payFor, roadDistance, roadStop, rushTime, rushTip, servedBy, serves, waterDistanceBetween, journey, directWays, firstStop } from '../src/freight/jobs';
 import { PLACES, PLACE_BY_ID, type PlaceId } from '../src/world/worldData';
 
 describe('pay', () => {
@@ -48,11 +48,17 @@ describe('the trade', () => {
   });
 
   it('never offers a single load heavier than the flatbed is rated for, and sends nothing too heavy for the Heron where only the Heron goes', () => {
+    const grounded = (id: PlaceId): boolean => serves('truck', id) || serves('scow', id);
     for (const p of PLACES)
       for (const goods of TRADE[p.id]) {
         expect(goods.mass, goods.name).toBeLessThanOrEqual(2400);
-        if (goods.mass > 400) for (const to of goods.to) expect(wayOf(p.id, to), `${goods.name} to ${to}`).not.toBe('air');
+        // the roads all join, the water all joins, and the two meet at the airfield and the inn
+        if (goods.mass > 400) for (const to of goods.to) expect(grounded(p.id) && grounded(to), `${goods.name} to ${to}`).toBe(true);
       }
+  });
+
+  it('sends nothing to a place there is no way to reach', () => {
+    for (const p of PLACES) for (const goods of TRADE[p.id]) for (const to of goods.to) expect(journey(p.id, to), `${goods.name} to ${to}`).not.toBeNull();
   });
 
   it('gives every place something the standing that opens it may carry', () => {
@@ -95,16 +101,20 @@ describe('the board', () => {
     for (let visit = 0; visit < 30; visit++) for (const from of ['quarry', 'sands'] as const) expect(offersAt(from, visit, 1).some((i) => i.to === 'airfield'), `${from} ${visit}`).toBe(true);
   });
 
-  it('shows one more load where there are two ways out, and always work for both of them there', () => {
+  const work = (offers: { mass: number; to: string }[], v: 'heron' | 'truck' | 'scow'): number => offers.filter((i) => serves(v, i.to as PlaceId) && (v !== 'heron' || i.mass <= HEAVY)).length;
+
+  it('shows one more load for each other way out of a place, and always work for every vehicle that gets in there', () => {
+    expect(boardSize('airfield')).toBe(BOARD + 2);
     expect(boardSize('quarry')).toBe(BOARD + 1);
-    expect(boardSize('sands')).toBe(BOARD);
+    expect(boardSize('sands')).toBe(BOARD + 1);
+    expect(boardSize('inn')).toBe(BOARD + 1);
     expect(boardSize('village')).toBe(BOARD);
+    expect(boardSize('lowmoor')).toBe(BOARD);
     for (let visit = 1; visit < 30; visit++)
       for (const from of INTERCHANGES) {
         if (PLACE_BY_ID[from].standing > 2) continue;
         const offers = offersAt(from, visit, 2);
-        expect(offers.some((i) => i.mass <= HEAVY && serves('heron', i.to as PlaceId)), `${from} ${visit}: something to fly`).toBe(true);
-        expect(offers.some((i) => serves('truck', i.to as PlaceId)), `${from} ${visit}: something to drive`).toBe(true);
+        for (const v of servedBy(from)) expect(work(offers, v), `${from} ${visit}: something for the ${v}`).toBeGreaterThan(0);
       }
   });
 
@@ -112,15 +122,15 @@ describe('the board', () => {
     for (let visit = 1; visit < 40; visit++)
       for (const standing of [1, 2, 3, 4]) {
         const offers = offersAt('airfield', visit, standing);
-        expect(offers.filter((i) => serves('truck', i.to as PlaceId)).length, `visit ${visit}, standing ${standing}: to drive`).toBeGreaterThanOrEqual(2);
-        expect(offers.filter((i) => i.mass <= HEAVY && serves('heron', i.to as PlaceId)).length, `visit ${visit}, standing ${standing}: to fly`).toBeGreaterThanOrEqual(2);
+        for (const v of ['heron', 'truck', 'scow'] as const) expect(work(offers, v), `visit ${visit}, standing ${standing}: for the ${v}`).toBeGreaterThanOrEqual(2);
         expect(new Set(offers.map((i) => i.name)).size).toBe(offers.length);
       }
   });
 
-  it('opens the mine with the sawmill', () => {
-    expect(openPlaces(1)).toEqual(['airfield', 'quarry', 'sands', 'village']);
-    expect(openPlaces(2)).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'village', 'mine']);
+  it('opens the inn from the first day, the mine and the farm with the sawmill, the camp with the shoulder', () => {
+    expect(openPlaces(1)).toEqual(['airfield', 'quarry', 'sands', 'village', 'inn']);
+    expect(openPlaces(2)).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'village', 'mine', 'inn', 'lowmoor']);
+    expect(openPlaces(3)).toContain('birk');
   });
 
   it('opens the harder strips with standing', () => {
@@ -140,23 +150,62 @@ describe('the board', () => {
   });
 });
 
-describe('by air, by road, or by both', () => {
+describe('by air, by road, by water, or by more than one', () => {
   it('knows which vehicle gets in where', () => {
     expect(serves('heron', 'sands')).toBe(true);
     expect(serves('truck', 'sands')).toBe(false);
+    expect(serves('scow', 'sands')).toBe(true);
     expect(serves('truck', 'village')).toBe(true);
     expect(serves('heron', 'village')).toBe(false);
     expect(serves('heron', 'mine')).toBe(false);
-    expect(INTERCHANGES).toEqual(['airfield', 'quarry', 'sawmill']);
+    expect(servedBy('airfield')).toEqual(['heron', 'truck', 'scow']);
+    expect(servedBy('inn')).toEqual(['truck', 'scow']);
+    expect(servedBy('lowmoor')).toEqual(['scow']);
+    expect(servedBy('birk')).toEqual(['scow']);
+    expect(INTERCHANGES).toEqual(['airfield', 'quarry', 'sands', 'sawmill', 'inn']);
   });
 
-  it('knows how a load can make its journey', () => {
-    expect(wayOf('airfield', 'quarry')).toBe('either');
-    expect(wayOf('airfield', 'sands')).toBe('air');
-    expect(wayOf('village', 'mine')).toBe('road');
-    expect(wayOf('airfield', 'village')).toBe('road');
-    expect(wayOf('sands', 'village')).toBe('both');
-    expect(wayOf('mine', 'kell')).toBe('both');
+  it('knows which of them can take a load the whole way', () => {
+    expect(directWays('airfield', 'quarry')).toEqual(['heron', 'truck']);
+    expect(directWays('airfield', 'sands')).toEqual(['heron', 'scow']);
+    expect(directWays('airfield', 'inn')).toEqual(['truck', 'scow']);
+    expect(directWays('village', 'mine')).toEqual(['truck']);
+    expect(directWays('inn', 'lowmoor')).toEqual(['scow']);
+    expect(directWays('sands', 'village')).toEqual([]);
+    expect(directWays('mine', 'kell')).toEqual([]);
+  });
+
+  it('measures the water: down the Beck from the lake, and along the bends of the river', () => {
+    const crow = (a: PlaceId, b: PlaceId): number => Math.hypot(PLACE_BY_ID[a].landing!.x - PLACE_BY_ID[b].landing!.x, PLACE_BY_ID[a].landing!.z - PLACE_BY_ID[b].landing!.z);
+    for (const [a, b] of [['airfield', 'sands'], ['airfield', 'inn'], ['inn', 'lowmoor'], ['birk', 'lowmoor'], ['airfield', 'birk']] as const) {
+      expect(waterDistanceBetween(a, b), `${a} ${b}`).toBeGreaterThan(crow(a, b));
+      expect(waterDistanceBetween(a, b)).toBeCloseTo(waterDistanceBetween(b, a), 0);
+    }
+    // the camp is up the river from the Beck and everything else is down it
+    expect(waterDistanceBetween('birk', 'lowmoor')).toBeGreaterThan(waterDistanceBetween('airfield', 'lowmoor') - 400);
+    expect(waterDistanceBetween('airfield', 'village')).toBe(Infinity);
+  });
+
+  it('finds the quickest way through, changing over where it has to', () => {
+    // farm produce for the mine: by water to the inn, by road from there
+    expect(journey('lowmoor', 'mine')!.legs.map((l) => [l.by, l.to])).toEqual([['scow', 'inn'], ['truck', 'mine']]);
+    // the hut's cheese for the farm: fly it to water, then take the boat
+    const cheese = journey('kell', 'lowmoor')!;
+    expect(cheese.legs[0].by).toBe('heron');
+    expect(cheese.legs[cheese.legs.length - 1]).toMatchObject({ by: 'scow', to: 'lowmoor' });
+    // held to setting out in the truck, the load for the camp goes by road as far as the water
+    expect(journey('quarry', 'birk', 'truck')!.legs[0]).toMatchObject({ by: 'truck' });
+    expect(journey('airfield', 'airfield')).toEqual({ time: 0, legs: [] });
+    // one vehicle the whole way is one leg
+    expect(journey('airfield', 'inn', 'scow')!.legs).toHaveLength(1);
+  });
+
+  it('points each vehicle at the nearest stop its freight needs its own way', () => {
+    expect(firstStop('scow', [{ to: 'inn' }, { to: 'sands' }], 'airfield')).toBe('sands');
+    expect(firstStop('scow', [{ to: 'mine' }], 'lowmoor')).toBe('inn');
+    // nothing aboard goes anywhere by water from here
+    expect(firstStop('scow', [{ to: 'quarry' }], 'airfield')).toBeNull();
+    expect(firstStop('heron', [{ to: 'lowmoor' }], 'kell')).not.toBeNull();
   });
 
   it('measures the road, which is longer than the crow', () => {

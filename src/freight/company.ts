@@ -1,18 +1,19 @@
 /**
  * The outfit: its cash, its standing, what the workshop has done to the
- * aeroplane and the truck, what is aboard, what is waiting in a shed, and
- * where it has got to. Saved in the browser. Pure, tested.
+ * aeroplane, the truck and the boat, what is aboard, what is waiting in a
+ * shed, and where it has got to. Saved in the browser. Pure, tested.
  */
 import { clamp } from '../core/math';
 import type { Tune } from '../vehicle/plane';
+import type { BoatTune } from '../vehicle/boat';
 import type { TruckTune } from '../vehicle/truck';
 import { HOME, PLACES, PLACE_BY_ID, type PlaceId } from '../world/worldData';
 import { cells, stow, type HoldSpec, type Item } from './cargo';
-import { seedIds, serves, type Vehicle } from './jobs';
+import { VEHICLES, seedIds, servedBy, serves, type Vehicle } from './jobs';
 
 export const SAVE_KEY = 'skytrace.freight.v1';
 
-export type UpgradeId = 'engine' | 'gear' | 'hold' | 'motor' | 'running' | 'bed';
+export type UpgradeId = 'engine' | 'gear' | 'hold' | 'motor' | 'running' | 'bed' | 'screw' | 'hull' | 'deck';
 
 export interface UpgradeDef {
   id: UpgradeId;
@@ -22,7 +23,7 @@ export interface UpgradeDef {
   levels: readonly { name: string; does: string; cost: number }[];
 }
 
-export const VEHICLE_NAME: Record<Vehicle, string> = { heron: 'Heron', truck: 'Flatbed' };
+export const VEHICLE_NAME: Record<Vehicle, string> = { heron: 'Heron', truck: 'Flatbed', scow: 'Scow' };
 
 export const UPGRADES: readonly UpgradeDef[] = [
   {
@@ -79,6 +80,33 @@ export const UPGRADES: readonly UpgradeDef[] = [
       { name: 'Drop sides', does: 'Tie down all eight. Nothing leaves over the side.', cost: 900 },
     ],
   },
+  {
+    id: 'screw',
+    on: 'scow',
+    title: 'Engine',
+    levels: [
+      { name: 'Coarse screw', does: 'Gets a full deck moving sooner, and stops her sooner astern.', cost: 500 },
+      { name: 'Second diesel', does: 'A third more push. A full deck up the Narrows at high water.', cost: 1400 },
+    ],
+  },
+  {
+    id: 'hull',
+    on: 'scow',
+    title: 'Hull',
+    levels: [
+      { name: 'Steel shoe', does: 'Takes a harder knock from the bottom and the bank.', cost: 400 },
+      { name: 'Double bottom', does: 'Shrugs off all but the worst of them.', cost: 1100 },
+    ],
+  },
+  {
+    id: 'deck',
+    on: 'scow',
+    title: 'Deck',
+    levels: [
+      { name: 'Chain binders', does: 'Tie down six loads.', cost: 300 },
+      { name: 'Bulwarks', does: 'Tie down all nine. Nothing leaves over the side.', cost: 900 },
+    ],
+  },
 ];
 export const UPGRADE_BY_ID = Object.fromEntries(UPGRADES.map((u) => [u.id, u])) as Record<UpgradeId, UpgradeDef>;
 
@@ -90,13 +118,16 @@ const POWER = [1, 1.18, 1.38];
 const LOOSE_GRIP = [1, 1.18, 1.18];
 const BRAKES = [1, 1, 1.45];
 const BED_STRAPS = [3, 5, 8];
+const PUSH = [1, 1.15, 1.34];
+const HULL = [1, 1.3, 1.7];
+const DECK_STRAPS = [3, 6, 9];
 
 export interface Company {
   cash: number;
   /** Loads delivered in fair condition: what the valley thinks of you. */
   standingPts: number;
   upgrades: Record<UpgradeId, number>;
-  /** Where the outfit has got to, and which of its two vehicles is loading there. */
+  /** Where the outfit has got to, and which of its vehicles is loading there. */
   at: PlaceId;
   vehicle: Vehicle;
   /** Times each place's board has been opened (seeds what is on it). */
@@ -109,7 +140,7 @@ export interface Company {
   streak: number;
   /** What is aboard. */
   items: Item[];
-  /** Freight set down to wait for the other vehicle, by the place it is waiting at. */
+  /** Freight set down to wait for another vehicle, by the place it is waiting at. */
   shed: Partial<Record<PlaceId, Item[]>>;
   /** Loads that fell off on the way: named on the next piece of paper. */
   losses: { label: string; amount: number }[];
@@ -128,7 +159,7 @@ export const START_CASH = 150;
 
 export function newCompany(): Company {
   const visits = Object.fromEntries(PLACES.map((p) => [p.id, 0])) as Record<PlaceId, number>;
-  return { cash: START_CASH, standingPts: 0, upgrades: { engine: 0, gear: 0, hold: 0, motor: 0, running: 0, bed: 0 }, at: HOME, vehicle: 'heron', visits, taken: [], legs: 0, streak: 0, items: [], shed: {}, losses: [], wear: 0, delivered: 0, wrecks: 0, earned: 0, bestStreak: 0, greasers: 0, told: [] };
+  return { cash: START_CASH, standingPts: 0, upgrades: { engine: 0, gear: 0, hold: 0, motor: 0, running: 0, bed: 0, screw: 0, hull: 0, deck: 0 }, at: HOME, vehicle: 'heron', visits, taken: [], legs: 0, streak: 0, items: [], shed: {}, losses: [], wear: 0, delivered: 0, wrecks: 0, earned: 0, bestStreak: 0, greasers: 0, told: [] };
 }
 
 /** Deliveries needed for each standing, and what the valley calls you at it. */
@@ -161,22 +192,27 @@ export function opensAt(level: number): string[] {
 
 export const tuneOf = (c: Pick<Company, 'upgrades'>): Tune => ({ thrust: THRUST[c.upgrades.engine], soft: SOFT[c.upgrades.gear], gear: GEARS[c.upgrades.gear] });
 export const truckTuneOf = (c: Pick<Company, 'upgrades'>): TruckTune => ({ power: POWER[c.upgrades.motor], grip: LOOSE_GRIP[c.upgrades.running], brake: BRAKES[c.upgrades.running] });
-/** What the freight rides in. The Heron's hold: two abreast, three deep. The flatbed's bed: two abreast, four deep, and open. */
+export const boatTuneOf = (c: Pick<Company, 'upgrades'>): BoatTune => ({ thrust: PUSH[c.upgrades.screw], hull: HULL[c.upgrades.hull] });
+/**
+ * What the freight rides in. The Heron's hold: two abreast, three deep. The flatbed's bed: two abreast, four deep,
+ * and open. The scow's deck: three abreast, three deep, open to both sides, the wheelhouse across the after end.
+ */
 export function holdOf(c: Pick<Company, 'upgrades' | 'vehicle'>, vehicle: Vehicle = c.vehicle): HoldSpec {
   if (vehicle === 'heron') return { rows: 3, cols: 2, rated: 400, straps: STRAPS[c.upgrades.hold] };
-  return { rows: 4, cols: 2, rated: 2400, straps: BED_STRAPS[c.upgrades.bed], open: true, sides: c.upgrades.bed >= 2, grip: 3.2 };
+  if (vehicle === 'truck') return { rows: 4, cols: 2, rated: 2400, straps: BED_STRAPS[c.upgrades.bed], open: true, sides: c.upgrades.bed >= 2, grip: 3.2 };
+  return { rows: 3, cols: 3, rated: 3600, straps: DECK_STRAPS[c.upgrades.deck], open: true, sides: c.upgrades.deck >= 2, closedAft: true, grip: 3 };
 }
 
-/** Can the other vehicle be brought round here? Only where there is a strip and a yard. */
-export const canSwitch = (c: Pick<Company, 'at'>): boolean => serves('heron', c.at) && serves('truck', c.at);
+/** Can another vehicle be brought round here? Only where more than one can get in. */
+export const canSwitch = (c: Pick<Company, 'at'>): boolean => servedBy(c.at).length > 1;
 
 /**
- * Bring the other vehicle round and move the freight across. What it has no
+ * Bring another vehicle round and move the freight across. What it has no
  * room for waits in the shed here. Returns how many loads were left behind.
  */
-export function switchVehicle(c: Company): number {
-  if (!canSwitch(c)) return 0;
-  c.vehicle = c.vehicle === 'heron' ? 'truck' : 'heron';
+export function switchVehicle(c: Company, to: Vehicle): number {
+  if (to === c.vehicle || !serves(to, c.at)) return 0;
+  c.vehicle = to;
   const hold = holdOf(c);
   const aboard = c.items;
   c.items = [];
@@ -250,8 +286,8 @@ export function loadCompany(s: Store): Company {
     for (const u of UPGRADES) c.upgrades[u.id] = clamp(Math.round(num(p.upgrades?.[u.id], 0)), 0, u.levels.length);
     c.at = p.at && PLACE_BY_ID[p.at] ? p.at : HOME;
     // an outfit saved before the truck has the aeroplane; nothing is ever parked where it cannot be
-    c.vehicle = p.vehicle === 'truck' ? 'truck' : 'heron';
-    if (!serves(c.vehicle, c.at)) c.vehicle = c.vehicle === 'heron' ? 'truck' : 'heron';
+    c.vehicle = VEHICLES.includes(p.vehicle as Vehicle) ? (p.vehicle as Vehicle) : 'heron';
+    if (!serves(c.vehicle, c.at)) c.vehicle = servedBy(c.at)[0];
     for (const pl of PLACES) c.visits[pl.id] = Math.max(0, Math.round(num(p.visits?.[pl.id], 0)));
     c.taken = Array.isArray(p.taken) ? p.taken.filter((n) => Number.isInteger(n)) : [];
     c.legs = Math.max(0, Math.round(num(p.legs, 0)));

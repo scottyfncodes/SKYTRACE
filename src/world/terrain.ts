@@ -1,4 +1,5 @@
 import { clamp, fbm, lerp, polylineDist, smoothstep } from '../core/math';
+import { carveWater } from './river';
 import { RoadNetwork } from './roads';
 import { CANYON, CLEARINGS, FLATS, FORESTS, LAKE, PEAK, RIDGE, RIVER, ROADS, STRIPS, WORLD_HALF, WORLD_SIZE, depotPoint, stripCoords } from './worldData';
 
@@ -71,7 +72,6 @@ function landAt(x: number, z: number): number {
   // river valley
   const dRiver = polylineDist(x, z, RIVER);
   h = lerp(h, h * 0.5, smoothstep(340, 70, dRiver)); // broad valley
-  h = lerp(h, -4, smoothstep(78, 16, dRiver)); // river bed with soft banks
   // flat regions
   for (const f of FLATS) {
     const d = Math.hypot(x - f.x, z - f.z);
@@ -80,7 +80,8 @@ function landAt(x: number, z: number): number {
       h = lerp(h, target, smoothstep(f.r + f.blend, f.r, d));
     }
   }
-  return h;
+  // the water last: the river in its bends, the Beck, the beaches. A levelled place ends at the bank.
+  return carveWater(h, x, z);
 }
 
 /** The landing strips: graded ground (level, or a steady slope), eased back into the terrain around it. */

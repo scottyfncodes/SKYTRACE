@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { riverCourse } from '../src/world/river';
 import { STRIP_APRON, STRIP_CUT, forestAt, getHeightField, heightAt } from '../src/world/terrain';
 import { FLATS, HOME, PEAK, PLACE_BY_ID, ROADS, STRIPS, STRIP_BY_ID, WORLD_HALF, depotPoint, keepClear, onStrip, stripAt, stripCoords, stripDistance, stripNamed, stripPoint, stripYaw } from '../src/world/worldData';
 import { polylineDist } from '../src/core/math';
@@ -12,9 +13,9 @@ describe('terrain', () => {
     expect(hf.sample(PEAK.x, PEAK.z)).toBeGreaterThan(400);
   });
 
-  it('carves the river below water level', () => {
-    expect(heightAt(-480, 20)).toBeLessThan(0);
-    expect(heightAt(450, 520)).toBeLessThan(0);
+  it('carves the river below water level, under the bridge and all the way down', () => {
+    expect(heightAt(300, 425)).toBeLessThan(-1);
+    for (const p of riverCourse()) if (Math.abs(p.x) < 1150) expect(heightAt(p.x, p.z), `${p.s.toFixed(0)} m down`).toBeLessThan(-0.8);
   });
 
   it('stands Keld Forest round the sawmill strip: short, with trees at both ends, as its note says, and open only where the yard and the track are', () => {

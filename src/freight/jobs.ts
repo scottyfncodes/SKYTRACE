@@ -3,14 +3,17 @@
  * it pays. Offers are drawn from each place's own trade with a seeded
  * shuffle, so the same visit always shows the same board. A load does not
  * care how it travels: some places have a strip, some a yard on the road,
- * and what is too heavy for the aeroplane goes on the truck. Pure, tested.
+ * some a beach on the water, and what one vehicle cannot take all the way
+ * changes over to another. Pure, tested.
  */
 import { rng } from '../core/math';
+import { waterDistance } from '../world/river';
 import { getRoads } from '../world/terrain';
 import { PLACES, PLACE_BY_ID, STRIPS, type PlaceId, type StripId } from '../world/worldData';
 import type { Item, Trait } from './cargo';
 
-export type Vehicle = 'heron' | 'truck';
+export type Vehicle = 'heron' | 'truck' | 'scow';
+export const VEHICLES: readonly Vehicle[] = ['heron', 'truck', 'scow'];
 
 export interface Goods {
   name: string;
@@ -28,7 +31,7 @@ const g = (name: string, trait: Trait, mass: number, to: readonly PlaceId[], sta
 /** What each place has to send. */
 export const TRADE: Record<PlaceId, readonly Goods[]> = {
   airfield: [
-    g('Mail sacks', 'rigid', 40, ['quarry', 'sands', 'sawmill', 'kell', 'village', 'mine']),
+    g('Mail sacks', 'rigid', 40, ['quarry', 'sands', 'sawmill', 'kell', 'village', 'mine', 'inn', 'lowmoor', 'birk']),
     g('Drill bits', 'rigid', 120, ['quarry', 'mine']),
     g('Groceries', 'rigid', 80, ['sands', 'sawmill', 'kell']),
     g('Outboard motor', 'rigid', 95, ['sands']),
@@ -36,42 +39,54 @@ export const TRADE: Record<PlaceId, readonly Goods[]> = {
     g('Fuel drums', 'liquid', 180, ['quarry', 'sands', 'sawmill']),
     g('Beer kegs', 'liquid', 140, ['quarry', 'sands', 'sawmill', 'village']),
     g('Block ice', 'rigid', 150, ['sands'], 1, true),
-    g('Cement', 'rigid', 600, ['village', 'quarry', 'sawmill']),
-    g('Roofing iron', 'rigid', 450, ['village', 'sawmill']),
+    g('Cement', 'rigid', 600, ['village', 'quarry', 'sawmill', 'inn']),
+    g('Roofing iron', 'rigid', 450, ['village', 'sawmill', 'sands']),
+    g('Bar stock', 'liquid', 350, ['inn']),
+    g('Boat timber', 'rigid', 700, ['sands', 'inn']),
+    g('Smokehouse bricks', 'rigid', 900, ['sands']),
     g('Window glass', 'fragile', 90, ['quarry', 'sawmill', 'kell'], 2),
     g('Survey instruments', 'fragile', 60, ['quarry', 'kell'], 2),
     g('Generator', 'rigid', 260, ['quarry', 'sawmill', 'kell'], 2),
     g('Diesel tank', 'liquid', 800, ['mine', 'quarry'], 2),
     g('Shop window', 'fragile', 320, ['village'], 2),
     g('Winding engine', 'rigid', 1400, ['mine'], 2),
+    g('Seed potatoes', 'rigid', 500, ['lowmoor'], 2),
+    g('Tractor', 'rigid', 1500, ['lowmoor'], 2),
+    g('Upright piano', 'fragile', 280, ['inn'], 2),
     g('Water tank', 'liquid', 220, ['kell'], 3),
     g('Laying hens', 'live', 50, ['sands', 'sawmill'], 3),
     g('Ewes', 'live', 160, ['kell'], 3),
+    g('Camp stores', 'rigid', 420, ['birk'], 3),
+    g('Donkey engine', 'rigid', 1300, ['birk'], 3),
+    g('Heifers', 'live', 700, ['lowmoor'], 3),
   ],
   quarry: [
     g('Core samples', 'rigid', 200, ['airfield']),
     g('Empty drums', 'rigid', 45, ['airfield']),
     g('Broken pump', 'rigid', 170, ['airfield']),
-    g('Road gravel', 'rigid', 700, ['village', 'sawmill']),
+    g('Road gravel', 'rigid', 700, ['village', 'sawmill', 'inn']),
     g('Gravel sacks', 'rigid', 240, ['sands', 'sawmill', 'kell'], 2),
     g('Cut stone', 'rigid', 280, ['airfield', 'sands'], 2),
-    g('Dressed stone', 'rigid', 1100, ['village', 'airfield'], 2),
+    g('Dressed stone', 'rigid', 1100, ['village', 'airfield', 'lowmoor'], 2),
     g('Fossil in plaster', 'fragile', 130, ['airfield'], 2),
     g('Blasting powder', 'fragile', 150, ['mine'], 2),
   ],
   sands: [
-    g('Trout on ice', 'rigid', 120, ['airfield', 'quarry', 'sawmill'], 1, true),
-    g('Smoked fish', 'rigid', 70, ['airfield', 'kell', 'village']),
+    g('Trout on ice', 'rigid', 120, ['airfield', 'quarry', 'sawmill', 'inn'], 1, true),
+    g('Smoked fish', 'rigid', 70, ['airfield', 'kell', 'village', 'inn']),
     g('Nets for mending', 'rigid', 60, ['airfield']),
-    g('Live eels', 'liquid', 150, ['airfield'], 1, true),
+    g('Live eels', 'liquid', 150, ['airfield', 'inn'], 1, true),
+    g('Salt fish in barrels', 'rigid', 480, ['airfield', 'inn']),
     g('Water samples', 'fragile', 40, ['airfield'], 2),
+    g('Fish meal', 'rigid', 650, ['lowmoor'], 2),
   ],
   sawmill: [
     g('Cedar shingles', 'rigid', 190, ['airfield', 'sands', 'kell']),
     g('Sawdust sacks', 'rigid', 100, ['sands', 'airfield']),
     g('Chainsaw for repair', 'rigid', 35, ['airfield']),
-    g('Sawn timber', 'rigid', 950, ['village', 'airfield']),
+    g('Sawn timber', 'rigid', 950, ['village', 'airfield', 'inn']),
     g('Pit props', 'rigid', 800, ['mine'], 2),
+    g('Fence posts', 'rigid', 600, ['lowmoor'], 2),
     g('Honey jars', 'fragile', 80, ['airfield', 'quarry', 'village'], 2),
     g('Billy goat', 'live', 70, ['kell', 'sands'], 3),
   ],
@@ -84,8 +99,8 @@ export const TRADE: Record<PlaceId, readonly Goods[]> = {
     g('Rams', 'live', 180, ['airfield']),
   ],
   village: [
-    g('Bread and pies', 'rigid', 60, ['quarry', 'sawmill', 'mine'], 1, true),
-    g('Cider barrels', 'liquid', 240, ['airfield', 'quarry', 'mine']),
+    g('Bread and pies', 'rigid', 60, ['quarry', 'sawmill', 'mine', 'inn'], 1, true),
+    g('Cider barrels', 'liquid', 240, ['airfield', 'quarry', 'mine', 'inn']),
     g('Hay bales', 'rigid', 500, ['sawmill', 'airfield']),
     g('Wool blankets', 'rigid', 50, ['kell', 'sands']),
     g('Milk churns', 'liquid', 300, ['airfield', 'quarry'], 1, true),
@@ -98,6 +113,33 @@ export const TRADE: Record<PlaceId, readonly Goods[]> = {
     g('Empty diesel tank', 'rigid', 150, ['airfield', 'quarry']),
     g('Assay samples', 'fragile', 60, ['airfield']),
     g('Pit ponies', 'live', 420, ['village'], 3),
+  ],
+  inn: [
+    g('Empty kegs', 'rigid', 130, ['airfield', 'village']),
+    g('Hot dinners', 'rigid', 60, ['quarry', 'sands'], 1, true),
+    g('Ale barrels', 'liquid', 320, ['sands', 'airfield', 'quarry']),
+    g('Travellers\' trunks', 'rigid', 160, ['airfield', 'village']),
+    g('Laundry hampers', 'rigid', 90, ['village', 'airfield']),
+    g('Ale for the farm', 'liquid', 320, ['lowmoor'], 2),
+    g('Wedding cake', 'fragile', 40, ['village', 'lowmoor'], 2),
+    g('Brewing copper', 'rigid', 900, ['airfield'], 2),
+    g('Whisky for the camp', 'liquid', 200, ['birk'], 3),
+  ],
+  lowmoor: [
+    g('Potatoes', 'rigid', 900, ['inn', 'airfield']),
+    g('Wool bales', 'rigid', 450, ['airfield', 'inn']),
+    g('Milk churns', 'liquid', 300, ['inn', 'sands'], 1, true),
+    g('Eggs in straw', 'fragile', 60, ['inn', 'airfield']),
+    g('Cheeses', 'rigid', 180, ['inn', 'sands', 'airfield']),
+    g('Bullocks', 'live', 900, ['inn'], 3),
+  ],
+  birk: [
+    g('Birch logs', 'rigid', 1300, ['inn', 'airfield']),
+    g('Charcoal sacks', 'rigid', 350, ['inn', 'sands']),
+    g('Tar barrels', 'liquid', 400, ['sands', 'airfield']),
+    g('Tanning bark', 'rigid', 500, ['airfield', 'inn']),
+    g('Carved chairs', 'fragile', 120, ['inn', 'airfield']),
+    g('Sled dogs', 'live', 180, ['airfield']),
   ],
 };
 
@@ -113,16 +155,26 @@ export function roadDistance(a: PlaceId, b: PlaceId): number {
 }
 
 /** Can this vehicle get in and out of this place? */
-export const serves = (v: Vehicle, place: PlaceId): boolean => (v === 'heron' ? !!PLACE_BY_ID[place].strip : !!PLACE_BY_ID[place].yard);
-/** Places with a strip and a yard: freight changes vehicles there. */
-export const INTERCHANGES: readonly PlaceId[] = PLACES.filter((p) => p.strip && p.yard).map((p) => p.id);
+export const serves = (v: Vehicle, place: PlaceId): boolean => {
+  const p = PLACE_BY_ID[place];
+  return v === 'heron' ? !!p.strip : v === 'truck' ? !!p.yard : !!p.landing;
+};
+/** The vehicles that can get in and out of a place. */
+export const servedBy = (place: PlaceId): Vehicle[] => VEHICLES.filter((v) => serves(v, place));
+/** Places more than one vehicle can reach: freight changes vehicles there. */
+export const INTERCHANGES: readonly PlaceId[] = PLACES.filter((p) => servedBy(p.id).length > 1).map((p) => p.id);
 
-export type Way = 'air' | 'road' | 'either' | 'both';
-/** How a load can make its journey: by air, by road, by either, or only by both, changing over on the way. */
-export function wayOf(from: PlaceId, to: PlaceId): Way {
-  const air = serves('heron', from) && serves('heron', to);
-  const road = serves('truck', from) && serves('truck', to);
-  return air && road ? 'either' : air ? 'air' : road ? 'road' : 'both';
+/** How far it is by water between two places with landings (m). Infinity: one of them has none. */
+export function waterDistanceBetween(a: PlaceId, b: PlaceId): number {
+  const la = PLACE_BY_ID[a].landing;
+  const lb = PLACE_BY_ID[b].landing;
+  return la && lb ? waterDistance(la, lb) : Infinity;
+}
+
+/** How far a vehicle has to go from one place to another, its own way (m). Infinity: it cannot. */
+export function wayDistance(v: Vehicle, a: PlaceId, b: PlaceId): number {
+  if (!serves(v, a) || !serves(v, b)) return Infinity;
+  return v === 'heron' ? distance(a, b) : v === 'truck' ? roadDistance(a, b) : waterDistanceBetween(a, b);
 }
 
 /** Past this a load is more than the aeroplane was built for (kg). */
@@ -137,49 +189,87 @@ export function payFor(goods: Pick<Goods, 'mass' | 'trait'>, from: PlaceId, to: 
   return Math.round(raw / 5) * 5;
 }
 
-const AIR = (d: number): number => d / 26 + 50;
-const ROAD = (d: number): number => d / 11 + 60;
-/** Seconds a hurried load allows, from wheels rolling: by the quickest way there is. */
-export function rushTime(from: PlaceId, to: PlaceId): number {
-  const way = wayOf(from, to);
-  if (way === 'air' || way === 'either') return Math.round(AIR(distance(from, to)));
-  if (way === 'road') return Math.round(ROAD(roadDistance(from, to)));
-  // one leg by air, one by road, and the time it takes to change over
-  let best = Infinity;
-  for (const via of INTERCHANGES) {
-    const t = serves('heron', from) ? AIR(distance(from, via)) + ROAD(roadDistance(via, to)) : ROAD(roadDistance(from, via)) + AIR(distance(via, to));
-    best = Math.min(best, t + 30);
-  }
-  return Math.round(best);
+/** Seconds a fair run takes each of them, by how far it is its own way. */
+const PACE: Record<Vehicle, (d: number) => number> = { heron: (d) => d / 26 + 50, truck: (d) => d / 11 + 60, scow: (d) => d / 7 + 70 };
+/** Moving freight from one vehicle to another costs this long (s). */
+const CHANGE = 30;
+
+export interface Leg {
+  by: Vehicle;
+  from: PlaceId;
+  to: PlaceId;
 }
+
+/**
+ * The quickest way to get a load from one place to another: by one vehicle
+ * if one can do it, changing over where it has to. `first` holds it to
+ * setting out in that vehicle. Null: there is no way.
+ */
+export function journey(from: PlaceId, to: PlaceId, first?: Vehicle): { time: number; legs: Leg[] } | null {
+  if (from === to) return { time: 0, legs: [] };
+  // every place, by each vehicle that could have brought the load there: the valley is small enough to settle them all
+  type Node = { time: number; legs: Leg[] };
+  const best = new Map<string, Node>();
+  const key = (p: PlaceId, v: Vehicle): string => `${p}/${v}`;
+  const open: { p: PlaceId; v: Vehicle | null; n: Node }[] = [{ p: from, v: null, n: { time: 0, legs: [] } }];
+  let found: Node | null = null;
+  while (open.length) {
+    open.sort((a, b) => a.n.time - b.n.time);
+    const cur = open.shift()!;
+    if (cur.p === to) {
+      found = cur.n;
+      break;
+    }
+    for (const v of VEHICLES) {
+      if (!serves(v, cur.p) || v === cur.v || (cur.v === null && first && v !== first)) continue;
+      for (const q of PLACES) {
+        if (q.id === cur.p) continue;
+        const d = wayDistance(v, cur.p, q.id);
+        if (!Number.isFinite(d)) continue;
+        const time = cur.n.time + PACE[v](d) + (cur.v === null ? 0 : CHANGE);
+        const k = key(q.id, v);
+        const seen = best.get(k);
+        if (seen && seen.time <= time) continue;
+        const n = { time, legs: [...cur.n.legs, { by: v, from: cur.p, to: q.id }] };
+        best.set(k, n);
+        open.push({ p: q.id, v, n });
+      }
+    }
+  }
+  return found;
+}
+
+/** Seconds a hurried load allows, from setting out: by the quickest way there is. */
+export const rushTime = (from: PlaceId, to: PlaceId): number => Math.round(journey(from, to)?.time ?? 0);
+
+/** The vehicles that can take a load the whole way. */
+export const directWays = (from: PlaceId, to: PlaceId): Vehicle[] => VEHICLES.filter((v) => serves(v, from) && serves(v, to));
+
 /**
  * Where a vehicle should take a load next: to where it is going if the
  * vehicle can get in there, otherwise to the place to change over that makes
- * the whole journey quickest.
+ * the whole journey quickest. Where the load is better off changing vehicles
+ * before it goes anywhere, it stays where it is.
  */
 export function nextStop(v: Vehicle, from: PlaceId, to: PlaceId): PlaceId {
-  if (serves(v, to)) return to;
-  let best = to;
-  let least = Infinity;
-  for (const via of INTERCHANGES) {
-    const t = v === 'heron' ? AIR(distance(from, via)) + ROAD(roadDistance(via, to)) : ROAD(roadDistance(from, via)) + AIR(distance(via, to));
-    if (t < least) {
-      least = t;
-      best = via;
-    }
-  }
-  return best;
+  if (serves(v, to) && serves(v, from)) return to;
+  const best = journey(from, to);
+  if (best && best.legs[0]?.by === v) return best.legs[0].to;
+  const mine = journey(from, to, v);
+  return mine && best && mine.time < best.time + CHANGE ? mine.legs[0].to : from;
 }
 
-/** The first place the truck is bound for by road with these loads aboard, leaving from `at` (null: none of them goes anywhere by road). */
-export function roadStop(items: readonly Pick<Item, 'to'>[], at: PlaceId): PlaceId | null {
+/** The first place a vehicle is bound for with these loads aboard, leaving from `at`: the nearest stop its own way (null: none of them goes anywhere by it). */
+export function firstStop(v: Vehicle, items: readonly Pick<Item, 'to'>[], at: PlaceId): PlaceId | null {
   let best: PlaceId | null = null;
   for (const it of items) {
-    const stop = nextStop('truck', at, it.to as PlaceId);
-    if (stop !== at && (!best || roadDistance(at, stop) < roadDistance(at, best))) best = stop;
+    const stop = nextStop(v, at, it.to as PlaceId);
+    if (stop !== at && (!best || wayDistance(v, at, stop) < wayDistance(v, at, best))) best = stop;
   }
   return best;
 }
+/** The first place the truck is bound for by road. */
+export const roadStop = (items: readonly Pick<Item, 'to'>[], at: PlaceId): PlaceId | null => firstStop('truck', items, at);
 
 /** The tip for making it: a share of the pay, fading to nothing at 1.6 times the allowance. */
 export const RUSH_TIP = 0.4;
@@ -204,14 +294,14 @@ export const openPlaces = (standing: number): PlaceId[] => PLACES.filter((p) => 
 /** The strips among them. */
 export const openStrips = (standing: number): StripId[] => STRIPS.filter((s) => s.standing <= standing).map((s) => s.id);
 
-/** How many loads a board shows: one more where there are two ways out. */
+/** How many loads a board shows: one more for each other way out of the place. */
 export const BOARD = 4;
-export const boardSize = (place: PlaceId): number => (INTERCHANGES.includes(place) ? BOARD + 1 : BOARD);
+export const boardSize = (place: PlaceId): number => BOARD + servedBy(place).length - 1;
 
 /**
  * The loads waiting at a place on this visit. Outstations always have
- * something for home (nobody goes back empty), a place with a yard and a
- * strip has a choice of work for each vehicle where its trade allows, and
+ * something for home (nobody goes back empty), a place more than one
+ * vehicle reaches has a choice of work for each where its trade allows, and
  * the very first board at the airfield is an easy one.
  */
 export function offersAt(place: PlaceId, visit: number, standing: number): Item[] {
@@ -252,11 +342,9 @@ export function offersAt(place: PlaceId, visit: number, standing: number): Item[
       keep--;
     }
   };
-  // where there are two ways out there is a choice of work for each
-  if (INTERCHANGES.includes(place)) {
-    ensure((p) => p.goods.mass <= HEAVY && serves('heron', p.to), 2);
-    ensure((p) => serves('truck', p.to), 2);
-  }
+  // where there is more than one way out there is a choice of work for each
+  const ways = servedBy(place);
+  if (ways.length > 1) for (const v of ways) ensure((p) => serves(v, p.to) && (v !== 'heron' || p.goods.mass <= HEAVY), 2);
   if (place !== 'airfield' && !picked.some((p) => p.to === 'airfield')) {
     const home = pool.find((p) => p.goods.to.includes('airfield'));
     let slot = picked.length - 1;

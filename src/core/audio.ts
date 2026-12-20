@@ -1,6 +1,6 @@
 /**
- * Everything you hear, synthesised: the aeroplane's engine and the truck's,
- * the air, the tyres, the stall horn, and the knocks, thumps and stamps of
+ * Everything you hear, synthesised: the aeroplane's engine, the truck's and
+ * the scow's, the air, the tyres, the water, the stall horn, and the knocks, thumps and stamps of
  * freight work. No audio
  * files. Starts on the first tap (browsers require it).
  */
@@ -145,6 +145,25 @@ export class Audio {
     this.horn.gain.gain.setTargetAtTime(0, t, 0.015);
   }
 
+  /** The continuous sounds of the scow, every frame under way: the lever -1..1, speed through the water in m/s, the chop in metres, and how hard the bottom is dragging on her 0..1. */
+  sail(s: { lever: number; speed: number; chop: number; grind: number }): void {
+    if (!this.ctx || !this.engine || !this.wind || !this.rumble || !this.horn) return;
+    const t = this.ctx.currentTime;
+    this.running = true;
+    // a slow diesel: every stroke can be counted at a crawl
+    const revs = 0.2 + 0.8 * Math.abs(s.lever);
+    for (const o of this.engine.osc) o.frequency.setTargetAtTime(23 + revs * 24, t, 0.18);
+    this.engine.lfo.frequency.setTargetAtTime(3.2 + revs * 7.5, t, 0.18);
+    this.engine.filter.frequency.setTargetAtTime(140 + revs * 320, t, 0.12);
+    this.engine.gain.gain.setTargetAtTime(0.13 + 0.15 * Math.abs(s.lever), t, 0.12);
+    // the water along her side, and slapping under the bow in a chop
+    this.wind.gain.gain.setTargetAtTime(clamp(s.speed / 11, 0, 1) ** 1.4 * 0.12 + clamp(s.chop, 0, 0.6) * 0.12, t, 0.2);
+    this.wind.filter.frequency.setTargetAtTime(380 + s.speed * 45, t, 0.2);
+    // sand and gravel under the keel
+    this.rumble.gain.gain.setTargetAtTime(clamp(s.grind, 0, 1) * 0.55, t, 0.05);
+    this.horn.gain.gain.setTargetAtTime(0, t, 0.015);
+  }
+
   /** Engine off (at the board, on the paperwork). */
   quiet(): void {
     if (!this.ctx || !this.running) return;
@@ -198,6 +217,11 @@ export class Audio {
     this.burst(1.1, 1800, 0.9);
     this.tone(70, 0.7, 0.7, 'sine', 30);
     this.burst(0.5, 3000, 0.3, 'highpass');
+  }
+  /** Something went into the water. */
+  splash(): void {
+    this.burst(0.5, 1400, 0.3, 'bandpass');
+    this.burst(0.3, 300, 0.25);
   }
   /** Something in the hold went where it should not. */
   thud(): void {

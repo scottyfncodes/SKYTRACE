@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BRAKE_BAND, ROAD_BAND, leverToPedals, leverToThrottle, pedalsToLever, throttleToLever } from '../src/game/lever';
+import { BRAKE_BAND, ROAD_BAND, WATER_BAND, leverToPedals, leverToTelegraph, leverToThrottle, pedalsToLever, telegraphToLever, throttleToLever } from '../src/game/lever';
 import { BRAKE_AT } from '../src/vehicle/plane';
 
 describe('the lever in the aeroplane', () => {
@@ -47,5 +47,26 @@ describe('the lever in the truck', () => {
     for (const b of [0.3, 0.7, 1]) expect(leverToPedals(pedalsToLever(0, b)).brake).toBeCloseTo(b);
     // braking wins if both are down
     expect(pedalsToLever(1, 0.5)).toBeLessThan(ROAD_BAND);
+  });
+});
+
+describe('the lever in the scow', () => {
+  it('is astern at the bottom, harder the further down, stopped a little above, and ahead for the rest', () => {
+    expect(leverToTelegraph(0)).toBe(-1);
+    expect(leverToTelegraph(WATER_BAND * 0.4)).toBeLessThan(0);
+    expect(leverToTelegraph(WATER_BAND * 0.4)).toBeGreaterThan(-1);
+    expect(leverToTelegraph(WATER_BAND)).toBe(0);
+    expect(leverToTelegraph(0.7)).toBeGreaterThan(0);
+    expect(leverToTelegraph(1)).toBeCloseTo(1);
+    let last = -2;
+    for (let v = 0; v <= 1.0001; v += 0.05) {
+      expect(leverToTelegraph(v)).toBeGreaterThanOrEqual(last);
+      last = leverToTelegraph(v);
+    }
+  });
+
+  it('sits where the engine is, for a skipper on the keys', () => {
+    expect(telegraphToLever(0)).toBe(WATER_BAND);
+    for (const l of [-1, -0.5, 0.3, 0.8, 1]) expect(leverToTelegraph(telegraphToLever(l))).toBeCloseTo(l);
   });
 });
