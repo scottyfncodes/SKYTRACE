@@ -119,7 +119,7 @@ export function bendLimit(way: readonly Stretch[], spec: TruckSpec, load: Load, 
  * the bends at a share (`nerve`) of what they allow, and stops on it. `limit`
  * is `bendLimit` for the way ahead.
  */
-export function chauffeur(t: { x: number; z: number; yaw: number; speed: number }, way: readonly { x: number; z: number }[], goal: { x: number; z: number }, limit: number, stopWithin: number, nerve = 0.6, cruise = 20): TruckInput {
+export function chauffeur(t: { x: number; z: number; yaw: number; speed: number; throttle?: number; spin?: number }, way: readonly { x: number; z: number }[], goal: { x: number; z: number }, limit: number, stopWithin: number, nerve = 0.6, cruise = 20): TruckInput {
   const v = Math.abs(t.speed);
   const near = Math.hypot(goal.x - t.x, goal.z - t.z);
   // steer for a point a little way up the road
@@ -136,5 +136,9 @@ export function chauffeur(t: { x: number; z: number; yaw: number; speed: number 
   if (near < ahead) aim = goal;
   const err = wrapAngle(Math.atan2(-(aim.x - t.x), -(aim.z - t.z)) - t.yaw);
   const want = near < stopWithin && v < 2 ? 0 : Math.min(cruise, limit * nerve, Math.sqrt(2 * 1.5 * Math.max(0, near - 5)));
-  return { steer: clamp(-err * 2.4, -1, 1), throttle: v < want - 0.4 ? clamp((want - v) * 0.5, 0.15, 1) : 0, brake: v > want + 0.4 ? clamp((v - want) * 0.3, 0.1, 0.85) : want === 0 ? 0.6 : 0, reverse: false };
+  let throttle = v < want - 0.4 ? clamp((want - v) * 0.5, 0.15, 1) : 0;
+  // a careful foot: when the wheels go it eases off till they bite, and it feeds the power back in, not all at once
+  // (on mud the difference between a spinning wheel and one that holds is the difference between up and stuck)
+  if (throttle > 0 && t.throttle !== undefined && t.spin !== undefined) throttle = Math.min(throttle, t.spin > 0.02 ? Math.max(0.08, t.throttle * (1 - 0.4 * t.spin)) : t.throttle + 0.02);
+  return { steer: clamp(-err * 2.4, -1, 1), throttle, brake: v > want + 0.4 ? clamp((v - want) * 0.3, 0.1, 0.85) : want === 0 ? 0.6 : 0, reverse: false };
 }

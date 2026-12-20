@@ -39,6 +39,8 @@ export interface DriveResult {
   /** The most it leaned, as a share of what tips it, and the fastest it went (m/s). */
   lean: number;
   tip: number;
+  /** Where it came nearest tipping, how fast it was going, and what the bends there allowed (m/s). */
+  tipAt: { x: number; z: number; v: number; limit: number };
   top: number;
 }
 
@@ -69,6 +71,7 @@ export function drive(from: PlaceId, to: PlaceId, o: DriveOpts = {}): DriveResul
   const lost: Item[] = [];
   let lean = 0;
   let tip = 0;
+  let tipAt = { x: 0, z: 0, v: 0, limit: 0 };
   let top = 0;
   let seconds = 0;
   const dt = 1 / 60;
@@ -86,11 +89,12 @@ export function drive(from: PlaceId, to: PlaceId, o: DriveOpts = {}): DriveResul
     if (t.event) events.push(t.event);
     for (const ev of stepHold(hold, items, { aLong: t.aLong, aLat: t.aLat, jolt: t.jolt, shake: t.shake, roll: t.roll }, dt)) if (ev.type === 'lost') lost.push(ev.item);
     lean = Math.max(lean, t.lean);
+    if (t.tip > tip) tipAt = { x: Math.round(t.x), z: Math.round(t.z), v: +v.toFixed(1), limit: +limit.toFixed(1) };
     tip = Math.max(tip, t.tip);
     top = Math.max(top, v);
     seconds += dt;
     still = v < 0.3 && near < YARD_RADIUS ? still + dt : 0;
     if (still > 0.7) break;
   }
-  return { truck: t, arrived: !t.wrecked && still > 0.7, seconds, events, lost, lean, tip, top };
+  return { truck: t, arrived: !t.wrecked && still > 0.7, seconds, events, lost, lean, tip, tipAt, top };
 }

@@ -27,6 +27,13 @@ const LEGS: [PlaceId, PlaceId][] = [
   ['airfield', 'birk'],
   ['birk', 'airfield'],
   ['inn', 'airfield'],
+  // the country beyond: up to the head of the river, down the estuary to the port, and over the sea to the island
+  ['birk', 'forcefoot'],
+  ['forcefoot', 'birk'],
+  ['lowmoor', 'port'],
+  ['port', 'lowmoor'],
+  ['port', 'skerry'],
+  ['skerry', 'port'],
 ];
 
 describe('every water leg can be made', () => {

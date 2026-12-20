@@ -94,6 +94,22 @@ describe('the roads of the valley', () => {
     expect(worst).toBeLessThan(4);
   });
 
+  it('meet: a road that ends at another runs onto it, even where that one rounds a corner', () => {
+    for (const r of roads.roads)
+      for (const end of [r.st[0], r.st[r.st.length - 1]]) {
+        let gap = Infinity;
+        let touch = 0;
+        for (const o of roads.roads)
+          if (o !== r)
+            for (const s of o.st) {
+              const d = Math.hypot(s.x - end.x, s.z - end.z);
+              if (d < gap) [gap, touch] = [d, (r.def.width + o.def.width) / 2];
+            }
+        // either the two carriageways overlap, or it ends nowhere near another road (at a yard)
+        expect(gap < touch || gap > 40, `${r.def.id} ends ${gap.toFixed(1)} m from the next road`).toBe(true);
+      }
+  });
+
   it('join up: every yard can be reached from every other', () => {
     const yards = PLACES.filter((p) => p.yard);
     expect(yards.map((p) => p.id).sort()).toEqual(['airfield', 'ashby', 'forcefoot', 'inn', 'mine', 'port', 'quarry', 'redwater', 'sawmill', 'tarn', 'village']);
@@ -204,6 +220,20 @@ function tonnes(n: number): Item[] {
 
 describe('driving them', () => {
   const LEGS = [
+    // the country beyond: every new road, and the steep ones both ways
+    ['airfield', 'ashby'],
+    ['ashby', 'airfield'],
+    ['ashby', 'forcefoot'],
+    ['forcefoot', 'tarn'],
+    ['tarn', 'forcefoot'],
+    ['ashby', 'tarn'],
+    ['tarn', 'ashby'],
+    ['quarry', 'port'],
+    ['port', 'redwater'],
+    ['redwater', 'port'],
+    ['redwater', 'mine'],
+    ['mine', 'redwater'],
+    // the valley
     ['airfield', 'village'],
     ['village', 'quarry'],
     ['quarry', 'mine'],

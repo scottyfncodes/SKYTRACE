@@ -450,7 +450,7 @@ export const ROADS: readonly RoadDef[] = [
     name: 'Force Track',
     surface: 'dirt',
     width: 5,
-    grade: 0.16,
+    grade: 0.12,
     pts: [
       [-2085, -1290],
       [-2200, -1262],
@@ -509,7 +509,7 @@ export const ROADS: readonly RoadDef[] = [
     name: 'Mine Track',
     surface: 'dirt',
     width: 5,
-    grade: 0.16,
+    grade: 0.12,
     pts: [
       [684, -398],
       [780, -440],
