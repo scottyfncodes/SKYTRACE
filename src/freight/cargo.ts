@@ -50,6 +50,8 @@ export interface Item {
   to: string;
   from: string;
   pay: number;
+  /** What it pays over the odds because the place it is going to is short of it (a share; absent: nothing extra). */
+  want?: number;
   /** Seconds from departure inside which it earns its tip (0: no hurry). */
   rush: number;
   /** Seconds it has been travelling. */

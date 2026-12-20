@@ -4,7 +4,8 @@
  */
 import { standingOf, standingTitle, toNextStanding, type Company } from '../freight/company';
 import { WRECK_WORDS, gradeWords, type Bill, type DayLedger, type Line, type Receipt } from '../freight/ledger';
-import { PLACE_BY_ID } from '../world/worldData';
+import { NEEDS } from '../freight/stock';
+import { PLACE_BY_ID, type PlaceId } from '../world/worldData';
 import { $, esc, money } from './dom';
 
 function lines(rows: readonly Line[]): string {
@@ -48,7 +49,9 @@ export function showReceipt(r: Receipt, c: Company, onward = ''): void {
   } else $('p-stamp').className = 'stamp';
   $('p-stamp').hidden = !r.grade;
   $('p-standing').textContent = standingLine(c);
-  const more = [r.opened.length ? `Now open to you: ${r.opened.join(', ')}.` : '', onward].filter(Boolean);
+  const keep = r.supplied ? Math.floor(r.supplied.days) : 0;
+  const fed = r.supplied ? `${PLACE_BY_ID[r.place].name} has ${r.supplied.what.toLowerCase()} for ${keep === 1 ? 'a day' : `${keep} days`} now.` : '';
+  const more = [fed, r.opened.length ? `Now open to you: ${r.opened.join(', ')}.` : '', onward].filter(Boolean);
   const opened = $('p-opened');
   opened.hidden = more.length === 0;
   opened.textContent = more.join(' ');
@@ -70,6 +73,14 @@ export function showBill(b: Bill, c: Company): void {
   $('paper').hidden = false;
 }
 
+/** "Running short: Redwater of ore and fuel for the furnace, ..." (the worst three). */
+export function shortWords(short: readonly PlaceId[], c: Pick<Company, 'stock'>): string {
+  if (!short.length) return '';
+  const say = short.slice(0, 3).map((id) => `${PLACE_BY_ID[id].name}${c.stock[id] < 0.5 ? ' is out of' : ' is short of'} ${NEEDS[id]!.what.toLowerCase()}`);
+  const rest = short.length - say.length;
+  return `${say.join('; ')}${rest > 0 ? `; and ${rest} more ${rest === 1 ? 'place' : 'places'}` : ''}. They pay over the odds for it.`;
+}
+
 /** The day added up. `tomorrow`: the outlook for the day that follows it. */
 export function showLedger(l: DayLedger, c: Company, tomorrow: string): void {
   $('p-kind').textContent = 'Ledger';
@@ -81,7 +92,8 @@ export function showLedger(l: DayLedger, c: Company, tomorrow: string): void {
   $('p-stamp').hidden = false;
   stamp(l.best ? 'Best day yet' : l.net > 0 ? 'In the black' : 'In the red', '', l.net > 0 ? 'good' : 'bad');
   $('p-standing').textContent = `Tomorrow: ${tomorrow}`;
-  $('p-opened').hidden = true;
+  $('p-opened').hidden = l.short.length === 0;
+  $('p-opened').textContent = shortWords(l.short, c);
   $('p-ok').textContent = `Start day ${c.day}`;
   $('paper').hidden = false;
 }

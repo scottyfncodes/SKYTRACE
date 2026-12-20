@@ -6,7 +6,8 @@
  * in, where the places stand close together. Pick a place to read what it
  * is, the ways in, what it sends and what it takes.
  */
-import { VEHICLE_NAME, standingTitle } from '../freight/company';
+import { VEHICLE_NAME, standingTitle, type Company } from '../freight/company';
+import { NEEDS, daysWord, supplyOf, suppliers, type Supply } from '../freight/stock';
 import { TRADE, VEHICLES, journey, wayDistance } from '../freight/jobs';
 import { BASIN_HALF, PEAK, PLACES, PLACE_BY_ID, WORLD_HALF, type PlaceDef, type PlaceId } from '../world/worldData';
 import { BY, wayTo } from './board';
@@ -116,8 +117,31 @@ export function waysBetween(from: PlaceId, to: PlaceId): { direct: string[]; qui
 /** "in the Dale", "on the Kell Range": where a place is, as you would say it. */
 const whereIn = (district: string): string => `${/Range|coast/.test(district) ? 'on' : 'in'} ${district.replace(/^The /, 'the ').replace(/^Kell/, 'the Kell')}`;
 
+/** The country's stock and record, as the chart reads them. */
+export type Life = Pick<Company, 'stock' | 'lastIn' | 'lanes' | 'day'>;
+
+const SUPPLY_WORD: Record<Supply, string> = { out: 'Run out', short: 'Short', stocked: '' };
+const BY_WHOM = { heron: 'by the Heron', truck: 'by the flatbed', scow: 'by the scow', others: 'by another outfit' } as const;
+const whenWord = (day: number, today: number): string => (day >= today ? 'today' : day === today - 1 ? 'yesterday' : `day ${day}`);
+
+/** What a place lives on, how long it will last, where it comes from, and who brought the last of it. */
+export function needRows(id: PlaceId, life: Life): { k: string; v: string }[] {
+  const need = NEEDS[id];
+  if (!need) return [];
+  const days = life.stock[id];
+  const state = supplyOf(days);
+  const rows = [{ k: 'Needs', v: `${esc(need.what)}, ${esc(daysWord(days))}${state === 'stocked' ? '' : ` <b class="cp-short">${SUPPLY_WORD[state]}</b>`}` }];
+  const from = suppliers(id, TRADE).map((p) => PLACE_BY_ID[p].name);
+  if (from.length) rows.push({ k: 'From', v: esc(from.slice(0, 4).join(', ') + (from.length > 4 ? `, and ${from.length - 4} more` : '')) });
+  const last = life.lastIn[id];
+  if (last) rows.push({ k: 'Last in', v: esc(`${last.name} from ${PLACE_BY_ID[last.from].name}, ${BY_WHOM[last.by]}, ${whenWord(last.day, life.day)}`) });
+  const carried = Object.entries(life.lanes).reduce((n, [k, c]) => n + (k.split('|').includes(id) ? c : 0), 0);
+  if (carried) rows.push({ k: 'Carried', v: esc(`${carried} ${carried === 1 ? 'load' : 'loads'} to and from here by you`) });
+  return rows;
+}
+
 /** The panel beside the chart: the place picked, what it is for, and how to get there from here. */
-export function placeSheet(id: PlaceId, here: PlaceId, standing: number): string {
+export function placeSheet(id: PlaceId, here: PlaceId, standing: number, life?: Life): string {
   const p = PLACE_BY_ID[id];
   const f = placeFacts(id);
   const list = (names: string[], cap: number): string => esc(names.slice(0, cap).join(', ') + (names.length > cap ? `, and ${names.length - cap} more` : ''));
@@ -132,6 +156,7 @@ export function placeSheet(id: PlaceId, here: PlaceId, standing: number): string
   return `<header class="cp-head">${ratingMark(p.rating)}<div><h3>${esc(p.name)}</h3><p>${esc(`${p.place} ${whereIn(DISTRICT[id])}`)}</p></div></header>
     ${p.standing > standing ? `<p class="cp-lock">Opens to a ${esc(standingTitle(p.standing))}</p>` : ''}
     <dl class="cp-rows">${rows(f.ways.map((w) => ({ k: w.by, v: esc(w.text) })))}</dl>
+    ${life && NEEDS[id] ? `<dl class="cp-rows need">${rows(needRows(id, life))}</dl>` : ''}
     ${from}
     <dl class="cp-rows trade">${rows([...(f.sends.length ? [{ k: 'Sends', v: list(f.sends, 6) }] : []), ...(f.takes.length ? [{ k: 'Takes', v: list(f.takes, 6) }] : [])])}</dl>`;
 }
@@ -143,6 +168,8 @@ export interface ChartState {
   selected: PlaceId;
   here: PlaceId;
   open: ReadonlySet<PlaceId>;
+  /** The country's stock and the outfit's record: the lanes it has worked, who is short, and who feeds the place picked. */
+  life?: Life;
 }
 
 export function drawChart(cv: HTMLCanvasElement, st: ChartState): void {
@@ -196,8 +223,40 @@ export function drawChart(cv: HTMLCanvasElement, st: ChartState): void {
   }
   for (const l of LETTERING[st.view]) taken.push(letter(ctx, l.text, sx(l.x), sy(l.z), 12 * dpr, 'center', 'middle', l.sea, l.upright));
 
-  // the places: the mark each is known by, hollow where the outfit is not trusted yet
   const places = placesIn(st.view);
+  const inView = new Set(places.map((p) => p.id));
+  if (st.life) {
+    // the lanes the outfit has worked: the more loads, the heavier the line
+    ctx.lineCap = 'round';
+    for (const [k, n] of Object.entries(st.life.lanes)) {
+      const [a, b] = k.split('|') as [PlaceId, PlaceId];
+      if (!inView.has(a) || !inView.has(b) || n <= 0) continue;
+      // in the outfit's own signal orange, so a lane never reads as a road
+      ctx.strokeStyle = 'rgba(206,112,18,0.75)';
+      ctx.lineWidth = (1.2 + Math.min(n, 9) * 0.35) * dpr;
+      ctx.beginPath();
+      ctx.moveTo(sx(PLACE_BY_ID[a].x), sy(PLACE_BY_ID[a].z));
+      ctx.lineTo(sx(PLACE_BY_ID[b].x), sy(PLACE_BY_ID[b].z));
+      ctx.stroke();
+    }
+    // where the place picked gets what it lives on
+    if (NEEDS[st.selected]) {
+      const t = PLACE_BY_ID[st.selected];
+      ctx.setLineDash([5 * dpr, 4 * dpr]);
+      ctx.strokeStyle = 'rgba(176,48,27,0.85)';
+      ctx.lineWidth = 1.6 * dpr;
+      for (const f of suppliers(st.selected, TRADE)) {
+        const p = PLACE_BY_ID[f];
+        ctx.beginPath();
+        ctx.moveTo(sx(p.x), sy(p.z));
+        ctx.lineTo(sx(t.x), sy(t.z));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+  }
+
+  // the places: the mark each is known by, hollow where the outfit is not trusted yet
   const radius = (p: PlaceDef): number => (p.id === st.selected ? 6.5 : named(st.view, p) ? 5 : 3.6) * dpr;
   // how far round a mark its name keeps off: the ring round where the outfit is counts
   const ext = (p: PlaceDef): number => radius(p) + (p.id === st.here ? 5.5 * dpr : 1);
@@ -213,6 +272,18 @@ export function drawChart(cv: HTMLCanvasElement, st: ChartState): void {
       ctx.stroke();
     }
     mark(ctx, p.rating, x, y, r, st.open.has(p.id), dpr);
+    // short of what it lives on: a red seal on the mark, solid when it has run out
+    const supply = st.life && NEEDS[p.id] && st.open.has(p.id) ? supplyOf(st.life.stock[p.id]) : 'stocked';
+    if (supply !== 'stocked') {
+      const d = (supply === 'out' ? 3.6 : 3) * dpr;
+      ctx.beginPath();
+      ctx.arc(x + r * 0.95, y - r * 0.95, d, 0, Math.PI * 2);
+      ctx.fillStyle = supply === 'out' ? '#b0301b' : '#efe6cf';
+      ctx.fill();
+      ctx.strokeStyle = '#b0301b';
+      ctx.lineWidth = 1.6 * dpr;
+      ctx.stroke();
+    }
     const e = ext(p);
     taken.push({ x0: x - e, y0: y - e, x1: x + e, y1: y + e });
   }

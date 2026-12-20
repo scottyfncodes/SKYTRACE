@@ -599,6 +599,14 @@ button:focus-visible,
 .trait.fragile {
   color: var(--red);
 }
+/* a place short of it: stamped in solid red, so it reads apart from a handling mark */
+.trait.want {
+  margin-right: var(--s2);
+  vertical-align: 2px;
+  color: var(--paper);
+  background: var(--red);
+  border-color: var(--red);
+}
 
 /* the hold, from above: nose at the top, as you see the aeroplane in flight */
 .load-grid {
@@ -1032,9 +1040,22 @@ button:focus-visible,
   margin: 0;
   font: 500 15px/1.3 var(--f-label);
 }
-.cp-rows.trade {
+.cp-rows.trade,
+.cp-rows.need {
   padding-top: var(--s2);
   border-top: 1px solid var(--rule);
+}
+/* short or run out: a small red stamp after how long it will last */
+.cp-short {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 1px 5px 0;
+  font: 400 11px/1.35 var(--f-mark);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--paper);
+  background: var(--red);
+  vertical-align: 1px;
 }
 @media (orientation: portrait) {
   .form.chart {
