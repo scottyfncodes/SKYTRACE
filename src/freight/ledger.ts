@@ -8,6 +8,7 @@ import { RUINED, type Item } from './cargo';
 import { opensAt, standingOf, type Company } from './company';
 import { rushTip, type Vehicle } from './jobs';
 import type { CrashWhy } from '../vehicle/plane';
+import type { SinkWhy } from '../vehicle/boat';
 import type { WreckWhy } from '../vehicle/truck';
 import { PLACE_BY_ID, type PlaceId } from '../world/worldData';
 
@@ -26,7 +27,23 @@ export const GRADE_ROAD: Record<Grade, { stamp: string; line: string }> = {
   firm: { stamp: 'SHARP', line: 'The load leaned on its ropes' },
   hard: { stamp: 'STOOD ON IT', line: 'Everything went forward' },
 };
-export const gradeWords = (vehicle: Vehicle, g: Grade): { stamp: string; line: string } => (vehicle === 'truck' ? GRADE_ROAD[g] : GRADE[g]);
+/** And in a boatman's: how she was put on the beach. */
+export const GRADE_WATER: Record<Grade, { stamp: string; line: string }> = {
+  greaser: { stamp: 'RAMP DRY', line: 'Ran her up and walked it off' },
+  smooth: { stamp: 'ASHORE', line: 'A step through the shallows' },
+  firm: { stamp: 'WADED', line: 'Short of the sand, or hard onto it' },
+  hard: { stamp: 'HARD AGROUND', line: 'The beach will remember it' },
+};
+export const gradeWords = (vehicle: Vehicle, g: Grade): { stamp: string; line: string } => (vehicle === 'truck' ? GRADE_ROAD[g] : vehicle === 'scow' ? GRADE_WATER[g] : GRADE[g]);
+
+/**
+ * Grade a beaching by how fast she touched (m/s) and how far short of dry
+ * sand the bow stopped (m). Too gently and the freight is carried through
+ * the water; too hard and the beach stops her like a wall.
+ */
+export function beachGradeOf(touch: number, short: number): Grade {
+  return touch <= 5 && short <= 3 ? 'greaser' : touch <= 6.5 && short <= 5 ? 'smooth' : touch <= 8 && short <= 8 ? 'firm' : 'hard';
+}
 
 /** Grade a stop by the hardest braking on the way into it (m/s²). */
 export function stopGradeOf(decel: number): Grade {
@@ -51,6 +68,13 @@ export interface Line {
   label: string;
   note?: string;
   amount: number;
+}
+
+/** A passage: seconds under way, how fast she touched the beach (null: she never left it), and how far short of dry sand she stopped (m). */
+export interface WaterLog {
+  runTime: number;
+  touch: number | null;
+  short: number;
 }
 
 /** A drive: seconds the wheels were turning, and the hardest braking on the way into the stop (m/s²; null: it never went anywhere). */
@@ -78,6 +102,7 @@ export interface Receipt {
 /** Fuel: dollars a second in the air, and a second on the road. */
 export const FUEL = 0.3;
 export const ROAD_FUEL = 0.12;
+export const WATER_FUEL = 0.1;
 /** A landing nobody felt: a share of the freight on top. */
 export const GREASER_BONUS = 0.1;
 /** Each loaded leg in a row after the first adds this much, up to `CHAIN_MAX` links. */
@@ -113,6 +138,11 @@ export function settleRoad(c: Company, log: RoadLog, at: PlaceId): Receipt {
   return handOver(c, at, { vehicle: 'truck', grade: log.stop === null ? null : stopGradeOf(log.stop), bounces: 0, fuel: Math.round(log.driveTime * ROAD_FUEL), counted: log.driveTime > 20 });
 }
 
+/** Settle an arrival by water on a beach. */
+export function settleWater(c: Company, log: WaterLog, at: PlaceId): Receipt {
+  return handOver(c, at, { vehicle: 'scow', grade: log.touch === null ? null : beachGradeOf(log.touch, log.short), bounces: 0, fuel: Math.round(log.runTime * WATER_FUEL), counted: log.runTime > 20 });
+}
+
 function handOver(c: Company, at: PlaceId, a: Arrival): Receipt {
   const before = standingOf(c);
   const here = c.items.filter((it) => it.to === at);
@@ -131,11 +161,11 @@ function handOver(c: Company, at: PlaceId, a: Arrival): Receipt {
   }
   if (tips > 0) lines.push({ label: 'Tip', note: 'On time', amount: tips });
   if (good > 0) c.streak++;
-  const best = gradeWords(a.vehicle, 'greaser');
-  if (here.length && grade === 'greaser' && freight > 0) lines.push({ label: a.vehicle === 'truck' ? 'Eased in' : 'Greaser', note: best.line, amount: Math.round(freight * GREASER_BONUS) });
+  // (the stamp already says how it went: this line says what that was worth)
+  if (here.length && grade === 'greaser' && freight > 0) lines.push({ label: a.vehicle === 'truck' ? 'Eased in' : a.vehicle === 'scow' ? 'Ramp dry' : 'Greaser', note: `+${Math.round(GREASER_BONUS * 100)}%`, amount: Math.round(freight * GREASER_BONUS) });
   const chain = good > 0 ? chainBonus(c.streak) : 0;
   if (chain > 0) lines.push({ label: `Loaded run of ${c.streak}`, note: `+${Math.round(chain * 100)}%`, amount: Math.round(freight * chain) });
-  for (const l of c.losses) lines.push({ label: l.label, note: 'Lost on the road', amount: l.amount });
+  for (const l of c.losses) lines.push({ label: l.label, note: LOST_NOTE[a.vehicle], amount: l.amount });
   if (a.fuel > 0) lines.push({ label: 'Fuel', amount: -a.fuel });
   const repairs = Math.round(c.wear);
   if (repairs > 0) lines.push({ label: 'Repairs', note: 'Wear and knocks', amount: -repairs });
@@ -163,7 +193,10 @@ export function loseLoad(c: Company, it: Pick<Item, 'name' | 'pay'>): void {
   c.losses.push({ label: it.name, amount: -Math.round(it.pay * LOSS) });
 }
 
-export type Why = CrashWhy | WreckWhy;
+/** Where freight that left on the way went. */
+const LOST_NOTE: Record<Vehicle, string> = { heron: 'Lost on the way', truck: 'Lost on the road', scow: 'Lost over the side' };
+
+export type Why = CrashWhy | WreckWhy | SinkWhy;
 export const WRECK_WORDS: Record<Why, string> = {
   hard: 'Flown into the ground',
   nose: 'Went in nose first',
@@ -173,12 +206,18 @@ export const WRECK_WORDS: Record<Why, string> = {
   slope: 'Ran into the hillside',
   rolled: 'Went over on its side',
   fell: 'Went off the edge',
+  holed: 'Opened her bottom on the ground',
+  capsized: 'Rolled her over',
+  swamped: 'Filled over the side and went down',
+  bridge: 'Into a pier of the bridge',
 };
 
 export const RECOVERY = 150;
 export const REBUILD = 220;
 /** Putting a truck back on its wheels and straightening it costs less than rebuilding an aeroplane. */
 export const RIGHTING = 160;
+/** Raising a boat and patching her. */
+export const SALVAGE = 190;
 /** Lost freight is paid for at this share of what it was worth. */
 export const LOSS = 0.5;
 
@@ -192,10 +231,10 @@ export interface Bill {
 /** A wreck: the freight aboard is lost and paid for, and the vehicle is brought back to the place it left and put right. */
 export function wreck(c: Company, why: Why, vehicle: Vehicle = 'heron'): Bill {
   const lines: Line[] = c.items.map((it) => ({ label: it.name, note: 'Lost', amount: -Math.round(it.pay * LOSS) }));
-  for (const l of c.losses) lines.push({ label: l.label, note: 'Lost on the road', amount: l.amount });
+  for (const l of c.losses) lines.push({ label: l.label, note: LOST_NOTE[vehicle], amount: l.amount });
   const home = PLACE_BY_ID[c.at].name;
-  lines.push({ label: 'Recovery', note: vehicle === 'truck' ? `Winched out, towed to ${home}` : `Trucked back to ${home}`, amount: -RECOVERY });
-  lines.push(vehicle === 'truck' ? { label: 'Repairs', note: 'Cab, bed and springs', amount: -RIGHTING } : { label: 'Rebuild', amount: -REBUILD });
+  lines.push({ label: 'Recovery', note: vehicle === 'truck' ? `Winched out, towed to ${home}` : vehicle === 'scow' ? `Raised, towed to ${home}` : `Trucked back to ${home}`, amount: -RECOVERY });
+  lines.push(vehicle === 'truck' ? { label: 'Repairs', note: 'Cab, bed and springs', amount: -RIGHTING } : vehicle === 'scow' ? { label: 'Repairs', note: 'Hull, deck and engine', amount: -SALVAGE } : { label: 'Rebuild', amount: -REBUILD });
   const total = lines.reduce((a, l) => a + l.amount, 0);
   c.cash += total;
   c.items = [];

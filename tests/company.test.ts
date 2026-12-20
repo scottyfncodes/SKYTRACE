@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../src/freight/cargo';
-import { SAVE_KEY, STANDING, START_CASH, UPGRADES, buy, canSwitch, holdOf, loadCompany, newCompany, nextUpgrade, opensAt, pickUp, saveCompany, setDown, shedAt, standingOf, standingTitle, switchVehicle, toNextStanding, truckTuneOf, tuneOf } from '../src/freight/company';
+import { SAVE_KEY, STANDING, START_CASH, UPGRADES, boatTuneOf, buy, canSwitch, holdOf, loadCompany, newCompany, nextUpgrade, opensAt, pickUp, saveCompany, setDown, shedAt, standingOf, standingTitle, switchVehicle, toNextStanding, truckTuneOf, tuneOf } from '../src/freight/company';
+import { serves } from '../src/freight/jobs';
 import { makeItem, TRADE } from '../src/freight/jobs';
 import { STOCK } from '../src/vehicle/plane';
 import { STOCK as STOCK_TRUCK } from '../src/vehicle/truck';
@@ -40,8 +41,8 @@ describe('standing', () => {
   });
 
   it('opens the sawmill and the mine, then the shoulder, and the touchier freight', () => {
-    expect(opensAt(2)).toEqual(['Keld Sawmill', 'Blackwater Mine', 'Fragile and heavy freight']);
-    expect(opensAt(3)).toEqual(['Kell Shoulder', 'Livestock']);
+    expect(opensAt(2)).toEqual(['Keld Sawmill', 'Blackwater Mine', 'Lowmoor Farm', 'Fragile and heavy freight']);
+    expect(opensAt(3)).toEqual(['Kell Shoulder', 'Birk Camp', 'Livestock']);
     expect(opensAt(4)).toEqual([]);
   });
 });
@@ -94,17 +95,39 @@ describe('the workshop', () => {
   });
 });
 
-describe('two vehicles', () => {
-  it('can be changed over only where there is a strip and a yard', () => {
+describe('three vehicles', () => {
+  it('can be changed over only where more than one of them gets in, and only for one that does', () => {
     const c = newCompany();
     expect(canSwitch(c)).toBe(true);
-    for (const at of ['sands', 'kell', 'village', 'mine'] as const) {
+    for (const at of ['kell', 'village', 'mine', 'lowmoor', 'birk'] as const) {
       c.at = at;
+      c.vehicle = at === 'kell' ? 'heron' : at === 'lowmoor' || at === 'birk' ? 'scow' : 'truck';
       expect(canSwitch(c), at).toBe(false);
-      const was = c.vehicle;
-      expect(switchVehicle(c)).toBe(0);
-      expect(c.vehicle).toBe(was);
+      for (const to of ['heron', 'truck', 'scow'] as const) expect(switchVehicle(c, to)).toBe(0);
+      expect(serves(c.vehicle, at)).toBe(true);
     }
+    // the sands has a strip and a beach and no road: the truck is not coming
+    c.at = 'sands';
+    c.vehicle = 'heron';
+    expect(canSwitch(c)).toBe(true);
+    switchVehicle(c, 'truck');
+    expect(c.vehicle).toBe('heron');
+    switchVehicle(c, 'scow');
+    expect(c.vehicle).toBe('scow');
+  });
+
+  it('gives the scow a deck three abreast and three deep, open at the sides until the bulwarks go on, and shut aft', () => {
+    const c = newCompany();
+    const deck = holdOf(c, 'scow');
+    expect([deck.rows, deck.cols, deck.rated, deck.straps]).toEqual([3, 3, 3600, 3]);
+    expect([deck.open, deck.sides, deck.closedAft]).toEqual([true, false, true]);
+    c.upgrades.deck = 2;
+    expect(holdOf(c, 'scow').sides).toBe(true);
+    expect(holdOf(c, 'scow').straps).toBe(9);
+    c.upgrades.screw = 2;
+    c.upgrades.hull = 1;
+    expect(boatTuneOf(c).thrust).toBeGreaterThan(1.3);
+    expect(boatTuneOf(c).hull).toBeGreaterThan(1.2);
   });
 
   it('moves the freight across, and ties down what the other has straps for', () => {
@@ -112,7 +135,7 @@ describe('two vehicles', () => {
     const hold = holdOf(c);
     for (let i = 0; i < 4; i++) c.items.push({ ...crate(), cell: i, strapped: i === 0 });
     expect(hold.straps).toBe(1);
-    expect(switchVehicle(c)).toBe(0);
+    expect(switchVehicle(c, 'truck')).toBe(0);
     expect(c.vehicle).toBe('truck');
     expect(c.items).toHaveLength(4);
     expect(new Set(c.items.map((i) => i.cell)).size).toBe(4);
@@ -124,7 +147,7 @@ describe('two vehicles', () => {
     const c = newCompany();
     c.vehicle = 'truck';
     for (let i = 0; i < 8; i++) c.items.push({ ...crate(), cell: i });
-    expect(switchVehicle(c)).toBe(2);
+    expect(switchVehicle(c, 'heron')).toBe(2);
     expect(c.vehicle).toBe('heron');
     expect(c.items).toHaveLength(6);
     expect(shedAt(c)).toHaveLength(2);
@@ -187,7 +210,7 @@ describe('the save', () => {
     const c = loadCompany(memory(JSON.stringify(bad)));
     expect(c.cash).toBe(START_CASH);
     expect(c.standingPts).toBe(0);
-    expect(c.upgrades).toEqual({ engine: 2, gear: 0, hold: 0, motor: 0, running: 0, bed: 0 });
+    expect(c.upgrades).toEqual({ engine: 2, gear: 0, hold: 0, motor: 0, running: 0, bed: 0, screw: 0, hull: 0, deck: 0 });
     expect(c.at).toBe('airfield');
     expect(c.legs).toBe(3);
     expect(c.items.map((i) => i.name)).toEqual(['A']);
@@ -201,7 +224,7 @@ describe('the save', () => {
     const c = loadCompany(memory(JSON.stringify(old)));
     expect(c.vehicle).toBe('heron');
     expect(c.cash).toBe(640);
-    expect(c.upgrades).toEqual({ engine: 1, gear: 0, hold: 1, motor: 0, running: 0, bed: 0 });
+    expect(c.upgrades).toEqual({ engine: 1, gear: 0, hold: 1, motor: 0, running: 0, bed: 0, screw: 0, hull: 0, deck: 0 });
     expect(c.visits).toMatchObject({ airfield: 3, quarry: 2, village: 0, mine: 0 });
     expect(c.items).toHaveLength(1);
     expect(c.items[0]).toMatchObject({ name: 'Core samples', cell: 3, sway: 0, swayV: 0 });

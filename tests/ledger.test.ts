@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../src/freight/cargo';
 import { START_CASH, newCompany, standingOf } from '../src/freight/company';
-import { CHAIN_MAX, FUEL, GRADE, GRADE_ROAD, GREASER_BONUS, LOSS, REBUILD, RECOVERY, RIGHTING, ROAD_FUEL, TOW, chainBonus, gradeOf, gradeWords, loseLoad, settle, settleRoad, stopGradeOf, tow, worth, wreck, type FlightLog } from '../src/freight/ledger';
+import { CHAIN_MAX, FUEL, GRADE, GRADE_ROAD, GRADE_WATER, GREASER_BONUS, LOSS, REBUILD, RECOVERY, RIGHTING, ROAD_FUEL, SALVAGE, TOW, WATER_FUEL, WRECK_WORDS, beachGradeOf, chainBonus, gradeOf, gradeWords, loseLoad, settle, settleRoad, settleWater, stopGradeOf, tow, worth, wreck, type FlightLog } from '../src/freight/ledger';
 
 let id = 1;
 const load = (over: Partial<Item> = {}): Item => ({ id: id++, name: 'Crate', trait: 'rigid', mass: 100, to: 'quarry', from: 'airfield', pay: 100, rush: 0, age: 60, cell: id % 6, strapped: true, condition: 1, slide: 0, slideV: 0, sway: 0, swayV: 0, slosh: 0, sloshV: 0, stress: 0, ...over });
@@ -175,7 +175,80 @@ describe('a delivery by road', () => {
   });
 });
 
+describe('a delivery by water', () => {
+  it('grades the beaching by how fast she touched and how far short of dry sand she stopped, in a boatman\'s words', () => {
+    expect(beachGradeOf(4.5, 0)).toBe('greaser');
+    expect(beachGradeOf(6, 0)).toBe('smooth');
+    expect(beachGradeOf(7.5, 0)).toBe('firm');
+    expect(beachGradeOf(9, 0)).toBe('hard');
+    // too gently is no better: the freight is carried through the water
+    expect(beachGradeOf(2, 4)).toBe('smooth');
+    expect(beachGradeOf(1.5, 7)).toBe('firm');
+    expect(beachGradeOf(1, 12)).toBe('hard');
+    expect(gradeWords('scow', 'greaser')).toBe(GRADE_WATER.greaser);
+    expect(new Set([GRADE.greaser.stamp, GRADE_ROAD.greaser.stamp, GRADE_WATER.greaser.stamp]).size).toBe(3);
+  });
+
+  it('pays the same freight the same money, burns the least fuel a second, and says how it came', () => {
+    const c = newCompany();
+    c.vehicle = 'scow';
+    c.items = [load({ pay: 100, to: 'sands' }), load({ pay: 300, to: 'lowmoor' })];
+    const r = settleWater(c, { runTime: 120, touch: 5.5, short: 0 }, 'sands');
+    expect(r.vehicle).toBe('scow');
+    expect(r.place).toBe('sands');
+    expect(r.grade).toBe('smooth');
+    expect(r.delivered).toBe(1);
+    expect(amount(r, 'Fuel')).toBe(-Math.round(120 * WATER_FUEL));
+    expect(WATER_FUEL).toBeLessThan(ROAD_FUEL);
+    expect(r.total).toBe(100 - 12);
+    expect(c.at).toBe('sands');
+    expect(c.items.map((i) => i.to)).toEqual(['lowmoor']);
+  });
+
+  it('adds a bonus for a ramp put down on dry sand, and records it only after a real passage', () => {
+    const c = newCompany();
+    c.vehicle = 'scow';
+    c.items = [load({ pay: 200, to: 'sands' })];
+    const r = settleWater(c, { runTime: 120, touch: 4.2, short: 0.5 }, 'sands');
+    expect(r.grade).toBe('greaser');
+    expect(amount(r, 'Ramp dry')).toBe(200 * GREASER_BONUS);
+    expect(c.greasers).toBe(1);
+    c.items = [load({ pay: 200, to: 'sands' })];
+    settleWater(c, { runTime: 5, touch: 4.2, short: 0.5 }, 'sands');
+    expect(c.greasers).toBe(1);
+  });
+
+  it('charges for what went over the side, and has no grade for a boat that never left the beach', () => {
+    const c = newCompany();
+    c.vehicle = 'scow';
+    loseLoad(c, { name: 'Fence wire', pay: 80 });
+    const r = settleWater(c, { runTime: 90, touch: null, short: 0 }, 'inn');
+    expect(r.grade).toBeNull();
+    const line = r.lines.find((l) => l.label === 'Fence wire');
+    expect(line).toMatchObject({ note: 'Lost over the side', amount: -Math.round(80 * LOSS) });
+    expect(c.losses).toEqual([]);
+  });
+});
+
 describe('a wreck', () => {
+  it('on the water costs the freight, the raising and the repairs, and goes back to the beach she left', () => {
+    const c = newCompany();
+    c.at = 'sands';
+    c.vehicle = 'scow';
+    c.streak = 3;
+    c.items = [load({ pay: 300 })];
+    const b = wreck(c, 'holed', 'scow');
+    expect(b.vehicle).toBe('scow');
+    expect(b.lines.map((l) => [l.label, l.amount])).toEqual([['Crate', -150], ['Recovery', -RECOVERY], ['Repairs', -SALVAGE]]);
+    expect(b.lines[1].note).toBe('Raised, towed to Varrow Sands');
+    expect(SALVAGE).toBeGreaterThan(RIGHTING);
+    expect(SALVAGE).toBeLessThan(REBUILD);
+    expect(c.at).toBe('sands');
+    expect(c.items).toEqual([]);
+    expect(c.streak).toBe(0);
+    for (const why of ['holed', 'capsized', 'swamped', 'bridge'] as const) expect(WRECK_WORDS[why].length).toBeGreaterThan(8);
+  });
+
   it('loses the freight and pays for it, the recovery and the rebuild, and ends the run', () => {
     const c = newCompany();
     c.streak = 3;
