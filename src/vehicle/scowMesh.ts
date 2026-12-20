@@ -9,6 +9,7 @@ import { damp } from '../core/math';
 import type { HoldSpec, Item } from '../freight/cargo';
 import type { BoatState } from './boat';
 import { DeckLoad } from './deckLoad';
+import { Lamps } from './lamps';
 
 const CREAM = 0xefe6cf;
 const RED = 0xb9371f;
@@ -44,6 +45,7 @@ export class ScowMesh {
   private readonly ramp = new THREE.Group();
   private readonly bulwarks: THREE.Mesh[] = [];
   private readonly load: DeckLoad;
+  private readonly lamps = new Lamps();
   private rampAt = RAMP_UP;
 
   constructor() {
@@ -91,7 +93,11 @@ export class ScowMesh {
     band.position.set(1, SIDE + 2.75, 3.7);
     b.add(band);
     b.add(part(0.08, 1.7, 0.08, RAIL, -0.6, SIDE + 2.7, 2.6));
-    b.add(part(0.2, 0.2, 0.2, 0xf4e9b8, -0.6, SIDE + 3.6, 2.6));
+    this.lamps.add(b, 0.2, 0.2, 0.2, 0xf4e9b8, -0.6, SIDE + 3.6, 2.6);
+    // sidelights on the wheelhouse roof (red to port, green to starboard) and a stern light
+    this.lamps.add(b, 0.14, 0.16, 0.26, 0xc23a22, -1.6, SIDE + 1.95, 2.3);
+    this.lamps.add(b, 0.14, 0.16, 0.26, 0x2f8a4c, 1.6, SIDE + 1.95, 2.3);
+    this.lamps.add(b, 0.2, 0.14, 0.08, 0xf4e9b8, 0, SIDE + 0.95, 5.42);
     const buoy = new THREE.Mesh(new THREE.TorusGeometry(0.32, 0.1, 6, 12).rotateY(Math.PI / 2), lambert(0xe8622a));
     buoy.position.set(-1.53, SIDE + 0.75, 3.05);
     b.add(buoy);
@@ -110,6 +116,11 @@ export class ScowMesh {
 
     this.load = new DeckLoad(b, 9);
     this.group.add(b);
+  }
+
+  /** `night`: 0 in daylight to 1 in the dark. */
+  setLamps(night: number): void {
+    this.lamps.set(night);
   }
 
   /** `beached`: lying on the sand with the ramp down. `sunk`: how far she has gone down (m). */

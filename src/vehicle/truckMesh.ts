@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { HoldSpec, Item } from '../freight/cargo';
 import { DeckLoad } from './deckLoad';
+import { Lamps } from './lamps';
 import type { TruckState } from './truck';
 
 const CREAM = 0xefe6cf;
@@ -41,6 +42,7 @@ export class TruckMesh {
   private readonly wheels: { mesh: THREE.Group; front: boolean }[] = [];
   private readonly load: DeckLoad;
   private readonly sides: THREE.Mesh[] = [];
+  private readonly lamps = new Lamps();
   private bounce = 0;
   private bounceV = 0;
 
@@ -60,7 +62,7 @@ export class TruckMesh {
     for (const x of [-1.16, 1.16]) b.add(part(0.06, 0.56, 1.1, GLASS, x, 2.22, -2.75));
     // grille, lamps, mirrors
     b.add(part(1.3, 0.42, 0.06, DARK, 0, 1.24, -3.54));
-    for (const x of [-0.92, 0.92]) b.add(part(0.3, 0.24, 0.06, 0xf4e9b8, x, 1.2, -3.54));
+    for (const x of [-0.92, 0.92]) this.lamps.add(b, 0.3, 0.24, 0.06, 0xf4e9b8, x, 1.2, -3.55);
     for (const x of [-1.42, 1.42]) b.add(part(0.08, 0.42, 0.22, DARK, x, 2.2, -3.3));
     // exhaust stack and fuel tank
     const stack = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 1.9, 6), lambert(DARK));
@@ -85,7 +87,7 @@ export class TruckMesh {
       b.add(side);
     }
     // tail lamps and mudguards
-    for (const x of [-1.05, 1.05]) b.add(part(0.26, 0.14, 0.06, 0xb0301b, x, DECK - 0.3, BED_FRONT + bedLen + 0.02));
+    for (const x of [-1.05, 1.05]) this.lamps.add(b, 0.26, 0.14, 0.06, 0xb0301b, x, DECK - 0.3, BED_FRONT + bedLen + 0.02);
     for (const x of [-1.12, 1.12]) {
       b.add(part(0.5, 0.08, 1.5, DARK, x, 1.16, FRONT));
       b.add(part(0.5, 0.08, 2.7, DARK, x, 1.16, (REAR[0] + REAR[1]) / 2));
@@ -107,6 +109,11 @@ export class TruckMesh {
       }
 
     this.load = new DeckLoad(b, 8);
+  }
+
+  /** `night`: 0 in daylight to 1 in the dark. */
+  setLamps(night: number): void {
+    this.lamps.set(night);
   }
 
   sync(t: TruckState, hold: HoldSpec, items: readonly Item[], dt: number): void {
