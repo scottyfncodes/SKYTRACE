@@ -1,18 +1,22 @@
 /**
- * The freight board: what is waiting at this place, which of the two
- * vehicles is loading, the load sheet for its hold or its bed, and what this
- * weight and today's weather mean for the takeoff run or the road ahead.
+ * The freight board: what is waiting at this place, which vehicle is
+ * loading, the load sheet for its hold, its bed or its deck, and what this
+ * weight and today's weather mean for the takeoff run, the road or the water
+ * ahead.
  */
 import { headingDeg } from '../core/math';
 import { TRAIT, cells, itemAt, payload, strapsUsed, trimOf, trimState, trimWords, type HoldSpec, type Item } from '../freight/cargo';
-import { UPGRADES, VEHICLE_NAME, canSwitch, holdOf, nextUpgrade, shedAt, standingOf, standingTitle, toNextStanding, truckTuneOf, tuneOf, type Company, type UpgradeId } from '../freight/company';
+import { UPGRADES, VEHICLE_NAME, boatTuneOf, canSwitch, holdOf, nextUpgrade, shedAt, standingOf, standingTitle, toNextStanding, truckTuneOf, tuneOf, type Company, type UpgradeId } from '../freight/company';
 import { SURFACE, SURFACE_WORD, departure, groundWord } from '../freight/field';
-import { distance, nextStop, roadDistance, roadStop, serves, type Vehicle } from '../freight/jobs';
+import { directWays, distance, firstStop, journey, nextStop, roadStop, serves, wayDistance, type Vehicle } from '../freight/jobs';
+import { sound, waterEnv } from '../freight/pilotage';
 import { stretches, survey } from '../freight/route';
-import { compass, kmh, meanWind, rainWord, wetness, windWords, type Sky } from '../freight/weather';
+import { chopWord, compass, kmh, levelWord, meanWind, rainWord, wetness, windWords, type Sky } from '../freight/weather';
 import { HERON, takeoffRun } from '../vehicle/plane';
+import { SCOW, trimOf as floatsAt } from '../vehicle/boat';
 import { FLATBED } from '../vehicle/truck';
-import { getRoads } from '../world/terrain';
+import { SHALLOWS, passage, streamSpeed } from '../world/river';
+import { getHeightField, getRoads } from '../world/terrain';
 import { PLACE_BY_ID, placeNamed, type PlaceDef, type PlaceId } from '../world/worldData';
 import { $, clock, esc, money, ratingMark } from './dom';
 
@@ -22,6 +26,8 @@ export interface BoardModel {
   /** This visit's board. */
   offers: readonly Item[];
   sky: Sky;
+  /** Today's river level (m above the ordinary). */
+  level: number;
   /** The load picked out in the hold (an item id). */
   selected: number | null;
   /** Why the last tap did nothing, to say so once. */
@@ -30,7 +36,8 @@ export interface BoardModel {
 
 const traitLabel = (it: Item): string => (it.trait === 'rigid' ? '' : `<span class="trait ${it.trait}">${TRAIT[it.trait].label}</span>`);
 const km = (m: number): string => `${(m / 1000).toFixed(1)} km`;
-const other = (v: Vehicle): Vehicle => (v === 'heron' ? 'truck' : 'heron');
+/** How each vehicle goes, in a word. */
+export const BY: Record<Vehicle, string> = { heron: 'air', truck: 'road', scow: 'water' };
 
 /** "1.6 km E" from one place to another, as the crow flies. */
 export function wayTo(from: PlaceId, to: PlaceId): string {
@@ -44,17 +51,21 @@ export function wayTo(from: PlaceId, to: PlaceId): string {
  * How a load gets from here to where it is going with this vehicle loading:
  * how far, and what else it needs if this vehicle cannot take it all the way.
  */
-export function journey(v: Vehicle, here: PlaceId, to: PlaceId): { far: string; needs: string } {
-  const by = (w: Vehicle): string => (w === 'truck' ? km(roadDistance(here, to)) : wayTo(here, to));
+export function tagWay(v: Vehicle, here: PlaceId, to: PlaceId): { far: string; needs: string } {
+  const by = (w: Vehicle): string => (w === 'heron' ? wayTo(here, to) : km(wayDistance(w, here, to)));
   if (serves(v, to)) return { far: by(v), needs: '' };
-  const o = other(v);
-  if (serves(o, here) && serves(o, to)) return { far: by(o), needs: o === 'truck' ? 'by road only' : 'by air only' };
-  return { far: wayTo(here, to), needs: `via ${PLACE_BY_ID[nextStop(v, here, to)].name}` };
+  const direct = directWays(here, to);
+  if (direct.length) return { far: by(direct[0]), needs: direct.length === 1 ? `by ${BY[direct[0]]} only` : `by ${direct.map((w) => BY[w]).join(' or ')}` };
+  const stop = nextStop(v, here, to);
+  if (stop !== here) return { far: wayTo(here, to), needs: `via ${PLACE_BY_ID[stop].name}` };
+  // better off changing vehicles before it goes anywhere
+  const first = journey(here, to)?.legs[0];
+  return { far: wayTo(here, to), needs: first ? `by ${BY[first.by]} first` : '' };
 }
 
 function tag(it: Item, attr: string, m: BoardModel, state: 'aboard' | 'full' | '', shed = false): string {
   const to = placeNamed(it.to);
-  const j = journey(m.company.vehicle, m.place.id, to.id);
+  const j = tagWay(m.company.vehicle, m.place.id, to.id);
   const rush = it.rush ? `, tip under ${clock(Math.max(0, it.rush - it.age))}` : '';
   return `<li><button class="tag${state ? ` ${state}` : ''}${shed ? ' shed' : ''}" type="button" ${attr}${state ? ' disabled' : ''}>
     <span class="tag-name"><span>${esc(it.name)}</span>${traitLabel(it)}</span>
@@ -69,7 +80,7 @@ function holdCells(h: HoldSpec, m: BoardModel): string {
   for (let c = 0; c < cells(h); c++) {
     const it = itemAt(m.company.items, c);
     const row = Math.floor(c / h.cols) + 1;
-    const side = c % h.cols === 0 ? 'left' : 'right';
+    const side = (h.cols === 3 ? ['left', 'middle', 'right'] : ['left', 'right'])[c % h.cols];
     if (it) out.push(`<button class="cell full${it.strapped ? ' strapped' : ''}${it.id === m.selected ? ' sel' : ''}" type="button" data-cell="${c}" aria-label="${esc(it.name)}, ${it.mass} kilograms, row ${row} ${side}${it.strapped ? ', strapped' : ', loose'}" aria-pressed="${it.id === m.selected}"><span>${esc(it.name)}</span><b>${it.mass}</b></button>`);
     else out.push(`<button class="cell${m.selected !== null ? ' target' : ''}" type="button" data-cell="${c}" aria-label="Empty, row ${row} ${side}"></button>`);
   }
@@ -87,7 +98,7 @@ function itemPanel(h: HoldSpec, m: BoardModel): string {
   }
   const warn = TRAIT[it.trait].warn;
   const fromHere = it.from === m.place.id && m.offers.includes(it);
-  const loose = !h.open ? 'Loose: it slides under power and braking.' : h.sides ? 'Loose: it can slide off the tail.' : 'Loose: it can slide off the bed.';
+  const loose = !h.open ? 'Loose: it slides under power and braking.' : h.closedAft ? (h.sides ? 'Loose: it slides about the deck.' : 'Loose: it can slide over the side.') : h.sides ? 'Loose: it can slide off the tail.' : 'Loose: it can slide off the bed.';
   return `<p class="item-name"><span>${esc(it.name)}</span>${traitLabel(it)}</p>
     <p>${m.refusal ? esc(m.refusal) : `${it.mass} kg for ${esc(placeNamed(it.to).name)}. ${it.strapped ? (warn ? `${warn}.` : 'Tied down.') : loose}`}</p>
     <div class="item-acts">
@@ -113,7 +124,9 @@ function plan(label: string, value: string, share: number, note: string, over: b
   $('b-run-lab').textContent = label;
   $('b-run-n').textContent = value;
   $('b-run-fill').style.width = `${Math.min(100, share * 100)}%`;
-  $('b-run-note').textContent = note;
+  // (the bend is the last thing a small screen has room for: it is on the speed bar once she is under way)
+  const bend = note.indexOf(' Tightest bend');
+  $('b-run-note').innerHTML = bend < 0 ? esc(note) : `${esc(note.slice(0, bend))}<span class="more">${esc(note.slice(bend))}</span>`;
 }
 
 /** Stopping distances fill the bar at this (m). */
@@ -164,16 +177,47 @@ function planRoad(m: BoardModel, trim: ReturnType<typeof trimOf>): void {
   plan('Stops from 60 km/h', `${Math.round(s.stop)} m`, s.stop / STOP_FULL, `${km(s.length)}, ${ground}${hill}. Tightest bend ${kmh(s.bend)} km/h.`, false);
 }
 
+/** The bottom, for a sounding. */
+const bed = (x: number, z: number): number => getHeightField().sample(x, z);
+
+/** What this weight, where it sits, and today's river mean on the water to the first stop. */
+function planWater(m: BoardModel, trim: ReturnType<typeof trimOf>): void {
+  const c = m.company;
+  // she draws what her deeper end draws: weight aft lifts the bow and sinks the stern
+  const floats = floatsAt(SCOW, trim);
+  const draws = Math.max(floats.bow, floats.stern);
+  const river = `River ${levelWord(m.level).toLowerCase()}, running ${kmh(streamSpeed(m.level))} km/h`;
+  const stop = firstStop('scow', c.items, c.at);
+  if (!stop) {
+    // nowhere to go yet: what she draws against the ford at its ordinary depth
+    plan('Draught', `${draws.toFixed(1)} m`, draws / SHALLOWS.depth, `${river}.`, false);
+    return;
+  }
+  const s = sound(passage(m.place.landing!, PLACE_BY_ID[stop].landing!), waterEnv(bed, getRoads(), m.level, meanWind(m.sky)), SCOW, boatTuneOf(c), trim.mass)!;
+  const spare = s.least - draws;
+  const value = `${draws.toFixed(1)} of ${s.least.toFixed(1)} m`;
+  if (spare <= 0.02) {
+    plan('Draught', value, 1, `She will not float over ${s.where} today. Leave something behind, or move it forward.`, true);
+    return;
+  }
+  const thin = spare < 0.35;
+  const rough = s.chop * 1.6 > s.freeboard;
+  const set = s.fair < 0.3 && s.against < 0.3 ? 'Slack water' : s.fair >= s.against ? `Stream ${kmh(s.fair)} km/h with her` : `Stream ${kmh(s.against)} km/h against her`;
+  const fact = thin ? `${Math.round(spare * 100)} cm to spare over ${s.where}` : rough ? `Lake ${chopWord(s.chop).toLowerCase()}, ${s.freeboard.toFixed(1)} m of side` : set;
+  plan('Draught', value, draws / s.least, `${km(s.length)}. ${fact}. Tightest bend ${kmh(s.bendSpeed)} km/h.`, false, thin || rough);
+}
+
 export function renderBoard(m: BoardModel): void {
   const c = m.company;
   const h = holdOf(c);
   const level = standingOf(c);
   const p = m.place;
   const truck = c.vehicle === 'truck';
+  const scow = c.vehicle === 'scow';
 
   $('b-mark').innerHTML = ratingMark(p.rating);
   $('b-strip').textContent = p.name;
-  $('b-note').textContent = truck || !p.strip ? `${p.road}.` : `${SURFACE_WORD[p.strip.surface]}, ${p.strip.length} m. ${p.strip.note}.`;
+  $('b-note').textContent = scow ? `${p.landing!.note}.` : truck || !p.strip ? `${p.road}.` : `${SURFACE_WORD[p.strip.surface]}, ${p.strip.length} m. ${p.strip.note}.`;
   // the full wording where the header has room for it, the figure alone where it has not
   $('b-wind').innerHTML = `<span class="w-long">${windWords(m.sky)}</span><span class="w-short">${windWords(m.sky, true)}</span>`;
   $('b-sky').textContent = rainWord(m.sky) || (m.sky.haze > 0.3 ? 'Haze' : 'Dry');
@@ -185,12 +229,15 @@ export function renderBoard(m: BoardModel): void {
   cash.classList.toggle('neg', c.cash < 0);
   $('b-workshop').hidden = p.id !== 'airfield';
 
-  // which of the two is loading: only where there is a strip and a yard
+  // which vehicle is loading: only where more than one can get in
   const both = canSwitch(c);
   $('b-vehicle').hidden = !both;
   $('b-sheet-title').hidden = both;
-  $('b-sheet-title').textContent = truck ? 'Flatbed' : 'Load sheet';
-  for (const b of document.querySelectorAll<HTMLElement>('#b-vehicle [data-vehicle]')) b.setAttribute('aria-pressed', String(b.dataset.vehicle === c.vehicle));
+  $('b-sheet-title').textContent = truck ? 'Flatbed' : scow ? 'Scow' : 'Load sheet';
+  for (const b of document.querySelectorAll<HTMLElement>('#b-vehicle [data-vehicle]')) {
+    b.hidden = !serves(b.dataset.vehicle as Vehicle, p.id);
+    b.setAttribute('aria-pressed', String(b.dataset.vehicle === c.vehicle));
+  }
 
   // what is waiting, and what was set down here earlier
   const full = c.items.length >= cells(h);
@@ -211,27 +258,33 @@ export function renderBoard(m: BoardModel): void {
   weight.classList.toggle('over', mass > h.rated);
   const state = trimState(trim);
   const hold = $('b-hold');
-  hold.className = `hold${truck ? ` bed${h.sides ? ' sides' : ''}` : ''}`;
-  hold.setAttribute('aria-label', truck ? 'Bed, seen from above' : 'Hold, seen from above');
-  $('b-front').textContent = truck ? 'Cab' : 'Nose';
-  hold.innerHTML = `${holdCells(h, m)}<span class="hold-cross"></span>${items.length ? `<span class="cg ${state === 'ok' ? '' : state}" style="transform:${cgOffset(trim, 'var(--row)', 35)}"></span>` : ''}`;
+  hold.className = `hold${truck ? ' bed' : scow ? ' deck' : ''}${h.sides ? ' sides' : ''}`;
+  // (three abreast leaves less room beside it for the loading panel)
+  hold.closest('.load-grid')?.classList.toggle('abreast', scow);
+  hold.setAttribute('aria-label', truck ? 'Bed, seen from above' : scow ? 'Deck, seen from above' : 'Hold, seen from above');
+  $('b-front').textContent = truck ? 'Cab' : scow ? 'Ramp' : 'Nose';
+  $('b-back').textContent = scow ? 'Wheelhouse' : 'Tail';
+  hold.innerHTML = `${holdCells(h, m)}<span class="hold-cross"></span>${items.length ? `<span class="cg ${state === 'ok' ? '' : state}" style="transform:${cgOffset(trim, 'var(--row)', scow ? 58 : 35)}"></span>` : ''}`;
   $('b-item').innerHTML = itemPanel(h, m);
   const balance = $('b-balance');
-  const words = trimWords(trim, truck ? 'cab' : 'nose');
+  const words = scow ? trimWords(trim, 'bow', 'stern') : trimWords(trim, truck ? 'cab' : 'nose');
   balance.textContent = items.length ? (mass > h.rated ? `${words}, over the rated load` : words) : 'Empty';
   balance.className = `balance ${mass > h.rated && state === 'ok' ? 'off' : state === 'ok' ? '' : state}`;
 
   if (truck) planRoad(m, trim);
+  else if (scow) planWater(m, trim);
   else planFlight(m, trim);
 
   // away
   // freight that changes vehicle here is going nowhere on this one
   const stops = [...new Set(items.map((i) => nextStop(c.vehicle, p.id, i.to as PlaceId)))].filter((id) => id !== p.id).map((id) => PLACE_BY_ID[id].name);
-  $('b-go-main').textContent = truck ? (items.length ? 'Drive out' : 'Drive empty') : items.length ? 'Take off' : 'Fly empty';
+  $('b-go-main').textContent = truck ? (items.length ? 'Drive out' : 'Drive empty') : scow ? (items.length ? 'Cast off' : 'Cast off empty') : items.length ? 'Take off' : 'Fly empty';
+  // what stays put changes vehicle here: say which it wants
+  const next = [...new Set(items.map((i) => journey(p.id, i.to as PlaceId)?.legs[0]?.by).filter((w): w is Vehicle => !!w && w !== c.vehicle))].map((w) => BY[w]);
   $('b-go-sub').textContent = stops.length
     ? `For ${stops.join(' and ')}`
     : items.length
-      ? `What is aboard goes on by ${truck ? 'air' : 'road'}`
+      ? `What is aboard goes on by ${next.join(' or ') || 'another way'}`
       : waiting.some(({ it }) => !c.items.includes(it)) || shed.length
         ? 'An empty leg ends a loaded run'
         : 'Nothing to carry from here';

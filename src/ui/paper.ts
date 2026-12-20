@@ -58,7 +58,7 @@ export function showReceipt(r: Receipt, c: Company, onward = ''): void {
 export function showBill(b: Bill, c: Company): void {
   $('p-kind').textContent = 'Wreck report';
   $('p-title').textContent = WRECK_WORDS[b.why];
-  $('p-sub').textContent = b.vehicle === 'truck' ? 'The driver climbed out. The freight stayed where it fell.' : 'The pilot walked away. The freight did not.';
+  $('p-sub').textContent = b.vehicle === 'truck' ? 'The driver climbed out. The freight stayed where it fell.' : b.vehicle === 'scow' ? 'The skipper swam for it. The freight went down with her.' : 'The pilot walked away. The freight did not.';
   $('p-lines').innerHTML = lines(b.lines);
   total('Owed', b.total);
   $('p-stamp').hidden = false;

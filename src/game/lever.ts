@@ -1,7 +1,8 @@
 /**
  * The one lever under the thumb, and what its travel means: in the aeroplane
  * the bottom of it is the wheel brakes and the rest is power; in the truck,
- * which is driven on its brakes, a good deal more of it is theirs. Pure, tested.
+ * which is driven on its brakes, a good deal more of it is theirs; in the
+ * scow, which has none, it is an engine telegraph. Pure, tested.
  */
 import { clamp } from '../core/math';
 import { BRAKE_AT } from '../vehicle/plane';
@@ -24,3 +25,16 @@ export function pedalsToLever(throttle: number, brake: number): number {
   if (brake > 0.02) return (1 - clamp(brake, 0, 1)) * (ROAD_BAND - SLACK);
   return throttle > 0 ? ROAD_BAND + SLACK + clamp(throttle, 0, 1) * (1 - ROAD_BAND - SLACK) : ROAD_BAND;
 }
+
+/**
+ * The scow: the bottom of the lever is astern, harder the further down; a
+ * little above that the engine is stopped; the rest is ahead. -1 full astern .. 1 full ahead.
+ */
+export const WATER_BAND = ROAD_BAND;
+export function leverToTelegraph(v: number): number {
+  const p = leverToPedals(v);
+  return p.throttle - p.brake;
+}
+
+/** Where the lever sits for this much engine. */
+export const telegraphToLever = (l: number): number => pedalsToLever(Math.max(0, l), Math.max(0, -l));

@@ -2,12 +2,13 @@
  * The display under way: where the freight is going, how fast, what the
  * load is doing and the valley map. In the air it adds height and how hard
  * you are coming down; on the road, the hill, how far over it is leaning and
- * the fastest the bends ahead allow.
+ * the fastest the bends ahead allow; on the water, what is under the keel,
+ * how far she is listing and the speed to put her on a beach.
  */
 import { clamp, wrapAngle } from '../core/math';
 import { RUINED, cells, itemAt, trimState, type HoldSpec, type Item } from '../freight/cargo';
 import { compass, kmh, type Wind } from '../freight/weather';
-import { PLACES, STRIPS, WORLD_HALF, type PlaceId } from '../world/worldData';
+import { LANDINGS, PLACES, STRIPS, WORLD_HALF, type PlaceId } from '../world/worldData';
 import { cgOffset } from './board';
 import { $, ratingMark } from './dom';
 import { MAP_PX, toMap, valleyImage } from './map';
@@ -28,8 +29,15 @@ export interface HudModel {
    * tips it (to the right positive), and what is under the wheels.
    */
   road: { speed: number; limit: number; grade: number; lean: number; ground: string } | null;
+  /**
+   * Afloat: speed over the ground (m/s), the fastest the bends ahead allow
+   * (Infinity: none), the water under the keel (m), how far she is listing as
+   * a share of what puts her over (to the right positive), the water she is
+   * on in a word or two, and whether a beach she is bound for is close ahead.
+   */
+  water: { speed: number; limit: number; keel: number; list: number; word: string; beach: boolean } | null;
   target: HudTarget | null;
-  /** The way to go for it (a heading): straight there by air, the way the road runs by truck. */
+  /** The way to go for it (a heading): straight there by air, the way the road runs by truck, the way the deep water runs by boat. */
   bearing: number;
   /** The second line of the destination plate, and whether a tip is running out. */
   info: string;
@@ -41,7 +49,7 @@ export interface HudModel {
   /** Where the freight aboard is bound next, and the places open to the outfit. */
   wanted: ReadonlySet<PlaceId>;
   open: ReadonlySet<PlaceId>;
-  /** The road ahead to the destination. */
+  /** The road, or the water, ahead to the destination. */
   route: readonly { x: number; z: number }[];
   /** Lever position 0..1, how much of the bottom of its travel is the brakes, and whether they are on. */
   lever: number;
@@ -49,9 +57,14 @@ export interface HudModel {
   braking: boolean;
 }
 
-/** The speed tape runs from 0 to this (km/h): in the air, and on the road. */
+/** The speed tape runs from 0 to this (km/h): in the air, on the road, and on the water. */
 const TAPE = 200;
 const TAPE_ROAD = 100;
+const TAPE_WATER = 50;
+/** A bow meets a beach well between these (m/s): slower stops short of the sand, faster throws the freight forward. */
+export const TOUCH = [3.5, 5] as const;
+/** Less water than this under the keel is worth a warning (m). */
+export const THIN = 0.35;
 /** The climb needle is pinned at this (m/s). */
 const VSI = 6;
 /** Coming down slower than this near the ground is a landing a load forgives (m/s). */
@@ -66,6 +79,9 @@ class Cache {
     if (this.seen.get(key) === value) return;
     this.seen.set(key, value);
     write(value);
+  }
+  forget(...keys: string[]): void {
+    for (const k of keys) this.seen.delete(k);
   }
 }
 
@@ -116,10 +132,19 @@ export class Hud {
     this.now += dt;
     if (this.noticeUntil && this.now >= this.noticeUntil) this.clearNotice();
     const c = this.c;
-    c.set('mode', m.road ? 'road' : 'air', (v) => {
+    c.set('mode', m.water ? 'water' : m.road ? 'road' : 'air', (v) => {
       $('hud').classList.toggle('road', v === 'road');
-      $('i-hold-lab').textContent = v === 'road' ? 'Bed' : 'Hold';
-      $('stick-lab').textContent = v === 'road' ? 'Steer' : 'Stick';
+      $('hud').classList.toggle('water', v === 'water');
+      $('i-hold-lab').textContent = v === 'road' ? 'Bed' : v === 'water' ? 'Deck' : 'Hold';
+      $('stick-lab').textContent = v === 'road' ? 'Steer' : v === 'water' ? 'Helm' : 'Stick';
+      $('thr-lab').textContent = v === 'water' ? 'Engine' : 'Power';
+      $('i-height-lab').textContent = v === 'water' ? 'Keel m' : 'Height m';
+      $('i-lean-lab').textContent = v === 'water' ? 'List %' : 'Lean %';
+      $('thr-track').setAttribute('aria-label', v === 'water' ? 'Engine lever' : 'Power lever');
+      // what the last vehicle left marked is not this one's
+      document.querySelector('.inst-speed')!.classList.remove('beach');
+      document.querySelector('.inst-height')!.classList.remove('warn', 'hard');
+      c.forget('keel-tone', 'safe', 'height', 'lean-tone');
     });
 
     // destination plate
@@ -135,6 +160,7 @@ export class Hud {
 
     if (m.air) this.air(m.air);
     if (m.road) this.road(m.road);
+    if (m.water) this.water(m.water);
 
     // the hold, or the bed
     const sig = `${cells(m.hold)}:${m.items.map((it) => `${it.cell}${it.strapped ? 's' : 'l'}${it.condition < RUINED ? 'r' : it.condition < 0.95 ? 'h' : 'o'}`).join(',')}`;
@@ -149,7 +175,7 @@ export class Hud {
     const cg = $('i-hold').querySelector<HTMLElement>('.cg');
     if (cg) {
       cg.style.display = m.items.length ? '' : 'none';
-      cg.style.transform = cgOffset(m.trim, m.road ? 10 : 13, 9.5);
+      cg.style.transform = cgOffset(m.trim, m.road ? 10 : m.water ? 11 : 13, m.water ? 14 : 9.5);
       const state = trimState(m.trim);
       c.set('cg-state', state, (v) => (cg.className = `cg ${v === 'ok' ? '' : v}`));
     }
@@ -166,7 +192,7 @@ export class Hud {
 
     // under the map: in the air the wind, where from and how hard; on the road what the wheels are on
     const from = ((Math.atan2(-m.wind.x, m.wind.z) * 180) / Math.PI + 360) % 360;
-    c.set('wind', m.road ? m.road.ground : m.wind.speed < 1.4 ? 'Calm' : `Wind ${compass(from)} ${kmh(m.wind.speed)}`, (v) => ($('wind-read').textContent = v));
+    c.set('wind', m.water ? m.water.word : m.road ? m.road.ground : m.wind.speed < 1.4 ? 'Calm' : `Wind ${compass(from)} ${kmh(m.wind.speed)}`, (v) => ($('wind-read').textContent = v));
 
     this.mapClock -= dt;
     if (this.mapClock <= 0) {
@@ -231,6 +257,41 @@ export class Hud {
     });
   }
 
+  private water(w: NonNullable<HudModel['water']>): void {
+    const c = this.c;
+    const k = kmh(w.speed);
+    c.set('speed', String(k), (v) => ($('i-speed').textContent = v));
+    c.set('stall-w', '0', (v) => ($('i-stall').style.width = `${v}%`));
+    // off a beach she is bound for: the speed to meet it at. Anywhere else: everything faster than the bends ahead allow
+    const at = (ms: number): number => clamp(kmh(ms) / TAPE_WATER, 0, 1) * 100;
+    c.set('safe', w.beach ? `b` : `w${at(w.limit).toFixed(1)}`, (v) => {
+      const el = $('i-safe');
+      const from = v === 'b' ? at(TOUCH[0]) : parseFloat(v.slice(1));
+      el.style.left = `${from.toFixed(1)}%`;
+      el.style.width = `${((v === 'b' ? at(TOUCH[1]) : 100) - from).toFixed(1)}%`;
+      document.querySelector('.inst-speed')!.classList.toggle('beach', v === 'b');
+    });
+    c.set('needle', (clamp(k / TAPE_WATER, 0, 1) * 100).toFixed(1), (v) => ($('i-needle').style.left = `${v}%`));
+    c.set('speed-red', (w.beach ? w.speed > TOUCH[1] + 1.5 : w.speed > w.limit + 0.5) ? '1' : '', (v) => document.querySelector('.inst-speed')!.classList.toggle('stalling', !!v));
+
+    // what is under her: the number a loaded boat is steered by
+    c.set('height', w.keel <= 0 ? '0.0' : w.keel > 9.9 ? '9.9' : w.keel.toFixed(1), (v) => ($('i-height').textContent = v));
+    c.set('keel-tone', w.beach ? '' : w.keel <= 0 ? 'hard' : w.keel < THIN ? 'warn' : '', (v) => {
+      const el = document.querySelector('.inst-height')!;
+      el.classList.toggle('hard', v === 'hard');
+      el.classList.toggle('warn', v === 'warn');
+    });
+
+    const share = Math.abs(w.list);
+    c.set('lean', String(Math.min(199, Math.round(share * 100))), (v) => ($('i-leann').textContent = v));
+    c.set('lean-needle', (50 + clamp(w.list, -1.05, 1.05) * 45).toFixed(1), (v) => ($('i-lean').style.left = `${v}%`));
+    c.set('lean-tone', share >= 1 ? 'hard' : share >= LEAN_WARN ? 'warn' : '', (v) => {
+      const el = document.querySelector('.inst-lean')!;
+      el.classList.toggle('hard', v === 'hard');
+      el.classList.toggle('warn', v === 'warn');
+    });
+  }
+
   /** The valley, north up: the roads and the strips, where the freight is going, the vehicle, and in the air the wind across it. */
   private drawMap(m: HudModel): void {
     const cv = this.map;
@@ -248,8 +309,8 @@ export class Hud {
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
-    if (m.road && m.route.length > 1) {
-      // the way there by road
+    if ((m.road || m.water) && m.route.length > 1) {
+      // the way there by road, or by water
       ctx.strokeStyle = '#171b1e';
       ctx.lineWidth = 4.5 * dpr;
       ctx.beginPath();
@@ -261,8 +322,8 @@ export class Hud {
     }
 
     for (const s of STRIPS) {
-      // by road a strip is only a landmark
-      if (m.road) continue;
+      // by road and by water a strip is only a landmark
+      if (m.road || m.water) continue;
       const x = px(s.x);
       const y = px(s.z);
       const wanted = m.wanted.has(s.id);
@@ -301,6 +362,29 @@ export class Hud {
         ctx.fillRect(x - r, y - r, r * 2, r * 2);
       }
 
+    if (m.water)
+      for (const l of LANDINGS) {
+        // a beach: a wedge with its point up the sand
+        const x = px(l.x);
+        const y = px(l.z);
+        const wanted = m.wanted.has(l.id);
+        const r = (wanted ? 4.6 : 3.4) * dpr;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(Math.atan2(l.ux, -l.uz));
+        ctx.beginPath();
+        ctx.moveTo(0, -r);
+        ctx.lineTo(r, r * 0.8);
+        ctx.lineTo(-r, r * 0.8);
+        ctx.closePath();
+        ctx.fillStyle = wanted ? '#ffa23a' : m.open.has(l.id) ? '#efe6cf' : '#8d897c';
+        ctx.strokeStyle = '#171b1e';
+        ctx.lineWidth = 1.5 * dpr;
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      }
+
     // the vehicle
     ctx.save();
     ctx.translate(px(m.at.x), px(m.at.z));
@@ -318,8 +402,8 @@ export class Hud {
     ctx.stroke();
     ctx.restore();
 
-    // the wind: an arrow in the corner, pointing where the air is going
-    if (m.air && m.wind.speed >= 1.4) {
+    // the wind, in the air and on the water: an arrow in the corner, pointing where the air is going
+    if ((m.air || m.water) && m.wind.speed >= 1.4) {
       const a = Math.atan2(m.wind.x, -m.wind.z);
       ctx.save();
       ctx.translate(S - 11 * dpr, 11 * dpr);

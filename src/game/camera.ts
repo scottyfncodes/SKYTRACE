@@ -15,6 +15,9 @@ export interface Followed {
 export interface CameraFocus {
   /** Chase from further back (2: twice as far). */
   dist?: number;
+  /** Chase from higher up (2: twice as high), and look this much less far ahead: a boat is steered by the water in front of her bow. */
+  high?: number;
+  near?: number;
   /** An overview: the camera circles this point at radius `r` (the aeroplane parked at a strip). */
   orbit?: { x: number; y: number; z: number; r: number; t: number; a0: number };
 }
@@ -46,7 +49,7 @@ export class ChaseCamera {
     // a tall, narrow phone screen sees less to the sides: sit further back so the vehicle stays a part of the view, not all of it
     const tall = cam.aspect < 1 ? Math.min(1.7, 1 / Math.max(0.45, cam.aspect)) : 1;
     const back = 21 * (focus.dist ?? 1) * tall;
-    const height = 6.5 * (focus.dist ?? 1) * (0.6 + 0.4 * tall);
+    const height = 6.5 * (focus.dist ?? 1) * (focus.high ?? 1) * (0.6 + 0.4 * tall);
     const desired = new THREE.Vector3(a.x + sy * back, a.y + height, a.z + cy * back);
     if (focus.orbit) {
       const o = focus.orbit;
@@ -56,7 +59,7 @@ export class ChaseCamera {
     const ground = terrainAt(desired.x, desired.z) + 2.5;
     if (desired.y < ground) desired.y = ground;
     // look ahead of the vehicle, and round the corner it is turning
-    const lookAhead = 16 + a.speed * 0.35;
+    const lookAhead = (16 + a.speed * 0.35) * (focus.near ?? 1);
     const lead = clamp(this.turn * (0.35 + a.speed * 0.006), -0.45, 0.45);
     const ly = a.yaw + lead;
     const desiredLook = focus.orbit ? new THREE.Vector3(focus.orbit.x, focus.orbit.y, focus.orbit.z) : new THREE.Vector3(a.x - Math.sin(ly) * lookAhead, a.y - 2 + Math.sin(a.pitch) * 6, a.z - Math.cos(ly) * lookAhead);
