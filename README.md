@@ -17,6 +17,23 @@ A freight game for the phone browser. You run a small outfit in the Varrow Basin
 
 ![Climbing the forest track to Keld Sawmill with a winding engine on the bed](docs/screenshots/track.png)
 
+## The working day
+
+![The freight board at dawn on the second day: rain forecast by 12:30, two loads on the bed, and the time they should be there](docs/screenshots/day.png)
+
+The day starts at 06:00 and the light goes at 18:00. Every second under way takes a minute and a half off it, so dawn to dusk is eight minutes of travelling. Every departure costs a quarter of an hour of loading and paperwork, a tow costs an hour, and a wreck costs two.
+
+- **The board keeps the time.** It gives the day, the hour and how much of the day has gone, and the button that sends you off says when you should be there.
+- **The weather moves through the day.** The board gives the next change before dusk: rain by 12:30, dry by 13:00. The forecast is always right, so a dry morning is something to plan around.
+- **Nothing leaves after dusk.** Whatever is still out finishes its leg in failing light and then in the dark, with its lamps lit. The board warns you when a leg would end after dark, and the load is still yours to take.
+- **The ledger closes the day.** Freight in, fuel, repairs, freight lost, wrecks and tows, and $40 for the yard and the wages whatever the day brought. It is stamped in the black or in the red, it gives tomorrow's weather and river, and every board in the valley has fresh freight in the morning. Freight still aboard stays aboard. You can close the day early, and the $40 is owed either way.
+
+![Dusk on the river with a load for the airfield, 820 m to run](docs/screenshots/dusk.png)
+
+![After dark on the river: the scow's lamps lit and the last light on the water](docs/screenshots/night.png)
+
+![The ledger for day 1: two loads in two legs, fuel, the yard and the wages, stamped IN THE BLACK](docs/screenshots/ledger.png)
+
 ## The scow
 
 A flat-bowed landing craft: 3,600 kg on an open deck, nine positions, three abreast and three deep, with a ramp at the bow and the wheelhouse across the stern. She has no brakes. The engine goes ahead or astern, and everything else is planning.
@@ -78,13 +95,15 @@ One river, 3.3 km of it. The deep water runs on the outside of every bend and a 
 
 ## The weather
 
-**Wind** sets which way you take off and land, and how much strip that leaves you. Crosswind pushes you off the centreline. Air rises on the windward side of high ground and sinks in its lee. The wind is light for your first few legs and builds from there.
+The weather moves with the clock, and the same hour of the same day always has the same weather. The board reads it when you leave and the leg is run in it.
 
-**Rain** comes in spells of a few legs. A wet road has two thirds of its grip, so everything stops longer and slides sooner. Dirt turns to mud: a light truck spins its wheels on the steepest pitch of the Forest Track unless it arrives with some speed, and the board says so before you leave. Weight over the back axles or mud tyres cure it. The same rain lengthens the landing roll on a wet strip.
+**Wind** sets which way you take off and land, and how much strip that leaves you. Crosswind pushes you off the centreline. Air rises on the windward side of high ground and sinks in its lee. It backs and freshens through the day. The wind is light for your first few legs and builds from there.
+
+**Rain** comes through every three days or so and stays for most of a working day. The first day is dry and the second has rain by the afternoon. A wet road has two thirds of its grip, so everything stops longer and slides sooner. Dirt turns to mud: a light truck spins its wheels on the steepest pitch of the Forest Track unless it arrives with some speed, and the board says so before you leave. Weight over the back axles or mud tyres cure it. The same rain lengthens the landing roll on a wet strip.
 
 ![Wet sealed road on the way down to the airfield](docs/screenshots/rain.png)
 
-**The river** follows the rain by a leg or two. After a wet spell it is high: the stream runs hard and there is water over everything. Through the dry days after, it falls, and it is lowest just before the weather breaks. At low water a full deck will not cross the ford, and the board says so before you cast off. So the day that grounds the aeroplane and bogs the truck is the day the scow can carry the most.
+**The river** starts to rise a few hours before the rain reaches the valley and is highest a few hours after the worst of it. Then the stream runs hard and there is water over everything. Through the dry days after, it falls, and it is lowest the day before the weather breaks. At low water a full deck will not cross the ford, and the board says so before you cast off. So the day that grounds the aeroplane and bogs the truck is the day the scow can carry the most.
 
 ## Money
 
@@ -96,6 +115,7 @@ One river, 3.3 km of it. The deep water runs on the outside of every bend and a 
 - Fuel is charged by the time on the way, and repairs by what the undercarriage, the springs or the hull took.
 - The workshop sells three lines of upgrades for each vehicle. The aeroplane: engine, undercarriage, hold straps. The flatbed: engine (speed up a hill with a load), running gear (mud tyres, then air brakes) and bed (more straps, then drop sides). The scow: engine (a coarse screw, then a second diesel), hull (a steel shoe, then a double bottom) and deck (chain binders, then bulwarks).
 - Deliveries build standing with the valley, and standing opens the harder places.
+- The yard and the wages cost $40 a day, charged when the day is closed. The ledger adds up the day, and remembers the best one.
 
 ![A receipt for the scow: three loads handed over at the Bridge Inn, the beaching stamped ASHORE](docs/screenshots/water-receipt.png)
 
@@ -137,14 +157,15 @@ The rules are pure modules with tests, and the game shell wires them to the scen
 | `src/vehicle/boat.ts` | The scow: thrust and way, the turning circle, the stream and the wind, draught, trim and list, shipping water, grounding, holing, the beach |
 | `src/freight/cargo.ts` | The hold, the open bed and the deck: stowing, straps, shifting, sloshing, loads lost over the side, condition |
 | `src/freight/field.ts` | Strips and footing: which way to depart and arrive, distances, grip on each surface wet and dry |
-| `src/freight/weather.ts` | Wind, gusts, rising and sinking air over terrain, spells of rain, the river's level, the chop on the lake |
+| `src/freight/weather.ts` | Wind, gusts, rising and sinking air over terrain, spells of rain, the river's level, the chop on the lake, all as a function of where the weather has got to |
 | `src/freight/route.ts` | The road ahead: its stretches, its worst grade and tightest bend, and the hired driver the tests use |
 | `src/freight/pilotage.ts` | The water ahead: the thinnest of it against her draught, the bend she cannot make at speed, and the helmsman the tests use |
 | `src/world/roads.ts` | The road network: engineered profiles, the bridge, routes and distances by road |
 | `src/world/river.ts` | The river as a boat meets it: pools, bars, the ford, the Narrows, the Beck, the stream at any level, the passage between two beaches |
 | `src/freight/jobs.ts` | The freight board: what each place ships, to where, by which vehicle, for how much |
-| `src/freight/ledger.ts` | Receipts, landing and stopping grades, lost loads, wreck bills |
-| `src/freight/company.ts` | Cash, standing, the three vehicles and their upgrades, freight set down to change over, the save |
+| `src/freight/day.ts` | The working day: the clock, what a leg takes off it, the weather's place in it, the light, the forecast |
+| `src/freight/ledger.ts` | Receipts, landing and stopping grades, lost loads, wreck bills, the day's ledger |
+| `src/freight/company.ts` | Cash, standing, the three vehicles and their upgrades, freight set down to change over, the day and its tally, the save |
 | `src/world/` | Terrain as a function over plain data, strips, engineered roads and the bridge, the river bed and its water, props, scene |
 | `src/game/FreightGame.ts` | The shell: loop, camera, HUD, board, paperwork |
 | `tests/legs.test.ts` | A scripted pilot flies to every strip and back, empty and loaded, and through a dozen legs of rising wind |
@@ -155,4 +176,4 @@ Adding `?qa` to the URL exposes `window.__freight` for scripted checks in a brow
 
 ## Where it is going
 
-Three vehicle classes: planes, trucks and boats, on one cargo model, with terrain, weather and payload as the difficulty. One of each is in: the bush plane, the six-wheel flatbed and the beaching landing craft. The working day and its ledger at dusk are next, then a bigger country. The direction, the roadmap and what each phase has to prove are in [docs/FREIGHT.md](docs/FREIGHT.md).
+Three vehicle classes: planes, trucks and boats, on one cargo model, with terrain, weather and payload as the difficulty. One of each is in: the bush plane, the six-wheel flatbed and the beaching landing craft, and the three share a working day that ends in a ledger. Next is the network: depots, and hired crews who repeat the runs you have proved. Then a bigger country. The direction, the roadmap and what each phase has to prove are in [docs/FREIGHT.md](docs/FREIGHT.md).
