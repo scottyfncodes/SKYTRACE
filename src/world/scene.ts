@@ -2,14 +2,14 @@ import * as THREE from 'three';
 import { clamp, fbm, rng } from '../core/math';
 import { canyonDist, forestAt, getHeightField, TERRAIN_SEGMENTS, type HeightField } from './terrain';
 import { tintFarmland } from './countryside';
-import { CANYON, STRIPS, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, stripDistance, type Pt, type Surface } from './worldData';
+import { buildWater, type Water } from './water';
+import { CANYON, STRIPS, WORLD_HALF, WORLD_SIZE, stripDistance, type Pt, type Surface } from './worldData';
 
 export const PALETTE = {
   skyTop: 0x3f8fdc,
   skyHorizon: 0xd3ebf6,
   fog: 0xcfe3ee,
   sun: 0xfff0d8,
-  water: 0x2f9ed0,
   earth: 0x6b5238,
 };
 
@@ -20,6 +20,8 @@ export interface SceneBundle {
   terrain: THREE.Mesh;
   heightField: HeightField;
   clouds: THREE.Group;
+  /** The river, the Beck and the lake, at the day's level. */
+  water: Water;
   update(dt: number, t: number): void;
   /** 1: a clear day; lower closes the haze in. `overcast` 0..1 greys the sky over and takes the sun off the ground, as rain does. */
   setVisibility(v: number, overcast?: number): void;
@@ -70,11 +72,13 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   const terrain = buildTerrain(heightField);
   scene.add(terrain);
   scene.add(buildSkirt(heightField));
-  scene.add(buildWater());
+  const water = buildWater(heightField);
+  scene.add(water.mesh);
   const clouds = buildClouds();
   scene.add(clouds);
 
-  const update = (dt: number, _t: number): void => {
+  const update = (dt: number, t: number): void => {
+    water.update(t);
     for (const c of clouds.children) {
       c.position.x += dt * 2.2;
       if (c.position.x > WORLD_HALF + 500) c.position.x = -WORLD_HALF - 500;
@@ -102,7 +106,7 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
     hemi.intensity = 1.15 * (1 - 0.1 * o);
   };
 
-  return { renderer, scene, camera, terrain, heightField, clouds, update, setVisibility };
+  return { renderer, scene, camera, terrain, heightField, clouds, water, update, setVisibility };
 }
 
 /** What the ground looks like round a strip of each surface: how far it reaches (m), its colour, and how much of the grass it hides. */
@@ -222,15 +226,6 @@ function buildSkirt(hf: HeightField): THREE.Mesh {
   geo.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({ color: PALETTE.earth, side: THREE.DoubleSide });
   return new THREE.Mesh(geo, mat);
-}
-
-function buildWater(): THREE.Mesh {
-  const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE);
-  geo.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshLambertMaterial({ color: PALETTE.water, transparent: true, opacity: 0.92, emissive: 0x135a7a, emissiveIntensity: 0.45 });
-  const m = new THREE.Mesh(geo, mat);
-  m.position.y = WATER_LEVEL;
-  return m;
 }
 
 /** A strip of ground laid along a line and draped over the terrain (landing strips and their paint). */

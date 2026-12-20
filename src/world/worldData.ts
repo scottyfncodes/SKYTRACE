@@ -34,6 +34,7 @@ export const RIDGE: readonly Pt[] = [
   [1300, -950],
 ];
 
+/** The line of the valley the Varrow runs down. The land is shaped about this; the water itself follows `RIVER_COURSE`. */
 export const RIVER: readonly Pt[] = [
   [-1300, -420],
   [-1050, -330],
@@ -48,7 +49,48 @@ export const RIVER: readonly Pt[] = [
   [1300, 880],
 ];
 
+/**
+ * The Varrow as it runs: the middle of the river from the top of the map to the bottom, swinging from one side of its
+ * valley to the other. A curve is drawn through these (`river.ts`), so a point moved here moves a bend.
+ */
+export const RIVER_COURSE: readonly Pt[] = [
+  [-1300, -420],
+  [-1152, -388],
+  [-1048, -279],
+  [-903, -301],
+  [-836, -189],
+  [-768, -125],
+  [-632, -105],
+  [-506, -74],
+  [-420, -10],
+  [-413, 80],
+  [-368, 170],
+  [-198, 95],
+  [-117, 213],
+  [-41, 337],
+  [95, 327],
+  [200, 362],
+  [294, 421],
+  [386, 479],
+  [529, 474],
+  [590, 604],
+  [650, 739],
+  [800, 720],
+  [932, 714],
+  [1005, 838],
+  [1146, 813],
+  [1298, 880],
+];
+
 export const LAKE = { x: -850, z: 250, r: 130 } as const;
+
+/** The Beck: the cut the lake drains by, north to the river. It is how a boat from the airfield slip reaches the Varrow. */
+export const BECK: readonly Pt[] = [
+  [-850, 150],
+  [-838, 20],
+  [-805, -80],
+  [-778, -132],
+];
 
 /**
  * Harrow Gorge: a winding canyon cut into the eastern plateau. The Gorge Road
@@ -94,6 +136,8 @@ export const FORESTS: ReadonlyArray<{ x: number; z: number; r: number; s: number
 ];
 /** Holes punched in the forest mask. */
 export const CLEARINGS: ReadonlyArray<{ x: number; z: number; r: number }> = [
+  { x: 900, z: 815, r: 75 }, // Lowmoor Farm
+  { x: -950, z: -215, r: 60 }, // Birk Camp
   { x: 680, z: -420, r: 60 },
   { x: 720, z: 380, r: 160 },
   { x: -200, z: -640, r: 40 },
@@ -317,10 +361,33 @@ export function stripDistance(s: StripDef, x: number, z: number): number {
 export const stripYaw = (s: StripDef, towardB = true): number => (towardB ? Math.atan2(-s.dx, -s.dz) : Math.atan2(s.dx, s.dz));
 
 /**
- * A place freight comes from and goes to. Some have a landing strip, some a
- * yard on the road, some both: at those, freight changes vehicles.
+ * A landing: a beach a boat runs its bow up. `x, z` is the water's edge at the ordinary river level, and `ux, uz`
+ * points up the beach from it (unit).
  */
-export type PlaceId = StripId | 'village' | 'mine';
+export interface LandingDef {
+  id: PlaceId;
+  x: number;
+  z: number;
+  ux: number;
+  uz: number;
+  /** The water in, in a few words. */
+  note: string;
+}
+
+export const LANDINGS: readonly LandingDef[] = [
+  { id: 'airfield', x: -850, z: 378, ux: 0, uz: 1, note: 'The slip on the lake: out by the Beck to the river' },
+  { id: 'sands', x: -443, z: 48, ux: -0.998, uz: 0.07, note: 'A beach under the strip, above the Elbow' },
+  { id: 'inn', x: 203, z: 397, ux: -0.487, uz: 0.873, note: 'A beach on the south bank, above the bridge' },
+  { id: 'lowmoor', x: 942, z: 789, ux: -0.909, uz: 0.418, note: 'Below the ford, on the west bank' },
+  { id: 'birk', x: -965, z: -262, ux: 0.248, uz: 0.969, note: 'Above the Narrows, on the south bank' },
+];
+
+/**
+ * A place freight comes from and goes to. Some have a landing strip, some a
+ * yard on the road, some a beach on the water, some more than one: at those,
+ * freight changes vehicles.
+ */
+export type PlaceId = StripId | 'village' | 'mine' | 'inn' | 'lowmoor' | 'birk';
 
 export interface PlaceDef {
   id: PlaceId;
@@ -338,6 +405,8 @@ export interface PlaceDef {
   yard: { x: number; z: number } | null;
   /** The road in, in a few words. */
   road: string;
+  /** Where a boat lands. */
+  landing: LandingDef | null;
 }
 
 /** A truck stopped within this of a yard's centre has arrived (m), and the gravel pad is this wide. */
@@ -349,13 +418,23 @@ const YARDS: Partial<Record<StripId, { x: number; z: number; road: string }>> = 
   sawmill: { x: 292, z: -148, road: 'Haul road to the quarry, forest track to the bridge' },
 };
 
+const landingOf = (id: PlaceId): LandingDef | null => LANDINGS.find((l) => l.id === id) ?? null;
+/** A place that is only a beach stands a little way up from it. */
+const ashore = (id: PlaceId, up: number): { x: number; z: number } => {
+  const l = landingOf(id)!;
+  return { x: Math.round(l.x + l.ux * up), z: Math.round(l.z + l.uz * up) };
+};
+
 export const PLACES: readonly PlaceDef[] = [
   ...STRIPS.map((s): PlaceDef => {
     const y = YARDS[s.id];
-    return { id: s.id, name: s.name, place: s.place, x: s.x, z: s.z, rating: s.rating, standing: s.standing, strip: s, yard: y ? { x: y.x, z: y.z } : null, road: y ? y.road : '' };
+    return { id: s.id, name: s.name, place: s.place, x: s.x, z: s.z, rating: s.rating, standing: s.standing, strip: s, yard: y ? { x: y.x, z: y.z } : null, road: y ? y.road : '', landing: landingOf(s.id) };
   }),
-  { id: 'village', name: 'Varrow Village', place: 'Village', x: -345, z: 655, rating: 1, standing: 1, strip: null, yard: { x: -345, z: 655 }, road: 'On the sealed road, west of the bridge' },
-  { id: 'mine', name: 'Blackwater Mine', place: 'Mine', x: 684, z: -398, rating: 3, standing: 2, strip: null, yard: { x: 684, z: -398 }, road: 'Gravel, down Harrow Gorge from the quarry' },
+  { id: 'village', name: 'Varrow Village', place: 'Village', x: -345, z: 655, rating: 1, standing: 1, strip: null, yard: { x: -345, z: 655 }, road: 'On the sealed road, west of the bridge', landing: null },
+  { id: 'mine', name: 'Blackwater Mine', place: 'Mine', x: 684, z: -398, rating: 3, standing: 2, strip: null, yard: { x: 684, z: -398 }, road: 'Gravel, down Harrow Gorge from the quarry', landing: null },
+  { id: 'inn', name: 'Bridge Inn', place: 'Inn', x: 222, z: 470, rating: 1, standing: 1, strip: null, yard: { x: 235, z: 515 }, road: 'On the sealed road, at the west end of the bridge', landing: landingOf('inn') },
+  { id: 'lowmoor', name: 'Lowmoor Farm', place: 'Farm', ...ashore('lowmoor', 34), rating: 2, standing: 2, strip: null, yard: null, road: '', landing: landingOf('lowmoor') },
+  { id: 'birk', name: 'Birk Camp', place: 'Logging camp', ...ashore('birk', 34), rating: 3, standing: 3, strip: null, yard: null, road: '', landing: landingOf('birk') },
 ];
 
 export const PLACE_BY_ID = Object.fromEntries(PLACES.map((p) => [p.id, p])) as Record<PlaceId, PlaceDef>;

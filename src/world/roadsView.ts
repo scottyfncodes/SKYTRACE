@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { clamp } from '../core/math';
 import type { Ground } from './ground';
 import { box, mat } from './props';
-import type { Road, RoadNetwork, Station } from './roads';
+import { PIER, piersOf, type Road, type RoadNetwork, type Station } from './roads';
 import { RATING_COLOR } from './strips';
 import type { HeightField } from './terrain';
 import { PLACES, YARD_RADIUS, type PlaceDef, type PlaceId, type RoadSurface } from './worldData';
@@ -139,14 +139,14 @@ function bridge(r: Road, hf: HeightField): THREE.Group {
       rail.push({ x: x + ox, y: a.h + 0.55, z: z + oz, w: 0.14, h: 0.14, d: len, yaw });
       if (i % 2 === 0) post.push({ x: a.x + ox, y: a.h + 0.55, z: a.z + oz, w: 0.26, h: 1.2, d: 0.26, yaw });
     }
-    // a pier every sixth station, and one at each end where the deck meets the bank
-    if (i % 6 === 3 || i === 0 || i === span.length - 2) {
-      const foot = Math.min(hf.sample(a.x, a.z), 0) - 2;
-      const top = a.h - 0.9;
-      if (top - foot > 1) pier.push({ x: a.x, y: (top + foot) / 2, z: a.z, w: r.def.width - 1.6, h: top - foot, d: 1.8, yaw });
-      // and a steel cross-head under the deck on top of it
-      rail.push({ x: a.x, y: a.h - 1.15, z: a.z, w: r.def.width + 1.6, h: 0.5, d: 2.3, yaw });
-    }
+  }
+  for (const a of piersOf(r)) {
+    const yaw = Math.atan2(a.tx, a.tz);
+    const foot = Math.min(hf.sample(a.x, a.z), 0) - 2;
+    const top = a.h - 0.9;
+    if (top - foot > 1) pier.push({ x: a.x, y: (top + foot) / 2, z: a.z, w: r.def.width - PIER.inset, h: top - foot, d: PIER.thick, yaw });
+    // and a steel cross-head under the deck on top of it
+    rail.push({ x: a.x, y: a.h - 1.15, z: a.z, w: r.def.width + 1.6, h: 0.5, d: 2.3, yaw });
   }
   g.add(boxes(slab, CONCRETE), boxes(rail, STEEL), boxes(post, STEEL), boxes(pier, CONCRETE));
   return g;
@@ -173,7 +173,7 @@ export function buildRoads(net: RoadNetwork, hf: HeightField): THREE.Group {
 
 // ---------------------------------------------------------------- yards
 
-function nameBoard(p: PlaceDef): THREE.Group {
+export function nameBoard(p: PlaceDef): THREE.Group {
   const sign = new THREE.Group();
   for (const x of [-1.1, 1.1]) {
     const leg = box(0.16, 3, 0.16, 0x6b5a45);
@@ -236,7 +236,7 @@ export interface YardView {
   update(t: number, wanted: ReadonlySet<PlaceId>, eye: THREE.Vector3): void;
 }
 
-function beaconTexture(): THREE.CanvasTexture {
+export function beaconTexture(): THREE.CanvasTexture {
   const c = document.createElement('canvas');
   c.width = 4;
   c.height = 128;

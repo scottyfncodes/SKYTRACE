@@ -100,6 +100,15 @@ export function resample(line: readonly Pt[], step: number): { x: number; z: num
   return out;
 }
 
+/** A bridge pier is this thick along the road, and this much narrower than the road across it (m). */
+export const PIER = { thick: 1.8, inset: 1.6 } as const;
+
+/** Where a road's bridge stands on piers: one every sixth station of the span, and one at each end where the deck meets the bank. */
+export function piersOf(r: Road): Station[] {
+  const span = r.st.filter((s) => s.bridge);
+  return span.filter((_, i) => i < span.length - 1 && (i % 6 === 3 || i === 0 || i === span.length - 2));
+}
+
 const box = (h: number[], half: number): number[] =>
   h.map((_, i) => {
     let sum = 0;

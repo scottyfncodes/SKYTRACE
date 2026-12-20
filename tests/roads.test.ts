@@ -96,7 +96,7 @@ describe('the roads of the valley', () => {
 
   it('join up: every yard can be reached from every other', () => {
     const yards = PLACES.filter((p) => p.yard);
-    expect(yards.map((p) => p.id).sort()).toEqual(['airfield', 'mine', 'quarry', 'sawmill', 'village']);
+    expect(yards.map((p) => p.id).sort()).toEqual(['airfield', 'inn', 'mine', 'quarry', 'sawmill', 'village']);
     for (const a of yards)
       for (const b of yards) {
         const d = roads.distance(a.yard!, b.yard!);
