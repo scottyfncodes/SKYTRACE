@@ -19,7 +19,7 @@ let forest: ReturnType<typeof buildTrees> | null = null;
 /** The forest as the game builds it (once: it is the same every time). */
 export const trees = (): ReturnType<typeof buildTrees> => (forest ??= buildTrees(hf));
 
-export const CALM: Sky = { from: 250, speed: 0, gust: 0, haze: 0 };
+export const CALM: Sky = { from: 250, speed: 0, gust: 0, haze: 0, rain: 0 };
 
 export function worldEnv(sky: Sky, clock: () => number): PlaneEnv {
   return { height, obstacle: (x, z) => trees().heightAt(x, z), ground: (x, z) => groundAt(x, z, height), air: (x, y, z) => airAt(sky, clock(), x, y, z, height) };

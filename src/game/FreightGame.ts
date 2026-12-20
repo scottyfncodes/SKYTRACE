@@ -1,64 +1,87 @@
 /**
- * The game: one aeroplane, five strips, and whatever fits in the hold.
+ * The game: one aeroplane, one flatbed, and a valley waiting on its freight.
  *
- *   board   at a strip: take freight, place it, strap it, read the takeoff run
- *   flight  fly it there: nothing stops until the wheels have stopped
+ *   board   at a place: pick the vehicle, take freight, place it, strap it, read the run or the road
+ *   trip    fly it or drive it there: nothing stops until the wheels have stopped
  *   paper   the receipt for an arrival, or the bill for a wreck
  *
- * The rules live in pure modules (the aeroplane, the hold, the jobs, the
- * ledger, the weather); this file wires them to the scene, the controls and
- * the screens.
+ * The rules live in pure modules (the aeroplane, the truck, the hold, the
+ * jobs, the ledger, the weather, the roads); this file wires them to the
+ * scene, the controls and the screens.
  */
+import * as THREE from 'three';
 import { Audio } from '../core/audio';
 import { Input } from '../core/input';
-import { clamp, headingDeg, lerp } from '../core/math';
+import { clamp, damp, headingDeg, lerp } from '../core/math';
 import { loadPrefs, savePrefs, type Prefs } from '../core/settings';
-import { RUINED, cells, settleHold, shiftTo, stepHold, stow, toggleStrap, trimOf, type Item } from '../freight/cargo';
-import { buy, holdOf, loadCompany, newCompany, saveCompany, standingOf, standingTitle, tuneOf, type Company, type UpgradeId } from '../freight/company';
-import { SURFACE_WORD, arrival, departure, groundAt } from '../freight/field';
-import { offersAt, openStrips } from '../freight/jobs';
-import { TOW, settle, tow, wreck, type FlightLog } from '../freight/ledger';
-import { airAt, compass, meanWind, skyFor, windAt, type Sky } from '../freight/weather';
+import { RUINED, cells, settleHold, shiftTo, stepHold, stow, toggleStrap, trimOf, type HoldEvent, type Item } from '../freight/cargo';
+import { VEHICLE_NAME, buy, canSwitch, holdOf, loadCompany, newCompany, pickUp, saveCompany, setDown, standingOf, standingTitle, switchVehicle, truckTuneOf, tuneOf, type Company, type UpgradeId } from '../freight/company';
+import { FOOTING, SURFACE_WORD, arrival, departure, footing, groundAt, groundWord } from '../freight/field';
+import { nextStop, offersAt, openPlaces, roadStop, serves, type Vehicle } from '../freight/jobs';
+import { TOW, loseLoad, settle, settleRoad, tow, wreck, type FlightLog } from '../freight/ledger';
+import { bendLimit, chauffeur, stretches, type Stretch } from '../freight/route';
+import { airAt, compass, meanWind, skyFor, wetness, windAt, type Sky, type Wind } from '../freight/weather';
 import { renderBoard, renderWorkshop } from '../ui/board';
 import { $, clock, money } from '../ui/dom';
-import { Hud } from '../ui/hud';
+import { Hud, LEAN_WARN, type HudModel } from '../ui/hud';
 import { valleyImage } from '../ui/map';
 import { showBill, showReceipt } from '../ui/paper';
 import { HeronMesh } from '../vehicle/heronMesh';
 import { BRAKE_AT, GEAR, HERON, parked, speeds, stepPlane, type PlaneEnv, type PlaneInput, type PlaneState } from '../vehicle/plane';
+import { FLATBED, parkedTruck, stepTruck, type TruckEnv, type TruckInput, type TruckState } from '../vehicle/truck';
+import { TruckMesh } from '../vehicle/truckMesh';
 import { buildCountryside } from '../world/countryside';
 import { Dust } from '../world/dust';
+import { Ground, type GroundKind } from '../world/ground';
 import { buildProps, buildTrees, updateProps, type Forest, type WorldProps } from '../world/props';
+import { Rain } from '../world/rain';
+import type { RoadNetwork, Station } from '../world/roads';
+import { buildRoads, buildYards, type YardView } from '../world/roadsView';
 import { createScene, type SceneBundle } from '../world/scene';
 import { GroundShadow } from '../world/shadow';
 import { buildStrips, type StripView } from '../world/strips';
-import { STRIPS, STRIP_BY_ID, stripAt, stripDistance, stripNamed, stripYaw, type StripDef, type StripId, type Surface } from '../world/worldData';
-import { ChaseCamera } from './camera';
+import { getRoads } from '../world/terrain';
+import { HOME, PLACE_BY_ID, STRIPS, YARD_RADIUS, stripAt, stripDistance, stripNamed, stripYaw, yardAt, type PlaceDef, type PlaceId, type StripDef, type StripId, type Surface } from '../world/worldData';
+import { ChaseCamera, type Followed } from './camera';
+import { BRAKE_BAND, ROAD_BAND, leverToPedals, leverToThrottle, pedalsToLever, throttleToLever } from './lever';
 
-type Mode = 'title' | 'board' | 'flight' | 'paper';
-
-/** The bottom of the lever's travel is the brakes. */
-export const BRAKE_BAND = 0.12;
-export const leverToThrottle = (v: number): number => (v <= BRAKE_BAND ? 0 : BRAKE_AT + ((v - BRAKE_BAND) / (1 - BRAKE_BAND)) * (1 - BRAKE_AT));
-export const throttleToLever = (t: number): number => (t < BRAKE_AT ? (t / BRAKE_AT) * BRAKE_BAND * 0.5 : BRAKE_BAND + ((t - BRAKE_AT) / (1 - BRAKE_AT)) * (1 - BRAKE_BAND));
+type Mode = 'title' | 'board' | 'trip' | 'paper';
 
 const DUST: Record<Surface | 'open', number> = { tarmac: 0xc4c4bd, gravel: 0xcfc6b2, grass: 0xb4ba92, sand: 0xe9dfb8, open: 0xbdb48f };
+/** What the truck's wheels throw up, by what they are on; in the wet it is spray. */
+const ROAD_DUST: Record<GroundKind, number> = { sealed: 0xd6d6cf, gravel: 0xcfc6b2, dirt: 0xb59a72, grass: 0xb4ba92, sand: 0xe9dfb8, water: 0xeaf4f8 };
+const SPRAY = 0xdfe8ec;
 /** Arrive harder than this and the undercarriage wants paying for (m/s). */
 const WEAR_FROM = 1.7;
+/** A stop is graded on the braking from this speed down (m/s). */
+const STOP_FROM = 8;
+/** A truck stops on the road for all sorts of reasons: a tow is only offered once it has sat this long, seconds. */
+const TOW_AFTER = 4;
+const NOWHERE: ReadonlySet<PlaceId> = new Set();
 
 export class FreightGame {
   private readonly bundle: SceneBundle;
+  private readonly roads: RoadNetwork;
+  private readonly ground: Ground;
   private readonly strips: StripView;
+  private readonly yards: YardView;
   private readonly forest: Forest;
   private readonly props: WorldProps;
   private readonly heron = new HeronMesh();
+  private readonly rig = new TruckMesh();
   private readonly shadow: GroundShadow;
-  private readonly dust = new Dust();
+  private readonly rigShadow: GroundShadow;
+  private readonly dust = new Dust(28);
+  private readonly rain = new Rain();
+  /** Freight that left the bed, lying where it fell until the next board. */
+  private readonly spilled: THREE.Mesh[] = [];
+  private spills = 0;
   private readonly cam = new ChaseCamera();
   private readonly input: Input;
   private readonly audio = new Audio();
   private readonly hud = new Hud();
   private readonly env: PlaneEnv;
+  private readonly truckEnv: TruckEnv;
   private prefs: Prefs;
   private company: Company;
 
@@ -69,6 +92,7 @@ export class FreightGame {
   private frames = 0;
 
   private plane: PlaneState;
+  private truck: TruckState;
   private sky: Sky;
   /** Seconds into this leg: the gusts run on it. */
   private legT = 0;
@@ -76,42 +100,90 @@ export class FreightGame {
   private selected: number | null = null;
   private refusal = '';
 
-  private log: FlightLog = { airTime: 0, worst: null, bounces: 0 };
-  private flown = false;
   private stopped = 0;
   private crashT = 0;
   private start = { x: 0, z: 0 };
-  /** The strip the destination plate is held on (null: the nearest one freight is going to). */
-  private pinned: StripId | null = null;
+  /** The place the destination plate is held on (null: the nearest one freight is going to). */
+  private pinned: PlaceId | null = null;
   private frightened = new Set<number>();
   private dustClock = 0;
+
+  // in the air
+  private log: FlightLog = { airTime: 0, worst: null, bounces: 0 };
+  private flown = false;
   private cruiseT = 0;
-  /** A scripted pilot, for tests in the browser. */
+
+  // on the road
+  private driveT = 0;
+  /** Braking, smoothed (m/s²), and the hardest of it on the way into this stop. */
+  private decel = 0;
+  private stopPeak = 0;
+  /** The keyboard's pedals: they come on over most of a second, so a tap is a touch and not all of it. */
+  private gas = 0;
+  private foot = 0;
+  /** Reverse is a fresh pull once it has stopped, never the end of a braking. */
+  private reverseArmed = false;
+  private stuckT = 0;
+  private scrapeT = 0;
+  private emptyOut = false;
+  /** The road to the destination: the stations for the map, the stretches for the speed the bends allow, and the heading to follow now. */
+  private route: Station[] = [];
+  private way: Stretch[] = [];
+  private routeClock = 0;
+  private limit = Infinity;
+  private bearing = 0;
+
+  /** Scripted hands, for tests in the browser. */
   private qaInput: Partial<PlaneInput> | null = null;
+  private qaDrive: Partial<TruckInput> | null = null;
+  private hired = false;
 
   constructor(private readonly root: HTMLElement) {
     const canvas = $<HTMLCanvasElement>('gl');
     this.bundle = createScene(canvas);
     const { scene, heightField: hf } = this.bundle;
+    const height = (x: number, z: number): number => hf.sample(x, z);
+    this.roads = getRoads();
+    this.ground = new Ground(height, this.roads);
     this.forest = buildTrees(hf);
     this.props = buildProps(hf);
     this.strips = buildStrips(hf);
+    this.yards = buildYards(this.ground);
     this.shadow = new GroundShadow(this.heron.span);
-    scene.add(this.forest.mesh, this.props.group, buildCountryside(hf).group, this.strips.group, this.heron.group, this.shadow.mesh, this.dust.group);
+    this.rigShadow = new GroundShadow(this.rig.span, 'truck');
+    const crate = new THREE.BoxGeometry(1, 1, 1);
+    for (let i = 0; i < 6; i++) {
+      const m = new THREE.Mesh(crate, new THREE.MeshLambertMaterial({ color: 0xb08a55, flatShading: true }));
+      m.visible = false;
+      this.spilled.push(m);
+    }
+    scene.add(this.forest.mesh, this.props.group, buildCountryside(hf).group, buildRoads(this.roads, hf), this.yards.group, this.strips.group, this.heron.group, this.rig.group, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
     valleyImage();
 
-    const height = (x: number, z: number): number => hf.sample(x, z);
     this.env = {
       height,
       obstacle: (x, z) => this.forest.heightAt(x, z),
-      ground: (x, z) => groundAt(x, z, height),
+      // a wet strip takes longer to stop on
+      ground: (x, z) => {
+        const g = groundAt(x, z, height);
+        const wet = wetness(this.sky);
+        return wet > 0 && !g.water ? { ...g, brake: g.brake * (1 - 0.3 * wet) } : g;
+      },
       air: (x, y, z) => airAt(this.sky, this.legT, x, y, z, height),
+    };
+    this.truckEnv = {
+      ground: (x, z) => footing(this.ground.at(x, z), wetness(this.sky)),
+      obstacle: (x, z) => this.forest.heightAt(x, z),
+      rail: (x, z, clear) => this.ground.rail(x, z, clear),
     };
 
     this.prefs = loadPrefs(localStorage);
     this.company = loadCompany(localStorage);
     this.sky = skyFor(this.company.legs);
-    this.plane = this.parkedAt(STRIP_BY_ID[this.company.at]);
+    const home = PLACE_BY_ID[HOME];
+    this.plane = this.parkedAt(home.strip!);
+    this.truck = parkedTruck(home.yard!.x, home.yard!.z, 0, this.ground.height(home.yard!.x, home.yard!.z));
+    this.park();
 
     this.input = new Input($('stick-zone'), $('stick-knob'), $('thr-track'));
     this.applyPrefs();
@@ -120,7 +192,7 @@ export class FreightGame {
     window.addEventListener('resize', () => this.resize());
     window.addEventListener('orientationchange', () => this.resize());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden && this.mode === 'flight' && !this.paused) this.openSettings();
+      if (document.hidden && this.mode === 'trip' && !this.paused) this.openSettings();
     });
 
     this.showTitle();
@@ -147,7 +219,7 @@ export class FreightGame {
         this.company = newCompany();
         this.save();
         this.sky = skyFor(0);
-        this.plane = this.parkedAt(STRIP_BY_ID[this.company.at]);
+        this.park();
         this.showTitle();
       }),
     );
@@ -170,10 +242,17 @@ export class FreightGame {
       } else this.audio.denied();
       renderWorkshop(this.company);
     });
-    tap('b-go', () => this.takeOff());
+    tap('b-go', () => this.depart());
+    $('b-vehicle').addEventListener('click', (e) => {
+      const v = (e.target as HTMLElement).closest<HTMLElement>('[data-vehicle]')?.dataset.vehicle as Vehicle | undefined;
+      if (v) this.bringRound(v);
+    });
     $('b-offers').addEventListener('click', (e) => {
-      const el = (e.target as HTMLElement).closest<HTMLElement>('[data-offer]');
-      if (el) this.takeOffer(Number(el.dataset.offer));
+      const t = e.target as HTMLElement;
+      const offer = t.closest<HTMLElement>('[data-offer]');
+      const shed = t.closest<HTMLElement>('[data-shed]');
+      if (offer) this.takeOffer(Number(offer.dataset.offer));
+      else if (shed) this.takeFromShed(Number(shed.dataset.shed));
     });
     $('b-hold').addEventListener('click', (e) => {
       const el = (e.target as HTMLElement).closest<HTMLElement>('[data-cell]');
@@ -183,8 +262,10 @@ export class FreightGame {
       const t = e.target as HTMLElement;
       const strap = t.closest<HTMLElement>('[data-strap]');
       const back = t.closest<HTMLElement>('[data-back]');
+      const down = t.closest<HTMLElement>('[data-down]');
       if (strap) this.strap(Number(strap.dataset.strap));
       else if (back) this.putBack(Number(back.dataset.back));
+      else if (down) this.setDown(Number(down.dataset.down));
     });
     tap('p-ok', () => {
       this.audio.click();
@@ -214,7 +295,7 @@ export class FreightGame {
     this.input.bindButton($('btn-action'), 'action', 'click');
     this.input.onAction('pause', () => {
       if (!$('pause').hidden) this.closeSettings();
-      else if (this.mode === 'flight' && !this.plane.crashed) this.openSettings();
+      else if (this.mode === 'trip' && !this.down) this.openSettings();
     });
     this.input.onAction('action', () => this.contextAction());
     // sound needs a tap to start: any first touch will do
@@ -238,7 +319,7 @@ export class FreightGame {
     this.bundle.camera.updateProjectionMatrix();
   }
 
-  /** On the title the aeroplane sits to one side, clear of the tag. */
+  /** On the title the vehicle sits to one side, clear of the tag. */
   private frameTitle(): void {
     const cam = this.bundle.camera;
     const w = this.root.clientWidth || window.innerWidth;
@@ -272,16 +353,18 @@ export class FreightGame {
   }
 
   private openSettings(): void {
-    const flying = this.mode === 'flight';
-    this.paused = flying;
+    const under = this.mode === 'trip';
+    this.paused = under;
     this.input.reset();
-    if (flying) this.audio.quiet();
-    $('s-title').textContent = flying ? 'Paused' : 'Controls and sound';
-    $('s-resume').textContent = flying ? 'Resume' : 'Done';
-    // not yet off the ground and standing on the strip: the load can still be changed
+    if (under) this.audio.quiet();
+    $('s-title').textContent = under ? 'Paused' : 'Controls and sound';
+    $('s-resume').textContent = under ? 'Resume' : 'Done';
+    // not yet gone anywhere: the load can still be changed
     const p = this.plane;
+    const k = this.truck;
+    const atStart = this.driving ? Math.abs(k.speed) < 0.5 && k.odo < 3 : p.onGround && Math.abs(p.gs) < 0.5 && !this.flown && !!stripAt(p.x, p.z, 3);
     const back = $('s-quit');
-    back.hidden = !(flying && p.onGround && Math.abs(p.gs) < 0.5 && !this.flown && !!stripAt(p.x, p.z, 3));
+    back.hidden = !(under && atStart);
     back.textContent = 'Back to the freight board';
     $('pause').hidden = false;
   }
@@ -291,6 +374,54 @@ export class FreightGame {
     this.paused = false;
     this.input.reset();
     this.last = performance.now();
+  }
+
+  // ------------------------------------------------------------ the two vehicles
+
+  private get driving(): boolean {
+    return this.company.vehicle === 'truck';
+  }
+
+  /** Wrecked, and waiting for the paperwork. */
+  private get down(): boolean {
+    return this.driving ? !!this.truck.wrecked : !!this.plane.crashed;
+  }
+
+  /** The aeroplane standing at the start of today's takeoff run. */
+  private parkedAt(s: StripDef): PlaneState {
+    const dep = departure(s, meanWind(this.sky));
+    return parked(dep.x, dep.z, dep.yaw, this.bundle.heightField.sample(dep.x, dep.z));
+  }
+
+  /** The way the truck faces to leave a yard: up the road toward where its freight is bound. */
+  private headingOut(place: PlaceDef): number {
+    const y = place.yard!;
+    const stop = roadStop(this.company.items, place.id) ?? (place.id === HOME ? 'village' : HOME);
+    const way = this.roads.route(y, PLACE_BY_ID[stop].yard!, 30);
+    const b = way[way.length - 1];
+    if (b && Math.hypot(b.x - y.x, b.z - y.z) > 6) return Math.atan2(-(b.x - y.x), -(b.z - y.z));
+    const hit = this.roads.nearest(y.x, y.z, 12);
+    return hit ? Math.atan2(-hit.tx, -hit.tz) : 0;
+  }
+
+  /** Stand the vehicle that is loading where it leaves from, and put the other one away. */
+  private park(): void {
+    const c = this.company;
+    // (a save is never left with a vehicle where it cannot be, but nothing here should depend on that)
+    if (!serves(c.vehicle, c.at)) c.vehicle = c.vehicle === 'heron' ? 'truck' : 'heron';
+    const place = PLACE_BY_ID[c.at];
+    if (this.driving) this.truck = parkedTruck(place.yard!.x, place.yard!.z, this.headingOut(place), this.ground.height(place.yard!.x, place.yard!.z));
+    else this.plane = this.parkedAt(place.strip!);
+    this.heron.group.visible = this.shadow.mesh.visible = !this.driving;
+    this.rig.group.visible = this.rigShadow.mesh.visible = this.driving;
+    this.cam.reset();
+  }
+
+  /** What the camera follows. */
+  private followed(): Followed {
+    if (!this.driving) return this.plane;
+    const k = this.truck;
+    return { x: k.x, y: k.y + 1.3, z: k.z, yaw: k.yaw, pitch: k.pitch, roll: k.roll * 0.3, speed: Math.abs(k.speed) };
   }
 
   // ------------------------------------------------------------ title and board
@@ -307,16 +438,10 @@ export class FreightGame {
     facts.textContent = `${money(c.cash)} in hand. ${c.delivered} ${c.delivered === 1 ? 'load' : 'loads'} delivered. ${standingTitle(standingOf(c))}.`;
     $('btn-new').hidden = !returning;
     $('title').hidden = false;
-    this.bundle.setVisibility(1 - this.sky.haze);
+    this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));
     this.cam.reset();
     this.frameTitle();
     this.bundle.camera.updateProjectionMatrix();
-  }
-
-  /** The aeroplane standing at the start of today's takeoff run. */
-  private parkedAt(s: StripDef): PlaneState {
-    const dep = departure(s, meanWind(this.sky));
-    return parked(dep.x, dep.z, dep.yaw, this.bundle.heightField.sample(dep.x, dep.z));
   }
 
   private enterBoard(): void {
@@ -327,20 +452,21 @@ export class FreightGame {
     this.audio.quiet();
     $('title').hidden = true;
     this.sky = skyFor(c.legs);
-    this.bundle.setVisibility(1 - this.sky.haze);
-    const strip = STRIP_BY_ID[c.at];
-    this.offers = strip.standing <= standingOf(c) ? offersAt(c.at, c.visits[c.at], standingOf(c)) : [];
-    // freight taken from this board on an earlier look is the same freight
+    this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));
+    const place = PLACE_BY_ID[c.at];
+    this.offers = place.standing <= standingOf(c) ? offersAt(c.at, c.visits[c.at], standingOf(c)) : [];
+    // freight taken from this board on an earlier look is the same freight, aboard or set down in the shed
+    const held = [...c.items, ...(c.shed[c.at] ?? [])];
     for (const i of c.taken) {
       const o = this.offers[i];
-      const aboard = o && c.items.find((it) => it.from === c.at && it.name === o.name && it.to === o.to && !this.offers.includes(it));
-      if (aboard) this.offers[i] = aboard;
+      const mine = o && held.find((it) => it.from === c.at && it.name === o.name && it.to === o.to && !this.offers.includes(it));
+      if (mine) this.offers[i] = mine;
     }
     settleHold(c.items);
     this.selected = null;
     this.refusal = '';
-    this.plane = this.parkedAt(strip);
-    this.cam.reset();
+    for (const m of this.spilled) m.visible = false;
+    this.park();
     this.frameTitle();
     this.bundle.camera.updateProjectionMatrix();
     this.save();
@@ -349,25 +475,54 @@ export class FreightGame {
   }
 
   private drawBoard(): void {
-    renderBoard({ company: this.company, strip: STRIP_BY_ID[this.company.at], offers: this.offers, sky: this.sky, selected: this.selected, refusal: this.refusal });
+    renderBoard({ company: this.company, place: PLACE_BY_ID[this.company.at], offers: this.offers, sky: this.sky, selected: this.selected, refusal: this.refusal });
     this.refusal = '';
+  }
+
+  /** Bring the other vehicle round to load: the freight aboard goes across, and what will not fit waits in the shed. */
+  private bringRound(v: Vehicle): void {
+    const c = this.company;
+    if (v === c.vehicle || !canSwitch(c)) return;
+    const left = switchVehicle(c);
+    this.selected = null;
+    if (left) this.refusal = `${left} ${left === 1 ? 'load' : 'loads'} would not fit the ${VEHICLE_NAME[c.vehicle]}. ${left === 1 ? 'It is' : 'They are'} in the shed here.`;
+    this.park();
+    this.audio.load();
+    this.save();
+    this.drawBoard();
+  }
+
+  private noRoom(): void {
+    this.refusal = this.driving ? 'The bed is full.' : 'The hold is full.';
+    this.audio.denied();
   }
 
   private takeOffer(i: number): void {
     const c = this.company;
     const it = this.offers[i];
     if (!it || c.items.includes(it)) return;
-    if (!stow(holdOf(c), c.items, it)) {
-      this.refusal = 'The hold is full.';
-      this.audio.denied();
-    } else {
+    if (!stow(holdOf(c), c.items, it)) this.noRoom();
+    else {
       if (!c.taken.includes(i)) c.taken.push(i);
-      this.selected = it.id;
-      this.audio.load();
-      if (it.strapped) this.audio.strap();
-      this.save();
+      this.loaded(it);
     }
     this.drawBoard();
+  }
+
+  private takeFromShed(id: number): void {
+    const c = this.company;
+    const it = (c.shed[c.at] ?? []).find((x) => x.id === id);
+    if (!it) return;
+    if (pickUp(c, id)) this.loaded(it);
+    else this.noRoom();
+    this.drawBoard();
+  }
+
+  private loaded(it: Item): void {
+    this.selected = it.id;
+    this.audio.load();
+    if (it.strapped) this.audio.strap();
+    this.save();
   }
 
   private tapCell(cell: number): void {
@@ -411,13 +566,21 @@ export class FreightGame {
     this.drawBoard();
   }
 
-  // ------------------------------------------------------------ the leg
+  private setDown(id: number): void {
+    if (!setDown(this.company, id)) return;
+    this.selected = null;
+    this.audio.load();
+    this.save();
+    this.drawBoard();
+  }
 
-  private takeOff(): void {
+  // ------------------------------------------------------------ the trip
+
+  private depart(): void {
     this.audio.click();
     this.save();
     $('board').hidden = true;
-    this.mode = 'flight';
+    this.mode = 'trip';
     this.paused = false;
     this.legT = 0;
     this.log = { airTime: 0, worst: null, bounces: 0 };
@@ -425,12 +588,22 @@ export class FreightGame {
     this.stopped = 0;
     this.crashT = 0;
     this.cruiseT = 0;
+    this.driveT = 0;
+    this.decel = this.stopPeak = 0;
+    this.gas = this.foot = 0;
+    this.reverseArmed = false;
+    this.stuckT = 0;
+    this.emptyOut = this.company.items.length === 0;
+    this.routeClock = 0;
+    this.route = [];
+    this.way = [];
+    this.limit = Infinity;
     this.pinned = null;
     this.frightened.clear();
-    this.plane = this.parkedAt(STRIP_BY_ID[this.company.at]);
-    this.start = { x: this.plane.x, z: this.plane.z };
+    this.park();
+    const v = this.followed();
+    this.start = { x: v.x, z: v.z };
     this.input.reset();
-    this.cam.reset();
     this.frameTitle();
     this.bundle.camera.updateProjectionMatrix();
     this.hud.clearNotice();
@@ -439,27 +612,88 @@ export class FreightGame {
     this.last = performance.now();
   }
 
-  private wanted(): Set<StripId> {
-    return new Set(this.company.items.map((it) => it.to as StripId));
+  /** Where the freight aboard is bound next with this vehicle: where it is going, or where it changes over. */
+  private stops(): Set<PlaceId> {
+    const c = this.company;
+    return new Set(c.items.map((it) => nextStop(c.vehicle, c.at, it.to as PlaceId)));
   }
 
-  /** The strip the plate points at: the pinned one while freight is still going there, else the nearest. */
-  private target(): StripDef | null {
-    const wanted = [...this.wanted()];
-    if (!wanted.length) return null;
-    if (this.pinned && wanted.includes(this.pinned)) return STRIP_BY_ID[this.pinned];
-    const p = this.plane;
-    wanted.sort((a, b) => Math.hypot(STRIP_BY_ID[a].x - p.x, STRIP_BY_ID[a].z - p.z) - Math.hypot(STRIP_BY_ID[b].x - p.x, STRIP_BY_ID[b].z - p.z));
-    return STRIP_BY_ID[wanted[0]];
+  /** How far it is to a place the way this vehicle goes (m). */
+  private farTo(p: PlaceDef): number {
+    if (this.driving && p.yard) {
+      const d = this.roads.distance(this.truck, p.yard);
+      return Number.isFinite(d) ? d : Math.hypot(p.yard.x - this.truck.x, p.yard.z - this.truck.z);
+    }
+    return Math.hypot(p.x - this.plane.x, p.z - this.plane.z);
+  }
+
+  /** The place the plate points at: the pinned one while freight is still bound there, else the nearest. */
+  private target(): PlaceDef | null {
+    const stops = [...this.stops()];
+    if (!stops.length) return null;
+    if (this.pinned && stops.includes(this.pinned)) return PLACE_BY_ID[this.pinned];
+    let best = PLACE_BY_ID[stops[0]];
+    for (const id of stops) if (this.farTo(PLACE_BY_ID[id]) < this.farTo(best)) best = PLACE_BY_ID[id];
+    return best;
   }
 
   private nextTarget(): void {
-    const wanted = [...this.wanted()];
+    const stops = [...this.stops()];
     const cur = this.target();
-    if (wanted.length < 2 || !cur) return;
-    this.pinned = wanted[(wanted.indexOf(cur.id) + 1) % wanted.length];
+    if (stops.length < 2 || !cur) return;
+    this.pinned = stops[(stops.indexOf(cur.id) + 1) % stops.length];
+    this.routeClock = 0;
     this.audio.click();
   }
+
+  private stepTrip(dt: number): void {
+    if (this.driving) this.stepDrive(dt);
+    else this.stepFlight(dt);
+  }
+
+  /** What the freight made of the last moment, said and heard. */
+  private felt(events: readonly HoldEvent[]): void {
+    const c = this.company;
+    for (const ev of events) {
+      if (ev.type === 'lost') {
+        // off an open bed: it is paid for on the next piece of paper
+        loseLoad(c, ev.item);
+        this.spill(ev.item);
+        this.hud.notify(`${ev.item.name}: ${Math.abs(ev.item.sway) > Math.abs(ev.item.slide) ? 'over the side' : 'off the tail'}`, true, 3.2, 3);
+        this.audio.thud();
+        this.audio.broken();
+        continue;
+      }
+      const it = c.items.find((x) => x.id === ev.id);
+      if (!it) continue;
+      if (ev.type === 'shift') {
+        this.hud.notify(`${it.name} slid ${ev.side ?? (ev.aft ? (this.driving ? 'back' : 'aft') : 'forward')}`);
+        this.audio.thud();
+      } else if (ev.type === 'thump') this.audio.thud();
+      else {
+        this.hud.notify(`${it.name}: ruined`, true, 3);
+        this.audio.broken();
+      }
+    }
+    for (const it of c.items)
+      if (it.trait === 'live' && it.stress > 0.6 && !this.frightened.has(it.id)) {
+        this.frightened.add(it.id);
+        this.hud.notify(`${it.name}: frightened`, false, 3);
+      }
+  }
+
+  /** The end of a trip. An aeroplane goes in under smoke; a truck on its side raises the dust of whatever it was on (`dust`). */
+  private wreckage(x: number, y: number, z: number, water: boolean, dust?: number): void {
+    this.audio.crash();
+    this.audio.quiet();
+    this.hud.clearNotice();
+    this.hud.action('');
+    this.hud.coach('');
+    if (dust !== undefined && !water) for (let i = 0; i < 5; i++) this.dust.puff(x, y + i * 0.2, z, dust, 1.2 + i * 0.3, 1.1 + i * 0.1);
+    else for (let i = 0; i < 8; i++) this.dust.puff(x, y + i * 0.3, z, water ? 0xeaf4f8 : i % 2 ? 0x3c3a36 : 0x8a8375, 2.2 + i * 0.4, 1.4 + i * 0.15);
+  }
+
+  // ------------------------------------------------------------ by air
 
   private stepFlight(dt: number): void {
     const c = this.company;
@@ -483,23 +717,7 @@ export class FreightGame {
     const p = (this.plane = stepPlane(this.plane, inp, dt, this.env, HERON, tune, trim));
 
     // the hold feels what the floor does
-    for (const ev of stepHold(hold, c.items, { aLong: p.aLong, jolt: p.jolt, shake: p.shake, roll: p.roll }, dt)) {
-      const it = c.items.find((x) => x.id === ev.id);
-      if (!it) continue;
-      if (ev.type === 'shift') {
-        this.hud.notify(`${it.name} slid ${ev.aft ? 'aft' : 'forward'}`);
-        this.audio.thud();
-      } else if (ev.type === 'thump') this.audio.thud();
-      else {
-        this.hud.notify(`${it.name}: ruined`, true, 3);
-        this.audio.broken();
-      }
-    }
-    for (const it of c.items)
-      if (it.trait === 'live' && it.stress > 0.6 && !this.frightened.has(it.id)) {
-        this.frightened.add(it.id);
-        this.hud.notify(`${it.name}: frightened`, false, 3);
-      }
+    this.felt(stepHold(hold, c.items, { aLong: p.aLong, jolt: p.jolt, shake: p.shake, roll: p.roll }, dt));
 
     if (!p.onGround) {
       this.log.airTime += dt;
@@ -527,13 +745,7 @@ export class FreightGame {
     }
     if (ev?.type === 'crash') {
       this.crashT = 1.8;
-      this.audio.crash();
-      this.audio.quiet();
-      this.hud.clearNotice();
-      this.hud.action('');
-      this.hud.coach('');
-      const water = ev.why === 'water';
-      for (let i = 0; i < 8; i++) this.dust.puff(p.x, p.y - 0.5 + i * 0.3, p.z, water ? 0xeaf4f8 : i % 2 ? 0x3c3a36 : 0x8a8375, 2.2 + i * 0.4, 1.4 + i * 0.15);
+      this.wreckage(p.x, p.y - 0.5, p.z, ev.why === 'water');
       return;
     }
 
@@ -569,53 +781,11 @@ export class FreightGame {
     this.stopped = still ? this.stopped + dt : 0;
     const strip = stripAt(p.x, p.z, 3);
     if (this.stopped < 0.7) return this.hud.action('');
-    if (strip && this.log.airTime > 2) return this.delivered(strip);
+    if (strip && this.log.airTime > 2) return this.delivered(strip.id);
     const moved = Math.hypot(p.x - this.start.x, p.z - this.start.z) > 12;
     this.hud.action(!strip ? `Call a tow, ${money(TOW)}` : moved ? 'Back to the freight board' : '');
     // just off the edge of one: it can still be taxied on
     if (!strip && STRIPS.some((s) => stripDistance(s, p.x, p.z) < 60)) this.hud.notify('Off the strip: taxi back on', false, 0.5);
-  }
-
-  private contextAction(): void {
-    // Enter or Space on the title is the big button
-    if (this.mode === 'title' && $('pause').hidden && $('confirm').hidden) {
-      // (a focused button answers the key itself)
-      if (!(document.activeElement instanceof HTMLButtonElement)) $('btn-start').click();
-      return;
-    }
-    if (this.mode !== 'flight' || this.paused || this.plane.crashed || this.stopped < 0.7) return;
-    const p = this.plane;
-    if (stripAt(p.x, p.z, 3)) return this.enterBoard();
-    tow(this.company);
-    this.audio.denied();
-    this.enterBoard();
-  }
-
-  private delivered(strip: StripDef): void {
-    const c = this.company;
-    this.mode = 'paper';
-    this.hud.show(false);
-    this.audio.quiet();
-    const r = settle(c, this.log, strip.id);
-    if (r.delivered && !c.told.includes('first')) c.told.push('first');
-    settleHold(c.items);
-    this.sky = skyFor(c.legs);
-    this.save();
-    showReceipt(r, c);
-    if (r.grade) window.setTimeout(() => this.audio.stamp(), 330);
-    if (r.total > 0) window.setTimeout(() => this.audio.cash(), 760);
-  }
-
-  private wrecked(): void {
-    const c = this.company;
-    const why = this.plane.crashed ?? 'hard';
-    this.mode = 'paper';
-    this.hud.show(false);
-    const bill = wreck(c, why);
-    this.sky = skyFor(c.legs);
-    this.save();
-    showBill(bill, c);
-    window.setTimeout(() => this.audio.stamp(), 330);
   }
 
   /** The first legs are talked through, one thing at a time. */
@@ -642,6 +812,253 @@ export class FreightGame {
     this.hud.coach(say);
   }
 
+  // ------------------------------------------------------------ by road
+
+  /** What the driver's hands and feet are asking for. */
+  private pedals(dt: number): TruckInput {
+    const k = this.truck;
+    if (this.hired) {
+      const yard = this.target()?.yard;
+      return yard ? chauffeur(k, this.route, yard, this.limit, YARD_RADIUS - 8) : { steer: 0, throttle: 0, brake: 1, reverse: false };
+    }
+    const raw = this.input.read();
+    const lever = this.input.touchThrottle;
+    // the keys' and the stick's fore-and-aft, the same way up whatever the flying preference is
+    const fore = this.prefs.verticalMode === 'inverted' ? -raw.pitch : raw.pitch;
+    const stick = this.input.stickHeld;
+    // a thumb steering is not a foot on the pedal: only a firm pull back means anything
+    const forward = !stick && fore > 0.2;
+    const back = fore < (stick ? -0.6 : -0.2);
+    if (!back && Math.abs(k.speed) < 0.5) this.reverseArmed = true;
+    if (k.speed > 1.5) this.reverseArmed = false;
+    const reverse = back && this.reverseArmed;
+    const pressing = forward || (reverse && !stick);
+    this.gas = pressing ? Math.min(1, this.gas + dt * 2.2) : Math.max(0, this.gas - dt * 4);
+    this.foot = back && !reverse ? Math.min(1, this.foot + dt * 1.6) : Math.max(0, this.foot - dt * 5);
+    let throttle = this.gas;
+    let brake = this.foot;
+    if (lever !== null) {
+      const l = leverToPedals(lever);
+      throttle = Math.max(throttle, l.throttle);
+      brake = Math.max(brake, l.brake);
+    } else if (!pressing && !back && Math.abs(k.speed) < 0.6) brake = 1; // nothing asked of it and at rest: the handbrake holds it
+    return { steer: raw.roll, throttle, brake, reverse, ...this.qaDrive };
+  }
+
+  private stepDrive(dt: number): void {
+    const c = this.company;
+    const hold = holdOf(c);
+    this.legT += dt;
+
+    if (this.truck.wrecked) {
+      this.crashT -= dt;
+      if (this.crashT <= 0) this.wrecked();
+      return;
+    }
+
+    const tune = truckTuneOf(c);
+    const load = trimOf(hold, c.items, this.legT);
+    const wet = wetness(this.sky);
+    this.reroute(dt, load, wet, tune.grip);
+    const was = this.truck;
+    const k = (this.truck = stepTruck(was, this.pedals(dt), dt, this.truckEnv, FLATBED, tune, load));
+    const v = Math.abs(k.speed);
+    const under = this.ground.at(k.x, k.z).kind;
+
+    // the bed feels what the road does
+    this.felt(stepHold(hold, c.items, { aLong: k.aLong, aLat: k.aLat, jolt: k.jolt, shake: k.shake, roll: k.roll }, dt));
+
+    // the trip's record: time on the move, and the hardest braking on the way into a stop
+    if (v > 0.5) this.driveT += dt;
+    this.decel = damp(this.decel, Math.max(0, (Math.abs(was.speed) - v) / dt), 8, dt);
+    this.stopPeak = v > STOP_FROM ? 0 : Math.max(this.stopPeak, this.decel);
+    if (this.emptyOut && k.odo > 30) {
+      // an empty leg ends a run of loaded ones
+      c.streak = 0;
+      this.emptyOut = false;
+    }
+    if (k.shake > 0.35) c.wear += (k.shake - 0.35) * 3 * dt;
+    if (k.jolt > 0.9) c.wear += (k.jolt - 0.9) * 14;
+
+    const ev = k.event;
+    if (ev?.type === 'wreck') {
+      this.crashT = 1.8;
+      this.wreckage(k.x, k.y + 0.6, k.z, ev.why === 'water', ROAD_DUST[under]);
+      return;
+    }
+    if (ev?.type === 'land') {
+      this.audio.touchdown(clamp(ev.vs / 6, 0, 1));
+      this.throwUp(under, wet, 3, 1.5 + ev.vs * 0.3);
+    }
+    if (ev?.type === 'bump') {
+      c.wear += ev.speed * 5;
+      this.audio.touchdown(clamp(ev.speed / 8, 0, 1));
+      this.hud.notify('Into a tree', true, 1.6);
+    }
+    this.scrapeT -= dt;
+    if (ev?.type === 'scrape') {
+      c.wear += 8 * dt;
+      this.hud.notify('On the bridge rail', false, 0.6);
+      if (this.scrapeT <= 0) {
+        this.scrapeT = 0.3;
+        this.audio.thud();
+      }
+    }
+
+    // what the wheels throw up: dust off anything loose, smoke off a sealed road when they slide, spray in the wet
+    const churn = Math.max(v / 12, k.spin * 2, k.skid * 2);
+    if (churn > 0.3) {
+      this.dustClock -= dt * churn;
+      if (this.dustClock <= 0) {
+        this.dustClock = 0.15;
+        if (wet > 0.3 || under !== 'sealed' || k.skid > 0.4) this.throwUp(under, wet, 1, 1 + 0.6 * Math.max(k.spin, k.skid));
+      }
+    }
+
+    if (k.tip > 0.25) this.hud.notify('Going over', true, 0.4, 3);
+    else if (k.lean > LEAN_WARN && v > 3) this.hud.notify('Leaning: ease off', true, 0.4, 3);
+    else if (k.skid > 0.5 && v > 4) this.hud.notify('Sliding', false, 0.4);
+    this.stuckT = k.throttle > 0.5 && v < 0.5 && k.brake < 0.1 ? this.stuckT + dt : 0;
+    if (this.stuckT > 1.5) this.hud.notify('No grip: back up and take a run at it', false, 0.6);
+
+    this.audio.drive({ throttle: k.throttle, speed: v, rough: FOOTING[under].rough, skid: k.skid, spin: k.spin });
+    this.arriveByRoad(dt);
+    this.coachDrive();
+  }
+
+  /** The way to the destination by road, looked at a few times a second: for the map, the arrow, and the speed the bends ahead allow. */
+  private reroute(dt: number, load: { mass: number; long: number; lat: number }, wet: number, grip: number): void {
+    this.routeClock -= dt;
+    if (this.routeClock > 0) return;
+    this.routeClock = 0.2;
+    const k = this.truck;
+    const yard = this.target()?.yard;
+    this.route = yard ? this.roads.route(k, yard) : [];
+    this.way = stretches(this.roads, this.route);
+    this.limit = bendLimit(this.way, FLATBED, load, wet, grip);
+    if (!yard) return;
+    // follow the road, not the crow: aim for a point a little way along it
+    let aim: { x: number; z: number } = yard;
+    for (let i = 0; i < this.way.length; i++)
+      if (this.way[i].at >= 45) {
+        aim = this.route[i + 1];
+        break;
+      }
+    this.bearing = Math.atan2(-(aim.x - k.x), -(aim.z - k.z));
+  }
+
+  private throwUp(under: GroundKind, wet: number, n: number, size: number): void {
+    const k = this.truck;
+    const wind = windAt(this.sky, this.legT);
+    // spray is a low mist that falls straight back; dust hangs
+    const spray = wet > 0.3;
+    for (let i = 0; i < n; i++) this.dust.puff(k.x + Math.sin(k.yaw) * 2.6, k.y + 0.35, k.z + Math.cos(k.yaw) * 2.6, spray ? SPRAY : ROAD_DUST[under], spray ? size * 0.65 : size, spray ? 0.45 : 0.9, wind, spray ? 0.26 : 0.55);
+  }
+
+  /** A load that left the bed lies in the road where it fell. */
+  private spill(it: Item): void {
+    const k = this.truck;
+    const m = this.spilled[this.spills++ % this.spilled.length];
+    const { w, h, d } = TruckMesh.size(it);
+    const side = Math.abs(it.sway) > Math.abs(it.slide) ? Math.sign(it.sway) : 0;
+    // behind the tail, or beside the bed (forward is (-sin, -cos); right is (cos, -sin))
+    const back = side ? 1 : 5.4;
+    const x = k.x + Math.sin(k.yaw) * back + Math.cos(k.yaw) * side * 2.6;
+    const z = k.z + Math.cos(k.yaw) * back - Math.sin(k.yaw) * side * 2.6;
+    const y = this.ground.height(x, z);
+    m.scale.set(w, h, d);
+    m.position.set(x, y + h * 0.42, z);
+    m.rotation.set(0.24, k.yaw + 0.7, 0.16);
+    m.visible = true;
+    for (let i = 0; i < 3; i++) this.dust.puff(x, y + 0.3, z, ROAD_DUST.gravel, 1.2 + i * 0.4, 0.9);
+  }
+
+  /** Stopped: in a yard it is an arrival; anywhere else there is a decision to make. */
+  private arriveByRoad(dt: number): void {
+    const k = this.truck;
+    const still = Math.abs(k.speed) < 0.3 && (k.throttle < 0.1 || k.brake > 0.3);
+    this.stopped = still ? this.stopped + dt : 0;
+    if (this.stopped < 0.7) return this.hud.action('');
+    const yard = yardAt(k.x, k.z);
+    // (the yard it left is not somewhere to arrive at: that is just changing your mind)
+    if (yard && yard.id !== this.company.at) return this.delivered(yard.id);
+    if (yard) return this.hud.action(k.odo > 12 ? 'Back to the freight board' : '');
+    this.hud.action(this.stopped > TOW_AFTER ? `Call a tow, ${money(TOW)}` : '');
+    if (yardAt(k.x, k.z, 16)) this.hud.notify('Short of the yard: pull onto the gravel', false, 0.5);
+  }
+
+  /** The first drive is talked through, one thing at a time. */
+  private coachDrive(): void {
+    const c = this.company;
+    if (c.told.includes('drove')) return this.hud.coach('');
+    const k = this.truck;
+    const v = Math.abs(k.speed);
+    const t = this.target();
+    const left = t ? this.farTo(t) : Infinity;
+    let say = '';
+    if (k.odo < 4) say = this.input.isTouch ? 'Slide the lever up to pull away. The red end of it is the brakes.' : 'Hold W to pull away. S is the brakes.';
+    else if (!t) say = '';
+    else if (left < 150) say = v > 9 ? 'Slow down. Stop on the gravel yard under the orange light.' : 'Stop on the gravel yard under the orange light.';
+    else if (k.lean > 0.6 && v > 6) say = 'Slow for the bends. A loaded truck goes over before it slides.';
+    else if (k.odo < 240) say = `Follow the arrow along the road to ${t.name}.`;
+    else if (k.odo < 520) say = 'The red on the speed bar is too fast for the bends ahead.';
+    this.hud.coach(say);
+  }
+
+  // ------------------------------------------------------------ arrivals and wrecks
+
+  private contextAction(): void {
+    // Enter or Space on the title is the big button
+    if (this.mode === 'title' && $('pause').hidden && $('confirm').hidden) {
+      // (a focused button answers the key itself)
+      if (!(document.activeElement instanceof HTMLButtonElement)) $('btn-start').click();
+      return;
+    }
+    if (this.mode !== 'trip' || this.paused || this.down || this.stopped < 0.7) return;
+    const here = this.driving ? yardAt(this.truck.x, this.truck.z) : stripAt(this.plane.x, this.plane.z, 3);
+    if (here) return this.enterBoard();
+    if (this.driving && this.stopped <= TOW_AFTER) return;
+    tow(this.company);
+    this.audio.denied();
+    this.enterBoard();
+  }
+
+  /** What the freight still aboard needs next, where it can be had here. */
+  private onward(): string {
+    const c = this.company;
+    const o: Vehicle = c.vehicle === 'truck' ? 'heron' : 'truck';
+    const n = canSwitch(c) ? c.items.filter((it) => !serves(c.vehicle, it.to as PlaceId) && serves(o, it.to as PlaceId)).length : 0;
+    if (!n) return '';
+    return `${n} ${n === 1 ? 'load' : 'loads'} aboard ${n === 1 ? 'goes' : 'go'} on by ${o === 'truck' ? 'road' : 'air'}: bring the ${VEHICLE_NAME[o]} round at the freight board.`;
+  }
+
+  private delivered(at: PlaceId): void {
+    const c = this.company;
+    const told = this.driving ? 'drove' : 'first';
+    this.mode = 'paper';
+    this.hud.show(false);
+    this.audio.quiet();
+    const r = this.driving ? settleRoad(c, { driveTime: this.driveT, stop: this.stopPeak }, at) : settle(c, this.log, at);
+    if (r.delivered && !c.told.includes(told)) c.told.push(told);
+    settleHold(c.items);
+    this.sky = skyFor(c.legs);
+    this.save();
+    showReceipt(r, c, this.onward());
+    if (r.grade) window.setTimeout(() => this.audio.stamp(), 330);
+    if (r.total > 0) window.setTimeout(() => this.audio.cash(), 760);
+  }
+
+  private wrecked(): void {
+    const c = this.company;
+    this.mode = 'paper';
+    this.hud.show(false);
+    const bill = wreck(c, this.driving ? (this.truck.wrecked ?? 'rolled') : (this.plane.crashed ?? 'hard'), c.vehicle);
+    this.sky = skyFor(c.legs);
+    this.save();
+    showBill(bill, c);
+    window.setTimeout(() => this.audio.stamp(), 330);
+  }
+
   // ------------------------------------------------------------ every frame
 
   private frame = (now: number): void => {
@@ -649,53 +1066,82 @@ export class FreightGame {
     const dt = clamp((now - this.last) / 1000 || 0, 0, 0.05);
     this.last = now;
     this.t += dt;
-    if (this.mode === 'flight' && !this.paused) this.stepFlight(dt);
+    if (this.mode === 'trip' && !this.paused) this.stepTrip(dt);
     this.draw(this.paused ? 0 : dt);
   };
 
   private draw(dt: number): void {
     const { camera, renderer, scene, heightField: hf } = this.bundle;
-    const p = this.plane;
     const c = this.company;
-    const wind = windAt(this.sky, this.mode === 'flight' ? this.legT : this.t);
-    this.heron.sync(p, this.mode === 'flight' ? dt : dt * 0.35);
-    this.shadow.update(p.x, p.z, p.agl, p.yaw, hf);
+    const trip = this.mode === 'trip';
+    const wind = windAt(this.sky, trip ? this.legT : this.t);
+    const hold = holdOf(c);
+    const stops = trip ? this.stops() : NOWHERE;
+    if (this.driving) {
+      const k = this.truck;
+      this.rig.sync(k, hold, c.items, trip ? dt : 0);
+      this.rigShadow.update(k.x, k.z, 0, k.yaw, hf, k.y);
+    } else {
+      const p = this.plane;
+      this.heron.sync(p, trip ? dt : dt * 0.35);
+      this.shadow.update(p.x, p.z, p.agl, p.yaw, hf);
+    }
     this.dust.update(dt);
-    const wanted = this.mode === 'flight' ? this.wanted() : new Set<StripId>();
-    this.strips.update(this.t, wind, wanted, camera.position);
+    this.strips.update(this.t, wind, (this.driving ? NOWHERE : stops) as ReadonlySet<StripId>, camera.position);
+    this.yards.update(this.t, this.driving ? stops : NOWHERE, camera.position);
     updateProps(this.props, this.t);
     this.bundle.update(dt, this.t);
 
-    if (this.mode === 'flight') {
-      this.cam.update(camera, p, dt, (x, z) => hf.sample(x, z));
-      const hold = holdOf(c);
-      const trim = trimOf(hold, c.items, this.legT);
-      const t = this.target();
-      this.hud.update({ plane: p, stall: speeds(HERON, trim).stall, target: t, ...this.plate(t), wind, hold, items: c.items, trim, wanted, open: new Set(openStrips(standingOf(c))), lever: throttleToLever(p.throttle) }, dt);
+    const f = this.followed();
+    // (a road is not always where the land is: a bridge, a cutting)
+    const floor = this.driving ? (x: number, z: number): number => this.ground.height(x, z) : (x: number, z: number): number => hf.sample(x, z);
+    if (trip) {
+      this.cam.update(camera, f, dt, floor, this.driving ? { dist: 0.62 } : {});
+      this.hud.update(this.hudModel(wind, stops), dt);
     } else {
-      // standing at the strip: the view walks slowly round the aeroplane
-      this.cam.update(camera, p, dt, (x, z) => hf.sample(x, z), { orbit: { x: p.x, y: p.y + 0.6, z: p.z, r: 21, t: this.t, a0: -p.yaw + 2.5 } });
+      // standing at the place: the view walks slowly round the vehicle
+      this.cam.update(camera, f, dt, floor, { orbit: { x: f.x, y: f.y + 0.6, z: f.z, r: this.driving ? 15 : 21, t: this.t, a0: -f.yaw + 2.5 } });
     }
+    this.rain.update(dt, this.sky.rain, camera.position, wind);
     // the board covers the valley: draw it now and then, not sixty times a second
     this.frames++;
     if (this.mode !== 'board' || this.frames % 6 === 0) renderer.render(scene, camera);
   }
 
+  private hudModel(wind: Wind, stops: ReadonlySet<PlaceId>): HudModel {
+    const c = this.company;
+    const hold = holdOf(c);
+    const trim = trimOf(hold, c.items, this.legT);
+    const t = this.target();
+    const base = { target: t, ...this.plate(t), wind, hold, items: c.items, trim, wanted: stops, open: new Set(openPlaces(standingOf(c))) };
+    if (this.driving) {
+      const k = this.truck;
+      // the needle swings the way the truck leans; once the wheels are off the ground it stays over
+      const lean = k.tip > 0 ? Math.max(1, k.lean) * k.tipSide : k.lean * (k.aLat >= 0 ? 1 : -1);
+      const road = { speed: Math.abs(k.speed), limit: this.limit, grade: k.grade, lean, ground: groundWord(this.ground.at(k.x, k.z).kind, wetness(this.sky)) };
+      return { ...base, at: k, air: null, road, bearing: this.bearing, route: this.route, lever: this.input.touchThrottle ?? pedalsToLever(k.throttle, k.brake), band: ROAD_BAND, braking: k.brake > 0.02 };
+    }
+    const p = this.plane;
+    const air = { speed: p.speed, stall: speeds(HERON, trim).stall, stalling: !p.onGround && p.stall > 0.5, agl: p.agl, vs: p.vy, onGround: p.onGround };
+    return { ...base, at: p, air, road: null, bearing: t ? Math.atan2(-(t.x - p.x), -(t.z - p.z)) : 0, route: [], lever: throttleToLever(p.throttle), band: BRAKE_BAND, braking: p.throttle < BRAKE_AT };
+  }
+
   /** The second line of the destination plate. */
-  private plate(t: StripDef | null): { info: string; hurry: boolean } {
-    if (!t) return { info: 'Land at any strip', hurry: false };
+  private plate(t: PlaceDef | null): { info: string; hurry: boolean } {
+    if (!t) return { info: this.driving ? 'Stop in any yard' : 'Land at any strip', hurry: false };
     const p = this.plane;
     const c = this.company;
-    const d = Math.hypot(t.x - p.x, t.z - p.z);
-    const more = this.wanted().size - 1;
+    const d = this.farTo(t);
+    const more = this.stops().size - 1;
     const far = `${d >= 1000 ? `${(d / 1000).toFixed(1)} km` : `${Math.round(d / 10) * 10} m`}${more > 0 ? `, then ${more} more` : ''}`;
-    if (d < 800 && !p.onGround) {
+    if (this.driving && d < 120) return { info: 'Stop on the gravel yard', hurry: false };
+    if (!this.driving && d < 800 && !p.onGround && t.strip) {
       // close in: which way to put it down today
-      const a = arrival(t, meanWind(this.sky), p);
-      const way = compass(headingDeg(stripYaw(t, a.towardB)));
-      return { info: `Land heading ${way}${t.oneWay ? ', uphill' : ''}. ${SURFACE_WORD[t.surface]} ${t.length} m`, hurry: false };
+      const a = arrival(t.strip, meanWind(this.sky), p);
+      const way = compass(headingDeg(stripYaw(t.strip, a.towardB)));
+      return { info: `Land heading ${way}${t.strip.oneWay ? ', uphill' : ''}. ${SURFACE_WORD[t.strip.surface]} ${t.strip.length} m`, hurry: false };
     }
-    const rush = c.items.filter((it) => it.to === t.id && it.rush > 0 && it.condition >= RUINED).sort((a, b) => a.rush - a.age - (b.rush - b.age))[0];
+    const rush = c.items.filter((it) => nextStop(c.vehicle, c.at, it.to as PlaceId) === t.id && it.rush > 0 && it.condition >= RUINED).sort((a, b) => a.rush - a.age - (b.rush - b.age))[0];
     if (rush && rush.age < rush.rush) return { info: `${far}. Tip for ${clock(rush.rush - rush.age)}`, hurry: rush.rush - rush.age < 20 };
     return { info: far, hurry: false };
   }
@@ -704,10 +1150,24 @@ export class FreightGame {
 
   /** `?qa` in the address exposes the game as `window.__freight`; these drive it from a script. */
   qa = {
-    state: (): { mode: Mode; plane: PlaneState; company: Company; items: number; cells: number } => ({ mode: this.mode, plane: this.plane, company: this.company, items: this.company.items.length, cells: cells(holdOf(this.company)) }),
-    /** Hold the controls (null lets go). */
+    state: (): { mode: Mode; vehicle: Vehicle; plane: PlaneState; truck: TruckState; company: Company; items: number; cells: number } => ({ mode: this.mode, vehicle: this.company.vehicle, plane: this.plane, truck: this.truck, company: this.company, items: this.company.items.length, cells: cells(holdOf(this.company)) }),
+    /** Hold the aeroplane's controls (null lets go). */
     fly: (inp: Partial<PlaneInput> | null): void => {
       this.qaInput = inp;
+    },
+    /** Hold the truck's controls (null lets go). */
+    drive: (inp: Partial<TruckInput> | null): void => {
+      this.qaDrive = inp;
+    },
+    /** Hand the wheel to a driver who follows the road to the place on the plate and stops in its yard. */
+    hire: (on: boolean): void => {
+      this.hired = on;
+    },
+    /** Stand the truck somewhere, facing a heading. */
+    put: (x: number, z: number, yaw: number): void => {
+      this.truck = parkedTruck(x, z, yaw, this.ground.height(x, z));
+      this.routeClock = 0;
+      this.cam.reset();
     },
     /** Put the aeroplane in the air on the way in to a strip: `out` metres short of it, `up` metres above it. */
     approach: (id: StripId, out: number, up: number): void => {
@@ -723,9 +1183,9 @@ export class FreightGame {
       this.log.airTime = Math.max(this.log.airTime, 30);
       this.cam.reset();
     },
-    /** Run the leg forward without waiting for the clock. */
+    /** Run the trip forward without waiting for the clock. */
     step: (seconds: number): void => {
-      for (let i = 0; i < seconds * 60 && this.mode === 'flight'; i++) this.stepFlight(1 / 60);
+      for (let i = 0; i < seconds * 60 && this.mode === 'trip'; i++) this.stepTrip(1 / 60);
     },
   };
 }

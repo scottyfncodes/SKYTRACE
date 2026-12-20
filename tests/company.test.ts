@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../src/freight/cargo';
-import { SAVE_KEY, STANDING, START_CASH, UPGRADES, buy, holdOf, loadCompany, newCompany, nextUpgrade, opensAt, saveCompany, standingOf, standingTitle, toNextStanding, tuneOf } from '../src/freight/company';
+import { SAVE_KEY, STANDING, START_CASH, UPGRADES, buy, canSwitch, holdOf, loadCompany, newCompany, nextUpgrade, opensAt, pickUp, saveCompany, setDown, shedAt, standingOf, standingTitle, switchVehicle, toNextStanding, truckTuneOf, tuneOf } from '../src/freight/company';
 import { makeItem, TRADE } from '../src/freight/jobs';
 import { STOCK } from '../src/vehicle/plane';
+import { STOCK as STOCK_TRUCK } from '../src/vehicle/truck';
+
+const crate = (to: 'quarry' | 'sands' | 'village' = 'quarry'): Item => makeItem(TRADE.airfield[0], 'airfield', to);
 
 function memory(initial?: string): { getItem(k: string): string | null; setItem(k: string, v: string): void; data: Map<string, string> } {
   const data = new Map<string, string>();
@@ -15,8 +18,12 @@ describe('a new outfit', () => {
     const c = newCompany();
     expect(c.cash).toBe(START_CASH);
     expect(c.at).toBe('airfield');
+    expect(c.vehicle).toBe('heron');
     expect(tuneOf(c)).toEqual(STOCK);
     expect(holdOf(c)).toEqual({ rows: 3, cols: 2, rated: 400, straps: 1 });
+    // and a stock flatbed in the yard: an open bed, two abreast and four deep, with three straps
+    expect(truckTuneOf(c)).toEqual(STOCK_TRUCK);
+    expect(holdOf(c, 'truck')).toEqual({ rows: 4, cols: 2, rated: 2400, straps: 3, open: true, sides: false, grip: 3.2 });
     expect(standingOf(c)).toBe(1);
     expect(standingTitle(1)).toBe('New in the valley');
   });
@@ -32,8 +39,8 @@ describe('standing', () => {
     expect(toNextStanding({ standingPts: 999 })).toBe(0);
   });
 
-  it('opens the sawmill, then the shoulder, and the touchier freight', () => {
-    expect(opensAt(2)).toEqual(['Keld Sawmill', 'Fragile and heavy freight']);
+  it('opens the sawmill and the mine, then the shoulder, and the touchier freight', () => {
+    expect(opensAt(2)).toEqual(['Keld Sawmill', 'Blackwater Mine', 'Fragile and heavy freight']);
     expect(opensAt(3)).toEqual(['Kell Shoulder', 'Livestock']);
     expect(opensAt(4)).toEqual([]);
   });
@@ -57,15 +64,92 @@ describe('the workshop', () => {
 
   it('makes a real difference to the aeroplane', () => {
     const c = newCompany();
-    c.upgrades = { engine: 2, gear: 2, hold: 0 };
+    c.upgrades = { ...c.upgrades, engine: 2, gear: 2 };
     const t = tuneOf(c);
     expect(t.thrust).toBeGreaterThan(1.2);
     expect(t.soft).toBeLessThan(0.5);
     expect(t.gear).toBeGreaterThan(1.3);
   });
 
+  it('makes a real difference to the flatbed', () => {
+    const c = newCompany();
+    c.upgrades = { ...c.upgrades, motor: 2, running: 2, bed: 2 };
+    const t = truckTuneOf(c);
+    expect(t.power).toBeGreaterThan(1.3);
+    expect(t.grip).toBeGreaterThan(1.1);
+    expect(t.brake).toBeGreaterThan(1.3);
+    expect(holdOf(c, 'truck')).toMatchObject({ straps: 8, sides: true });
+    // mud tyres come before air brakes
+    c.upgrades.running = 1;
+    expect(truckTuneOf(c)).toMatchObject({ grip: t.grip, brake: 1 });
+  });
+
+  it('keeps each vehicle its own tracks', () => {
+    expect(UPGRADES.filter((u) => u.on === 'heron').map((u) => u.id)).toEqual(['engine', 'gear', 'hold']);
+    expect(UPGRADES.filter((u) => u.on === 'truck').map((u) => u.id)).toEqual(['motor', 'running', 'bed']);
+  });
+
   it('prices every step above the one before', () => {
     for (const u of UPGRADES) for (let i = 1; i < u.levels.length; i++) expect(u.levels[i].cost).toBeGreaterThan(u.levels[i - 1].cost);
+  });
+});
+
+describe('two vehicles', () => {
+  it('can be changed over only where there is a strip and a yard', () => {
+    const c = newCompany();
+    expect(canSwitch(c)).toBe(true);
+    for (const at of ['sands', 'kell', 'village', 'mine'] as const) {
+      c.at = at;
+      expect(canSwitch(c), at).toBe(false);
+      const was = c.vehicle;
+      expect(switchVehicle(c)).toBe(0);
+      expect(c.vehicle).toBe(was);
+    }
+  });
+
+  it('moves the freight across, and ties down what the other has straps for', () => {
+    const c = newCompany();
+    const hold = holdOf(c);
+    for (let i = 0; i < 4; i++) c.items.push({ ...crate(), cell: i, strapped: i === 0 });
+    expect(hold.straps).toBe(1);
+    expect(switchVehicle(c)).toBe(0);
+    expect(c.vehicle).toBe('truck');
+    expect(c.items).toHaveLength(4);
+    expect(new Set(c.items.map((i) => i.cell)).size).toBe(4);
+    expect(c.items.filter((i) => i.strapped)).toHaveLength(3);
+    expect(shedAt(c)).toEqual([]);
+  });
+
+  it('leaves in the shed what the aeroplane has no room for, to come back for', () => {
+    const c = newCompany();
+    c.vehicle = 'truck';
+    for (let i = 0; i < 8; i++) c.items.push({ ...crate(), cell: i });
+    expect(switchVehicle(c)).toBe(2);
+    expect(c.vehicle).toBe('heron');
+    expect(c.items).toHaveLength(6);
+    expect(shedAt(c)).toHaveLength(2);
+    expect(shedAt(c).every((i) => i.cell === -1 && !i.strapped)).toBe(true);
+    // the shed is the airfield's: nothing waits at the quarry
+    c.at = 'quarry';
+    expect(shedAt(c)).toEqual([]);
+  });
+
+  it('sets a load down and picks it up again, room permitting', () => {
+    const c = newCompany();
+    const a = { ...crate('village'), cell: 2 };
+    c.items = [a];
+    expect(setDown(c, a.id)).toBe(true);
+    expect(setDown(c, a.id)).toBe(false);
+    expect(c.items).toEqual([]);
+    expect(shedAt(c)).toEqual([a]);
+    for (let i = 0; i < 6; i++) c.items.push({ ...crate(), cell: i });
+    expect(pickUp(c, a.id)).toBe(false);
+    expect(shedAt(c)).toHaveLength(1);
+    c.items.pop();
+    expect(pickUp(c, a.id)).toBe(true);
+    expect(shedAt(c)).toEqual([]);
+    expect(c.items).toContain(a);
+    expect(a.cell).toBeGreaterThanOrEqual(0);
   });
 });
 
@@ -83,6 +167,10 @@ describe('the save', () => {
     c.told = ['first'];
     const it0: Item = { ...makeItem(TRADE.quarry[0], 'quarry', 'airfield'), cell: 2, strapped: true, condition: 0.8 };
     c.items = [it0];
+    c.vehicle = 'truck';
+    c.upgrades.bed = 1;
+    c.shed = { quarry: [{ ...makeItem(TRADE.quarry[1], 'quarry', 'airfield') }] };
+    c.losses = [{ label: 'Core samples', amount: -98 }];
     const s = memory();
     saveCompany(c, s);
     expect(loadCompany(s)).toEqual(c);
@@ -99,13 +187,43 @@ describe('the save', () => {
     const c = loadCompany(memory(JSON.stringify(bad)));
     expect(c.cash).toBe(START_CASH);
     expect(c.standingPts).toBe(0);
-    expect(c.upgrades).toEqual({ engine: 2, gear: 0, hold: 0 });
+    expect(c.upgrades).toEqual({ engine: 2, gear: 0, hold: 0, motor: 0, running: 0, bed: 0 });
     expect(c.at).toBe('airfield');
     expect(c.legs).toBe(3);
     expect(c.items.map((i) => i.name)).toEqual(['A']);
     expect(c.told).toEqual(['first']);
     // and new loads never take the id of one already aboard
     expect(makeItem(TRADE.quarry[0], 'quarry', 'airfield').id).toBeGreaterThan(41);
+  });
+
+  it('reads an outfit saved before there was a truck: it has the aeroplane, and what it had aboard', () => {
+    const old = { cash: 640, standingPts: 5, upgrades: { engine: 1, gear: 0, hold: 1 }, at: 'quarry', visits: { airfield: 3, quarry: 2 }, legs: 6, items: [{ id: 9, name: 'Core samples', trait: 'rigid', mass: 200, to: 'airfield', from: 'quarry', pay: 195, rush: 0, age: 0, cell: 3, strapped: true, condition: 1, slide: 0, slideV: 0, slosh: 0, sloshV: 0, stress: 0 }] };
+    const c = loadCompany(memory(JSON.stringify(old)));
+    expect(c.vehicle).toBe('heron');
+    expect(c.cash).toBe(640);
+    expect(c.upgrades).toEqual({ engine: 1, gear: 0, hold: 1, motor: 0, running: 0, bed: 0 });
+    expect(c.visits).toMatchObject({ airfield: 3, quarry: 2, village: 0, mine: 0 });
+    expect(c.items).toHaveLength(1);
+    expect(c.items[0]).toMatchObject({ name: 'Core samples', cell: 3, sway: 0, swayV: 0 });
+    expect(c.shed).toEqual({});
+    expect(c.losses).toEqual([]);
+  });
+
+  it('never parks a vehicle where it cannot be', () => {
+    expect(loadCompany(memory(JSON.stringify({ at: 'mine', vehicle: 'heron' }))).vehicle).toBe('truck');
+    expect(loadCompany(memory(JSON.stringify({ at: 'sands', vehicle: 'truck' }))).vehicle).toBe('heron');
+    expect(loadCompany(memory(JSON.stringify({ at: 'quarry', vehicle: 'truck' }))).vehicle).toBe('truck');
+  });
+
+  it('keeps what waits in the sheds, and throws out what could never have been there', () => {
+    const saved = { at: 'airfield', shed: { quarry: [{ id: 70, name: 'Dressed stone', mass: 1100, to: 'village', cell: 5, strapped: true }, { name: 'Ghost', mass: 5, to: 'nowhere' }], atlantis: [{ name: 'A', mass: 5, to: 'quarry' }], sands: 'fish' }, losses: [{ label: 'Eggs', amount: -40 }, { label: 7 }, null] };
+    const c = loadCompany(memory(JSON.stringify(saved)));
+    expect(Object.keys(c.shed)).toEqual(['quarry']);
+    expect(c.shed.quarry).toHaveLength(1);
+    expect(c.shed.quarry![0]).toMatchObject({ name: 'Dressed stone', cell: -1, strapped: false });
+    expect(c.losses).toEqual([{ label: 'Eggs', amount: -40 }]);
+    // and new loads never take the id of one waiting in a shed
+    expect(makeItem(TRADE.quarry[0], 'quarry', 'airfield').id).toBeGreaterThan(70);
   });
 
   it('survives storage that will not store', () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { STRIP_APRON, STRIP_CUT, forestAt, getHeightField, heightAt } from '../src/world/terrain';
-import { FLATS, HOME, PEAK, ROADS, STRIPS, STRIP_BY_ID, WORLD_HALF, depotPoint, keepClear, onStrip, stripAt, stripCoords, stripDistance, stripNamed, stripPoint, stripYaw } from '../src/world/worldData';
+import { FLATS, HOME, PEAK, PLACE_BY_ID, ROADS, STRIPS, STRIP_BY_ID, WORLD_HALF, depotPoint, keepClear, onStrip, stripAt, stripCoords, stripDistance, stripNamed, stripPoint, stripYaw } from '../src/world/worldData';
 import { polylineDist } from '../src/core/math';
 import { HERON } from '../src/vehicle/plane';
 import { trees } from './helpers/pilot';
@@ -17,12 +17,33 @@ describe('terrain', () => {
     expect(heightAt(450, 520)).toBeLessThan(0);
   });
 
-  it('stands Keld Forest all round the sawmill strip: short, with trees at both ends, as its note says', () => {
+  it('stands Keld Forest round the sawmill strip: short, with trees at both ends, as its note says, and open only where the yard and the track are', () => {
     const s = STRIP_BY_ID.sawmill;
     expect(forestAt(s.x, s.z)).toBe(0);
-    for (const [along, across] of [[s.length / 2 + STRIP_CUT + 50, 0], [-s.length / 2 - STRIP_CUT - 50, 0], [0, 70], [0, -70]]) {
+    for (const [along, across] of [[s.length / 2 + STRIP_CUT + 50, 0], [-s.length / 2 - STRIP_CUT - 50, 0], [0, -70]]) {
       const p = stripPoint(s, along, across);
       expect(forestAt(p.x, p.z), `${along},${across}`).toBeGreaterThan(0.4);
+    }
+    // the yard side is felled for the yard and the forest track out of it
+    const yard = PLACE_BY_ID.sawmill.yard!;
+    expect(forestAt(yard.x, yard.z)).toBe(0);
+    expect(stripCoords(s, yard.x, yard.z).across).toBeGreaterThan(s.width / 2 + 10);
+  });
+
+  it('fells the rise west of the sands, where the usual lane would leave trees in the way of a fair approach', () => {
+    const s = STRIP_BY_ID.sands;
+    const forest = trees();
+    // every tree in the lane sits under a one-in-ten approach to a point just past the threshold
+    for (const end of [-1, 1]) {
+      for (let d = 20; d <= 320; d += 4) {
+        for (const across of [-12, -6, 0, 6, 12]) {
+          const p = stripPoint(s, end * (s.length / 2 + d), across);
+          const top = forest.heightAt(p.x, p.z);
+          if (top <= 0) continue;
+          const threshold = s.alt + s.slope * end * (s.length / 2 - 22);
+          expect(hf.sample(p.x, p.z) + top, `end ${end}, ${d} m out`).toBeLessThan(threshold + (d + 22) * 0.1);
+        }
+      }
     }
   });
 

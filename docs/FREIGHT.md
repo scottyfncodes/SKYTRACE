@@ -2,7 +2,7 @@
 
 The direction for turning SkyTrace into a freight game, and the record of what has been built.
 
-**Status: Phase 1, First Freight, is built and live.** The Heron flies freight between five strips on the Varrow Basin map. Phase 2, the flatbed, is next.
+**Status: Phases 1 and 2 are built and live.** The Heron flies freight between five strips on the Varrow Basin map, and the six-wheel flatbed carries the same freight over four roads to seven places, in the dry and in the rain. Phase 3, the beaching landing craft, is next.
 
 **Decided**
 
@@ -158,8 +158,8 @@ Each phase is one or two merged pull requests and leaves a playable build on the
 | Phase | What ships | The question it answers |
 | --- | --- | --- |
 | **1. First Freight** (built) | The Heron on the current map. Player-flown takeoff and landing, weight and balance, a gentle stall, wind that matters, five strips of rising difficulty, four cargo traits, loading, receipts, cash, back-hauls. Fire, rescue, the helicopter and the hoist are deleted. | Is flying a loaded plane into a short strip fun on a phone? |
-| **2. Trucks** | The flatbed on the existing roads. Surfaces, grades, rain and mud, rollover. Jobs that go plane then truck. The working day and the ledger. | Does the same cargo feel like a different problem on wheels? |
-| **3. Boats** | The landing craft on the existing river and lake. Current, river level, draught, chop. Three-vehicle jobs. The waybill interface. | Is choosing the vehicle a decision worth making? |
+| **2. Trucks** (built) | The flatbed on the existing roads. Surfaces, grades, rain and mud, rollover. Jobs that go plane then truck. | Does the same cargo feel like a different problem on wheels? |
+| **3. Boats** | The landing craft on the existing river and lake. Current, river level, draught, chop. Three-vehicle jobs. The working day and the dusk ledger, moved here from Phase 2. | Is choosing the vehicle a decision worth making? |
 | **4. The Country** | The 8 km map in four districts. Moving weather fronts, rising and sinking air on the ridges, rated strips and roads. The Pelican, with drops and snatches. | Do terrain and weather carry the difficulty on their own? |
 | **5. The Network** | Proven routes run by hired crews. Build projects that change the map. The Albatross carrying a truck. A second truck and a second boat. Seasons. | Do you want one more day? |
 
@@ -171,13 +171,28 @@ What shipped matches the row above, with these differences worth knowing before 
 - **Arrived early.** The waybill interface (freight board, load sheet, stamped receipts, wreck reports) was planned for Phase 3 and is in now. So are rising air on the windward side of high ground and sink in its lee, planned for Phase 4, and standing with the valley, which gates the two hardest strips.
 - **The strips.** Varrow Airfield (sealed, 240 m), Harrow Quarry (gravel, 210 m), Varrow Sands (soft sand, 190 m), Keld Sawmill (grass, 150 m, trees at both ends), Kell Shoulder (grass, 130 m, one way in, on the mountain).
 - **The cargo model is vehicle-agnostic.** The hold reports what it felt (jolts, shake, acceleration along and across the floor) and the cargo decides what that cost. The truck and the boat feed the same numbers.
-- **Not yet.** The working day, the dusk ledger and the moving weather front are still Phase 2 and Phase 4 work. Weather today is a wind for each leg, with gusts, that builds as you fly more legs.
+- **Not yet.** The working day, the dusk ledger and the moving weather front were left for later phases. Weather today is a wind for each leg, with gusts, that builds as you fly more legs.
 - **How it is checked.** A scripted pilot in the test suite flies from the airfield to every other strip and back, empty and with 300 kg, and flies a dozen legs of rising wind. It has to land on the strip without wrecking the aeroplane. Kell Shoulder with a strong tailwind is left out on purpose: it is the hardest strip on its worst day.
+
+### Phase 2 as built
+
+The six-wheel flatbed, on the roads that were already on the map, carrying the same freight as the aeroplane.
+
+- **The roads were rebuilt, not reused.** The old roads were lines painted on the hills. A truck needs a road with a grade, so each one is now engineered from its line: a profile cut and filled to a design grade (12% on the Valley and Gorge Roads, 10% on the Haul Road, 16% on the Forest Track), the land graded to meet it, and a bridge carrying the Valley Road level over the river. Trees are felled along them. Four roads, 3.7 km in all; the longest run, airfield to mine, is 2.5 km.
+- **Two new places.** Varrow Village and Blackwater Mine have a yard and no strip. Varrow Sands and Kell Shoulder have a strip and no road. The airfield, the quarry and the sawmill have both, and those three are where freight changes vehicle.
+- **The truck.** Drive on the rear four wheels, grip by surface and by how much weight is over the driven axles, engine pull against the grade, weight thrown forward under brakes. It goes over when the sideways force on the centre of the truck and its load passes outside the wheels; a load raises that centre, and a load to one side moves it before the corner starts. Under about a tonne and a half it will slide before it rolls on level ground, which is deliberate: an empty truck should be forgiving.
+- **The open bed.** The cargo model did not change, only what holds the freight in. A hold has walls; a bed has a headboard, straps, and later drop sides. A loose load that reaches the tail or the edge is gone, and is charged on the next receipt.
+- **Rain.** Wet spells of a few legs. Every surface loses about a third of its grip, dirt becomes mud and bogs a heavy truck, the sky closes in, and a wet strip is longer to stop on. The board surveys the road before you leave: the stopping distance, the worst ground, the steepest pitch, the tightest bend at the speed it can be taken with this load today, and a plain warning when the truck will not climb it.
+- **Plane then truck.** A load for a place the vehicle cannot reach is carried to the nearest place it can change over, set down there, and picked up by the other. Pay and hurry times account for both legs. Anything over 300 kg is priced and offered as truck freight.
+- **The interface.** One lever serves both vehicles: power above the mark, brakes below it, with more of its travel given to the brakes on the road. The road HUD shows speed against what the bends ahead allow, the hill, the lean as a share of what puts it over, and the bed.
+- **Not built: the working day and the ledger.** They were in this phase's row and are not in this build. The day needs a reason to end, and the right reason is the network: several vehicles' worth of work to plan against the light. With two vehicles and one driver it would have been a timer. It moves to Phase 3, where three-vehicle jobs give it something to ration.
+- **Known limits.** Buildings and props do not stop the truck; only trees, the bridge rails, water and the edge of the map do. The hired driver exists for tests and for the future network and cannot be hired in play.
+- **How it is checked.** A driver in the test suite, using the same road survey the board uses, takes the truck over nine legs covering every road, empty and with two tonnes, dry and in full rain. It has to arrive without wrecking, tipping or losing anything. Separate tests cover the climb (what stalls for want of grip and what for want of pull), the rollover threshold, loads leaving an open bed, and the relay.
 
 ## 9. Risks
 
 - **Landing a plane on a touchscreen.** Phase 1 has a landing assist (on by default, in Settings), a ground shadow and a beam on the threshold. It has been flown by script and in a desktop browser with touch emulation; it still needs hands on real phones to tune.
-- **The truck.** It is new work: suspension, rollover and a load on the bed. The old trail bike was removed in Phase 1 and was never a starting point for it.
+- **Driving on a touchscreen.** The flatbed has been driven by script, by keyboard and with touch emulation in a desktop browser. Like the landing, the stick and the lever need hands on real phones to tune.
 - **The 8 km map on a phone.** The terrain is one mesh today and will need to be drawn in chunks with less detail far away.
 - **Scope.** Three vehicle classes is three games' worth of handling. The roadmap ships one vehicle per class before any class gets a second.
 

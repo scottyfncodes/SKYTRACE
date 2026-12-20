@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { clamp, fbm, rng } from '../core/math';
 import { canyonDist, forestAt, getHeightField, TERRAIN_SEGMENTS, type HeightField } from './terrain';
 import { tintFarmland } from './countryside';
-import { CANYON, ROADS, STRIPS, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, stripDistance, type Pt, type Surface } from './worldData';
+import { CANYON, STRIPS, WATER_LEVEL, WORLD_HALF, WORLD_SIZE, stripDistance, type Pt, type Surface } from './worldData';
 
 export const PALETTE = {
   skyTop: 0x3f8fdc,
@@ -21,8 +21,8 @@ export interface SceneBundle {
   heightField: HeightField;
   clouds: THREE.Group;
   update(dt: number, t: number): void;
-  /** 1: a clear day; lower closes the haze in. */
-  setVisibility(v: number): void;
+  /** 1: a clear day; lower closes the haze in. `overcast` 0..1 greys the sky over and takes the sun off the ground, as rain does. */
+  setVisibility(v: number, overcast?: number): void;
 }
 
 export function createScene(canvas: HTMLCanvasElement): SceneBundle {
@@ -71,7 +71,6 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
   scene.add(terrain);
   scene.add(buildSkirt(heightField));
   scene.add(buildWater());
-  scene.add(buildRoads(heightField));
   const clouds = buildClouds();
   scene.add(clouds);
 
@@ -83,13 +82,24 @@ export function createScene(canvas: HTMLCanvasElement): SceneBundle {
     sky.position.copy(camera.position);
   };
   const clearSky = new THREE.Color(PALETTE.skyHorizon);
+  const clearTop = new THREE.Color(PALETTE.skyTop);
+  const clearFog = new THREE.Color(PALETTE.fog);
+  const sunGlow = new THREE.Color(0xfff2d0);
   const murk = new THREE.Color(0xb9c4cc);
-  const setVisibility = (v: number): void => {
+  // a rain sky: slate overhead, a paler grey where it meets the hills
+  const slate = new THREE.Color(0x77838c);
+  const drizzle = new THREE.Color(0xa3adb4);
+  const setVisibility = (v: number, overcast = 0): void => {
     const k = Math.max(0, Math.min(1, v));
+    const o = Math.max(0, Math.min(1, overcast));
     fog.near = 90 + 610 * k;
     fog.far = 520 + 2080 * k;
-    fog.color.copy(murk).lerp(new THREE.Color(PALETTE.fog), k);
-    skyMat.uniforms.horizon.value.copy(murk).lerp(clearSky, k);
+    fog.color.copy(murk).lerp(clearFog, k).lerp(drizzle, o);
+    skyMat.uniforms.horizon.value.copy(murk).lerp(clearSky, k).lerp(drizzle, o);
+    skyMat.uniforms.top.value.copy(clearTop).lerp(slate, o);
+    skyMat.uniforms.sunColor.value.copy(sunGlow).multiplyScalar(1 - o);
+    sun.intensity = 1.65 * (1 - 0.5 * o);
+    hemi.intensity = 1.15 * (1 - 0.1 * o);
   };
 
   return { renderer, scene, camera, terrain, heightField, clouds, update, setVisibility };
@@ -223,7 +233,7 @@ function buildWater(): THREE.Mesh {
   return m;
 }
 
-/** A strip of ground laid along a line and draped over the terrain (roads, landing strips). */
+/** A strip of ground laid along a line and draped over the terrain (landing strips and their paint). */
 export function ribbon(pts: readonly Pt[], width: number, hf: HeightField, lift: number, color: number, opacity = 1): THREE.Mesh {
   // subdivide the polyline so the ribbon drapes over terrain
   const samples: [number, number][] = [];
@@ -263,16 +273,6 @@ export function ribbon(pts: readonly Pt[], width: number, hf: HeightField, lift:
   geo.computeVertexNormals();
   const mat = new THREE.MeshLambertMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
   return new THREE.Mesh(geo, mat);
-}
-
-function buildRoads(hf: HeightField): THREE.Group {
-  const g = new THREE.Group();
-  for (const r of ROADS) {
-    const color = r.kind === 'road' ? 0xa28c66 : r.kind === 'haul' ? 0x8f9a66 : 0x857c5a;
-    const opacity = r.kind === 'road' ? 1 : r.kind === 'haul' ? 0.85 : 0.7;
-    g.add(ribbon(r.pts, r.width, hf, 0.45, color, opacity));
-  }
-  return g;
 }
 
 function cloudTexture(): THREE.CanvasTexture {

@@ -1,14 +1,15 @@
 /**
  * The paperwork: what an arrival was worth. A receipt for a delivery (each
- * load by its condition, the tip for the hurried ones, the bonus for a
- * landing nobody felt and for a run of loaded legs, less fuel and repairs),
- * and the bill for a wreck. Pure, tested.
+ * load by its condition, the tip for the hurried ones, the bonus for an
+ * arrival nobody felt and for a run of loaded legs, less fuel, repairs and
+ * whatever fell off on the way), and the bill for a wreck. Pure, tested.
  */
 import { RUINED, type Item } from './cargo';
 import { opensAt, standingOf, type Company } from './company';
-import { rushTip } from './jobs';
+import { rushTip, type Vehicle } from './jobs';
 import type { CrashWhy } from '../vehicle/plane';
-import { STRIP_BY_ID, type StripId } from '../world/worldData';
+import type { WreckWhy } from '../vehicle/truck';
+import { PLACE_BY_ID, type PlaceId } from '../world/worldData';
 
 export type Grade = 'greaser' | 'smooth' | 'firm' | 'hard';
 export const GRADE: Record<Grade, { stamp: string; line: string }> = {
@@ -17,6 +18,20 @@ export const GRADE: Record<Grade, { stamp: string; line: string }> = {
   firm: { stamp: 'FIRM', line: 'They knew they had landed' },
   hard: { stamp: 'HARD', line: 'The legs will remember it' },
 };
+
+/** The same four grades, in a driver's words: how the truck was brought to a stop. */
+export const GRADE_ROAD: Record<Grade, { stamp: string; line: string }> = {
+  greaser: { stamp: 'EASED IN', line: 'Rolled to the mark' },
+  smooth: { stamp: 'TIDY', line: 'Nothing moved' },
+  firm: { stamp: 'SHARP', line: 'The load leaned on its ropes' },
+  hard: { stamp: 'STOOD ON IT', line: 'Everything went forward' },
+};
+export const gradeWords = (vehicle: Vehicle, g: Grade): { stamp: string; line: string } => (vehicle === 'truck' ? GRADE_ROAD[g] : GRADE[g]);
+
+/** Grade a stop by the hardest braking on the way into it (m/s²). */
+export function stopGradeOf(decel: number): Grade {
+  return decel < 2.2 ? 'greaser' : decel < 3.6 ? 'smooth' : decel < 5 ? 'firm' : 'hard';
+}
 
 /** Grade an arrival by how fast it met the ground (m/s) and how far sideways it was going. */
 export function gradeOf(vs: number, side: number): Grade {
@@ -38,8 +53,15 @@ export interface Line {
   amount: number;
 }
 
+/** A drive: seconds the wheels were turning, and the hardest braking on the way into the stop (m/s²; null: it never went anywhere). */
+export interface RoadLog {
+  driveTime: number;
+  stop: number | null;
+}
+
 export interface Receipt {
-  strip: StripId;
+  place: PlaceId;
+  vehicle: Vehicle;
   grade: Grade | null;
   bounces: number;
   lines: Line[];
@@ -53,8 +75,9 @@ export interface Receipt {
   opened: string[];
 }
 
-/** Fuel: dollars a second in the air. */
+/** Fuel: dollars a second in the air, and a second on the road. */
 export const FUEL = 0.3;
+export const ROAD_FUEL = 0.12;
 /** A landing nobody felt: a share of the freight on top. */
 export const GREASER_BONUS = 0.1;
 /** Each loaded leg in a row after the first adds this much, up to `CHAIN_MAX` links. */
@@ -67,15 +90,34 @@ export const worth = (it: Pick<Item, 'pay' | 'condition'>): number => (it.condit
 
 const conditionNote = (c: number): string => (c < RUINED ? 'Ruined' : c >= 0.995 ? 'Perfect' : `${Math.round(c * 100)}% intact`);
 
+/** What the arrival itself was: its grade, what the trip burned, and whether it counts as flown. */
+interface Arrival {
+  vehicle: Vehicle;
+  grade: Grade | null;
+  bounces: number;
+  fuel: number;
+  /** Long enough a trip for a perfect arrival to go on the record. */
+  counted: boolean;
+}
+
 /**
- * Settle an arrival at a strip: hand over what was for here, pay for the
- * fuel and the wear. Updates the company; returns the receipt.
+ * Settle an arrival by air at a strip: hand over what was for here, pay for
+ * the fuel and the wear. Updates the company; returns the receipt.
  */
-export function settle(c: Company, log: FlightLog, at: StripId): Receipt {
+export function settle(c: Company, log: FlightLog, at: PlaceId): Receipt {
+  return handOver(c, at, { vehicle: 'heron', grade: log.worst ? gradeOf(log.worst.vs, log.worst.side) : null, bounces: log.bounces, fuel: Math.round(log.airTime * FUEL), counted: log.airTime > 5 });
+}
+
+/** Settle an arrival by road at a yard. */
+export function settleRoad(c: Company, log: RoadLog, at: PlaceId): Receipt {
+  return handOver(c, at, { vehicle: 'truck', grade: log.stop === null ? null : stopGradeOf(log.stop), bounces: 0, fuel: Math.round(log.driveTime * ROAD_FUEL), counted: log.driveTime > 20 });
+}
+
+function handOver(c: Company, at: PlaceId, a: Arrival): Receipt {
   const before = standingOf(c);
   const here = c.items.filter((it) => it.to === at);
   c.items = c.items.filter((it) => it.to !== at);
-  const grade = log.worst ? gradeOf(log.worst.vs, log.worst.side) : null;
+  const { grade } = a;
   const lines: Line[] = [];
   let freight = 0;
   let tips = 0;
@@ -89,21 +131,23 @@ export function settle(c: Company, log: FlightLog, at: StripId): Receipt {
   }
   if (tips > 0) lines.push({ label: 'Tip', note: 'On time', amount: tips });
   if (good > 0) c.streak++;
-  if (here.length && grade === 'greaser' && freight > 0) lines.push({ label: 'Greaser', note: GRADE.greaser.line, amount: Math.round(freight * GREASER_BONUS) });
+  const best = gradeWords(a.vehicle, 'greaser');
+  if (here.length && grade === 'greaser' && freight > 0) lines.push({ label: a.vehicle === 'truck' ? 'Eased in' : 'Greaser', note: best.line, amount: Math.round(freight * GREASER_BONUS) });
   const chain = good > 0 ? chainBonus(c.streak) : 0;
   if (chain > 0) lines.push({ label: `Loaded run of ${c.streak}`, note: `+${Math.round(chain * 100)}%`, amount: Math.round(freight * chain) });
-  const fuel = Math.round(log.airTime * FUEL);
-  if (fuel > 0) lines.push({ label: 'Fuel', amount: -fuel });
+  for (const l of c.losses) lines.push({ label: l.label, note: 'Lost on the road', amount: l.amount });
+  if (a.fuel > 0) lines.push({ label: 'Fuel', amount: -a.fuel });
   const repairs = Math.round(c.wear);
   if (repairs > 0) lines.push({ label: 'Repairs', note: 'Wear and knocks', amount: -repairs });
-  const total = lines.reduce((a, l) => a + l.amount, 0);
+  const total = lines.reduce((sum, l) => sum + l.amount, 0);
   c.cash += total;
   c.earned += Math.max(0, total);
   c.wear = 0;
+  c.losses = [];
   c.delivered += good;
   c.standingPts += good;
   c.bestStreak = Math.max(c.bestStreak, c.streak);
-  if (grade === 'greaser' && log.airTime > 5) c.greasers++;
+  if (grade === 'greaser' && a.counted) c.greasers++;
   c.legs++;
   c.at = at;
   c.visits[at]++;
@@ -111,46 +155,60 @@ export function settle(c: Company, log: FlightLog, at: StripId): Receipt {
   const standing = standingOf(c);
   const opened: string[] = [];
   for (let l = before + 1; l <= standing; l++) opened.push(...opensAt(l));
-  return { strip: at, grade, bounces: log.bounces, lines, total, delivered: here.length, streak: c.streak, standing, opened };
+  return { place: at, vehicle: a.vehicle, grade, bounces: a.bounces, lines, total, delivered: here.length, streak: c.streak, standing, opened };
 }
 
-export const WRECK_WORDS: Record<CrashWhy, string> = {
+/** A load fell off the bed: it is paid for like any other lost freight, on the next piece of paper. */
+export function loseLoad(c: Company, it: Pick<Item, 'name' | 'pay'>): void {
+  c.losses.push({ label: it.name, amount: -Math.round(it.pay * LOSS) });
+}
+
+export type Why = CrashWhy | WreckWhy;
+export const WRECK_WORDS: Record<Why, string> = {
   hard: 'Flown into the ground',
   nose: 'Went in nose first',
   wing: 'Caught a wing',
   trees: 'Into the trees',
   water: 'Into the water',
   slope: 'Ran into the hillside',
+  rolled: 'Went over on its side',
+  fell: 'Went off the edge',
 };
 
 export const RECOVERY = 150;
 export const REBUILD = 220;
+/** Putting a truck back on its wheels and straightening it costs less than rebuilding an aeroplane. */
+export const RIGHTING = 160;
 /** Lost freight is paid for at this share of what it was worth. */
 export const LOSS = 0.5;
 
 export interface Bill {
-  why: CrashWhy;
+  why: Why;
+  vehicle: Vehicle;
   lines: Line[];
   total: number;
 }
 
-/** A wreck: the freight aboard is lost and paid for, the aeroplane is trucked back to the strip it left and rebuilt. */
-export function wreck(c: Company, why: CrashWhy): Bill {
+/** A wreck: the freight aboard is lost and paid for, and the vehicle is brought back to the place it left and put right. */
+export function wreck(c: Company, why: Why, vehicle: Vehicle = 'heron'): Bill {
   const lines: Line[] = c.items.map((it) => ({ label: it.name, note: 'Lost', amount: -Math.round(it.pay * LOSS) }));
-  lines.push({ label: 'Recovery', note: `Trucked back to ${STRIP_BY_ID[c.at].name}`, amount: -RECOVERY });
-  lines.push({ label: 'Rebuild', amount: -REBUILD });
+  for (const l of c.losses) lines.push({ label: l.label, note: 'Lost on the road', amount: l.amount });
+  const home = PLACE_BY_ID[c.at].name;
+  lines.push({ label: 'Recovery', note: vehicle === 'truck' ? `Winched out, towed to ${home}` : `Trucked back to ${home}`, amount: -RECOVERY });
+  lines.push(vehicle === 'truck' ? { label: 'Repairs', note: 'Cab, bed and springs', amount: -RIGHTING } : { label: 'Rebuild', amount: -REBUILD });
   const total = lines.reduce((a, l) => a + l.amount, 0);
   c.cash += total;
   c.items = [];
+  c.losses = [];
   c.streak = 0;
   c.wear = 0;
   c.wrecks++;
   c.legs++;
-  return { why, lines, total };
+  return { why, vehicle, lines, total };
 }
 
 
-/** Stuck in a field: towed back to the strip you left, freight aboard. */
+/** Stuck in a field: towed back to the place you left, freight aboard. */
 export const TOW = 120;
 export function tow(c: Company): number {
   c.cash -= TOW;

@@ -1,6 +1,7 @@
 /**
- * Everything you hear, synthesised: the engine, the air, the tyres, the
- * stall horn, and the knocks, thumps and stamps of freight work. No audio
+ * Everything you hear, synthesised: the aeroplane's engine and the truck's,
+ * the air, the tyres, the stall horn, and the knocks, thumps and stamps of
+ * freight work. No audio
  * files. Starts on the first tap (browsers require it).
  */
 import { clamp } from './math';
@@ -122,6 +123,26 @@ export class Audio {
     // the horn: an urgent on-and-off
     const beep = s.stall > 0.5 && Math.floor(t * 5) % 2 === 0;
     this.horn.gain.gain.setTargetAtTime(beep ? 0.07 : 0, t, 0.015);
+  }
+
+  /** The continuous sounds of the truck, every frame while driving: speed in m/s, the rest 0..1. */
+  drive(s: { throttle: number; speed: number; rough: number; skid: number; spin: number }): void {
+    if (!this.ctx || !this.engine || !this.wind || !this.rumble || !this.horn) return;
+    const t = this.ctx.currentTime;
+    this.running = true;
+    // a diesel through its gears: the revs climb with the speed and drop back at each change
+    const gear = Math.min(3, Math.floor(s.speed / 6.5));
+    const revs = clamp(0.2 + 0.5 * clamp(s.speed / 6.5 - gear, 0, 1.4) + 0.25 * s.throttle + 0.35 * s.spin, 0, 1.3);
+    for (const o of this.engine.osc) o.frequency.setTargetAtTime(30 + revs * 46, t, 0.09);
+    this.engine.lfo.frequency.setTargetAtTime(7 + revs * 15, t, 0.09);
+    this.engine.filter.frequency.setTargetAtTime(170 + s.throttle * 480 + revs * 140, t, 0.1);
+    this.engine.gain.gain.setTargetAtTime(0.12 + 0.17 * s.throttle, t, 0.1);
+    // tyres letting go: a hiss on gravel, a howl on a sealed road
+    const slip = Math.max(s.skid, s.spin * 0.8);
+    this.wind.gain.gain.setTargetAtTime(clamp(slip, 0, 1) * 0.17, t, 0.05);
+    this.wind.filter.frequency.setTargetAtTime(1500 - 700 * s.rough, t, 0.1);
+    this.rumble.gain.gain.setTargetAtTime(clamp(s.speed / 20, 0, 1) * (0.12 + 0.5 * s.rough), t, 0.06);
+    this.horn.gain.gain.setTargetAtTime(0, t, 0.015);
   }
 
   /** Engine off (at the board, on the paperwork). */

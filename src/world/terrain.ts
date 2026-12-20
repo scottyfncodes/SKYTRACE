@@ -1,5 +1,6 @@
 import { clamp, fbm, lerp, polylineDist, smoothstep } from '../core/math';
-import { CANYON, CLEARINGS, FLATS, FORESTS, LAKE, PEAK, RIDGE, RIVER, STRIPS, WORLD_HALF, WORLD_SIZE, depotPoint, stripCoords } from './worldData';
+import { RoadNetwork } from './roads';
+import { CANYON, CLEARINGS, FLATS, FORESTS, LAKE, PEAK, RIDGE, RIVER, ROADS, STRIPS, WORLD_HALF, WORLD_SIZE, depotPoint, stripCoords } from './worldData';
 
 /** Raw (unflattened) terrain height. */
 function rawHeight(x: number, z: number): number {
@@ -50,8 +51,8 @@ function carveCanyon(h: number, x: number, z: number): number {
   if (x < 560 || x > 940 || z < -480 || z > 420) return h;
   const { d, along } = canyonDist(x, z);
   if (d > CANYON.rim * 2.2) return h;
-  // the floor climbs out of the gorge at the south mouth, up into the quarry
-  const floor = Math.max(lerp(CANYON.floorSouth, CANYON.floorNorth, along), lerp(CANYON.mouth, CANYON.floorSouth, smoothstep(0.02, 0.2, along)));
+  // the floor leaves the quarry level with it and drops steadily toward the mine
+  const floor = lerp(CANYON.mouth, CANYON.head, clamp((along - CANYON.rampFrom) / (CANYON.rampTo - CANYON.rampFrom), 0, 1));
   // the rim: a lip standing above the plateau, ragged
   const rim = CANYON.rimLift * Math.exp(-((d - CANYON.rim * 1.1) ** 2) / (34 * 34)) * (0.8 + 0.4 * fbm(x / 70 + 3.3, z / 70 - 1.7, 2));
   const walls = h + rim;
@@ -61,7 +62,8 @@ function carveCanyon(h: number, x: number, z: number): number {
   return lerp(h, lerp(walls, floor + 2 * fbm(x / 25, z / 25, 2), Math.pow(k, 0.8)), fade);
 }
 
-export function heightAt(x: number, z: number): number {
+/** The land as it lies: hills, the gorge, the lake, the river valley, and the levelled places. */
+function landAt(x: number, z: number): number {
   let h = carveCanyon(rawHeight(x, z), x, z);
   // lake
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
@@ -78,7 +80,11 @@ export function heightAt(x: number, z: number): number {
       h = lerp(h, target, smoothstep(f.r + f.blend, f.r, d));
     }
   }
-  // the landing strips: graded ground (level, or a steady slope), eased back into the terrain around it
+  return h;
+}
+
+/** The landing strips: graded ground (level, or a steady slope), eased back into the terrain around it. */
+function gradeStrips(h: number, x: number, z: number): number {
   for (const s of STRIPS) {
     if (Math.abs(x - s.x) + Math.abs(z - s.z) > s.length + s.blend + 60) continue;
     const c = stripCoords(s, x, z);
@@ -90,6 +96,37 @@ export function heightAt(x: number, z: number): number {
   return h;
 }
 
+/** The ground is levelled this far beyond a road's edge, a little below the road surface (m). */
+export const ROAD_SHOULDER = 16;
+/** ...and eased back to the lie of the land over this much more (m). */
+export const ROAD_BATTER = 14;
+/** The levelled ground sits this far under the road surface, so the road is always the top (m). */
+export const ROAD_BED = 0.35;
+
+let network: RoadNetwork | null = null;
+/** The roads as built: engineered over the land as it lay before them. */
+export function getRoads(): RoadNetwork {
+  if (!network) network = new RoadNetwork(ROADS, landBeforeRoads);
+  return network;
+}
+
+/** The ground as it lay before the roads were cut into it. */
+export function landBeforeRoads(x: number, z: number): number {
+  return gradeStrips(landAt(x, z), x, z);
+}
+
+/** Cuttings and embankments: the ground along a road is brought to the road's height. Nothing is done under a bridge. */
+function gradeRoads(h: number, x: number, z: number): number {
+  const bed = getRoads().bed(x, z, ROAD_SHOULDER, ROAD_BATTER);
+  if (!bed) return h;
+  return lerp(h, bed.h - ROAD_BED, smoothstep(ROAD_SHOULDER + ROAD_BATTER, ROAD_SHOULDER, bed.edge));
+}
+
+export function heightAt(x: number, z: number): number {
+  // the strips first, then the roads: a road is built up to a strip's apron, not buried by it
+  return gradeRoads(gradeStrips(landAt(x, z), x, z), x, z);
+}
+
 /** The graded ground runs this far past the edges of a strip's surface (m). */
 export const STRIP_APRON = 15;
 /** Trees are felled this far beyond each end of a strip, along its line (m). */
@@ -99,9 +136,10 @@ export const STRIP_CUT = 70;
 function stripClearing(x: number, z: number): number {
   let k = 1;
   for (const s of STRIPS) {
-    if (Math.abs(x - s.x) + Math.abs(z - s.z) > s.length + STRIP_CUT * 2 + 80) continue;
+    const cut = s.cut ?? STRIP_CUT;
+    if (Math.abs(x - s.x) + Math.abs(z - s.z) > s.length + cut * 2 + 80) continue;
     const c = stripCoords(s, x, z);
-    const d = Math.hypot(Math.max(0, Math.abs(c.along) - s.length / 2 - STRIP_CUT), Math.max(0, Math.abs(c.across) - s.width / 2 - 10));
+    const d = Math.hypot(Math.max(0, Math.abs(c.along) - s.length / 2 - cut), Math.max(0, Math.abs(c.across) - s.width / 2 - 10));
     k = Math.min(k, smoothstep(4, 20, d));
     // and round the freight shed beside it
     const p = depotPoint(s);
@@ -111,14 +149,15 @@ function stripClearing(x: number, z: number): number {
 }
 
 const flatCache = new Map<string, number>();
-function flatTarget(f: { x: number; z: number; lift?: number }): number {
+function flatTarget(f: { x: number; z: number; alt?: number }): number {
+  if (f.alt !== undefined) return f.alt;
   const key = `${f.x},${f.z}`;
   let v = flatCache.get(key);
   if (v === undefined) {
     let h = rawHeight(f.x, f.z);
     const dRiver = polylineDist(f.x, f.z, RIVER);
     h = lerp(h, h * 0.55, smoothstep(320, 80, dRiver));
-    v = Math.max(h, 6) + (f.lift ?? 0);
+    v = Math.max(h, 6);
     flatCache.set(key, v);
   }
   return v;
@@ -142,6 +181,10 @@ export function forestAt(x: number, z: number): number {
   const dl = Math.hypot(x - LAKE.x, z - LAKE.z);
   m *= smoothstep(LAKE.r + 10, LAKE.r + 50, dl);
   m *= stripClearing(x, z);
+  if (m <= 0.001) return 0;
+  // felled along the roads
+  const road = getRoads().nearest(x, z, 30);
+  if (road) m *= smoothstep(road.road.def.width / 2 + 4, road.road.def.width / 2 + 11, Math.abs(road.d));
   if (m <= 0.001) return 0;
   const h = heightAt(x, z);
   if (h <= 3) return 0;
