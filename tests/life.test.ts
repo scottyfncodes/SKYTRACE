@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { FULL, NEEDS, SHORT, supplyOf } from '../src/freight/stock';
-import { BEAM_DAY, BEAM_NIGHT, EASE, SHORT_HIGH, SHORT_LOW, beamOf, buildWindows, easeTo, furnaceShare, isLit, lanternOf, litShare, placeOfHouse, slewShare, smokeShare, vigourOf, vigours, windows, windowsOf, type Window } from '../src/world/life';
+import { BEAM_DAY, BEAM_NIGHT, EASE, EASE_UP, SHORT_HIGH, SHORT_LOW, beamOf, buildWindows, easeTo, furnaceShare, isLit, lanternOf, litShare, placeOfHouse, slewShare, smokeShare, vigourOf, vigours, windows, windowsOf, type Window } from '../src/world/life';
 import { house } from '../src/world/props';
 import { solidAt, solids } from '../src/world/solids';
 import { getHeightField, getRoads } from '../src/world/terrain';
@@ -116,8 +116,9 @@ describe('a change is seen happening', () => {
     let shown = vigourOf(FULL);
     for (const [, d] of steps) {
       const target = vigourOf(d);
-      const seq = run(shown, target, 12);
       const down = target < shown;
+      const ease = down ? EASE : EASE_UP;
+      const seq = run(shown, target, 24);
       for (let i = 1; i < seq.length; i++) {
         if (down) expect(seq[i]).toBeLessThanOrEqual(seq[i - 1]);
         else expect(seq[i]).toBeGreaterThanOrEqual(seq[i - 1]);
@@ -127,7 +128,7 @@ describe('a change is seen happening', () => {
       const quarter = seq[15];
       expect(Math.abs(quarter - target)).toBeGreaterThan(Math.abs(shown - target) * 0.5);
       // and settled within a few seconds
-      expect(Math.abs(seq[Math.round(EASE * 4 * 60)] - target)).toBeLessThan(Math.abs(shown - target) * 0.03);
+      expect(Math.abs(seq[Math.round(ease * 4 * 60)] - target)).toBeLessThan(Math.abs(shown - target) * 0.03);
       expect(seq[seq.length - 1]).toBe(target);
       shown = target;
     }
@@ -145,7 +146,7 @@ describe('a change is seen happening', () => {
     const town = windows().filter((w) => w.place === 'ashby');
     expect(town.length).toBeGreaterThan(30);
     const out = litCounts(town, run(1, 0, 8));
-    const back = litCounts(town, run(0, 1, 8));
+    const back = litCounts(town, run(0, 1, 20));
     for (let i = 1; i < out.length; i++) expect(out[i]).toBeLessThanOrEqual(out[i - 1]);
     for (let i = 1; i < back.length; i++) expect(back[i]).toBeGreaterThanOrEqual(back[i - 1]);
     // many steps between all lit and few lit, not one switch

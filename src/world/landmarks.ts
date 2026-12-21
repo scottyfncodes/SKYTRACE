@@ -570,7 +570,7 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
         s.mesh.position.set(s.base.x + u * s.size * 2.2 + Math.sin(t * 0.5 + s.phase * 6) * 1.5, s.base.y + u * s.size * 3.5, s.base.z + u * s.size * 0.6);
         const sc = s.size * (0.4 + u * 1.3);
         s.mesh.scale.setScalar(sc);
-        (s.mesh.material as THREE.MeshLambertMaterial).opacity = s.peak * (1 - u) * (1 - 0.6 * night) * (s.place ? lerp(0.35, 1, v) : 1);
+        (s.mesh.material as THREE.MeshLambertMaterial).opacity = s.peak * (1 - u) * (1 - 0.6 * night) * (s.place ? lerp(0.35, 1, Math.min(v, 1)) : 1);
       }
       // the light: the lantern as lit as it has oil to burn, the beam sweeping if it burns at all
       const sv = vig.skerry ?? 1;

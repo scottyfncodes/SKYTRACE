@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../src/freight/cargo';
 import { loadCompany, newCompany, saveCompany } from '../src/freight/company';
-import { TRADE, isIdle, offersAt, openPlaces, payFor } from '../src/freight/jobs';
+import { BIG, TRADE, isIdle, offersAt, openPlaces, payFor } from '../src/freight/jobs';
 import { closeDay, settle, settleRoad, type FlightLog } from '../src/freight/ledger';
 import { FULL, NEEDS, OTHERS_BRING, WANT_PAY, daysIn, isProduct, isWorking, stoppedSending, daysWord, freshStock, isStaple, laneKey, overnight, sources, supply, supplyOf, suppliers, wantOf, wanting } from '../src/freight/stock';
 import { needRows, placeSheet } from '../src/ui/chart';
@@ -25,6 +25,7 @@ describe('what the country lives on', () => {
       const need = NEEDS[p.id];
       if (!need) continue;
       const sent = new Set(sources(p.id, TRADE).map((s) => s.name));
+      for (const goods of Object.values(BIG)) for (const b of goods ?? []) if (b.to[0] === p.id) sent.add(b.name);
       for (const name of need.staples) expect(sent.has(name), `${name} to ${p.id}`).toBe(true);
     }
   });
@@ -250,7 +251,7 @@ describe('the chart\'s sheet', () => {
     c.lastIn.redwater = { day: 3, name: 'Coal sacks', from: 'port', by: 'others' };
     c.lanes[laneKey('port', 'redwater')] = 2;
     const rows = needRows('redwater', c);
-    expect(rows.map((r) => r.k)).toEqual(['Needs', 'From', 'Stopped', 'Last in', 'Carried']);
+    expect(rows.map((r) => r.k)).toEqual(['Needs', 'From', 'Stopped', 'Last in', 'Carried', 'Big load']);
     expect(rows[0].v).toContain('Run out');
     expect(rows[1].v).toContain('Port Varrow');
     expect(rows[2].v).toContain('No more copper ingots');

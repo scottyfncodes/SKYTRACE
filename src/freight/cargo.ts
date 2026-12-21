@@ -52,6 +52,8 @@ export interface Item {
   pay: number;
   /** What it pays over the odds because the place it is going to is short of it (a share; absent: nothing extra). */
   want?: number;
+  /** A big load: what only a thriving place, with all it runs on coming in, has to send (absent: an ordinary one). */
+  big?: boolean;
   /** Seconds from departure inside which it earns its tip (0: no hurry). */
   rush: number;
   /** Seconds it has been travelling. */

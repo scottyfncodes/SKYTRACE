@@ -52,10 +52,15 @@ export function showReceipt(r: Receipt, c: Company, onward = ''): void {
   $('p-standing').textContent = standingLine(c);
   const keep = r.supplied ? Math.floor(r.supplied.days) : 0;
   const fed = r.supplied ? `${PLACE_BY_ID[r.place].name} has ${r.supplied.what.toLowerCase()} for ${keep === 1 ? 'a day' : `${keep} days`} now.` : '';
-  const more = [fed, r.opened.length ? `Now open to you: ${r.opened.join(', ')}.` : '', onward].filter(Boolean);
+  const more = [fed, r.opened.length ? `Now open to you: ${r.opened.join(', ')}.` : '', onward].filter(Boolean).map(esc);
+  // brought back to work: said first, and louder than the rest
+  if (r.restored) {
+    const back = backParts(r.place);
+    more.unshift(`<b class="p-back">${esc(back.head)}</b>${back.sends ? ` ${esc(back.sends)}` : ''}`);
+  }
   const opened = $('p-opened');
   opened.hidden = more.length === 0;
-  opened.textContent = more.join(' ');
+  opened.innerHTML = more.join(' ');
   $('p-ok').textContent = 'To the freight board';
   $('paper').hidden = false;
 }
@@ -72,6 +77,29 @@ export function showBill(b: Bill, c: Company): void {
   $('p-opened').hidden = true;
   $('p-ok').textContent = `Back to ${PLACE_BY_ID[c.at].name}`;
   $('paper').hidden = false;
+}
+
+/** What a place brought back to work looks like, and what it sends again: the chain coming back. */
+const BACK: Partial<Record<PlaceId, string>> = {
+  skerry: 'The light at Skerry is lit again.',
+  redwater: 'The furnace at Redwater is lit again.',
+  port: 'The cranes on the quay are working again.',
+  mine: 'Blackwater Mine is working again.',
+};
+export function backParts(id: PlaceId): { head: string; sends: string } {
+  const sends = stoppedSending(id, TRADE)[0];
+  return { head: BACK[id] ?? `${PLACE_BY_ID[id].name} is working again.`, sends: sends ? `It sends ${sends.toLowerCase()} again.` : '' };
+}
+export const backWords = (id: PlaceId): string => Object.values(backParts(id)).filter(Boolean).join(' ');
+
+/** "Back at work: Skerry Light. Thriving from tomorrow: Redwater and the Port." (Less what the day's milestone already says.) */
+export function turnWords(l: Pick<DayLedger, 'back' | 'thriving' | 'marks'>): string {
+  const said = new Set(l.marks.map((m) => m.id));
+  const names = (ids: readonly PlaceId[]): string => {
+    const n = ids.map((id) => PLACE_BY_ID[id].name);
+    return n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0];
+  };
+  return [l.back.length && !said.has('back') ? `Back at work: ${names(l.back)}.` : '', l.thriving.length && !said.has('thrive') ? `Thriving from tomorrow: ${names(l.thriving)}.` : ''].filter(Boolean).join(' ');
 }
 
 /** "Running short: Redwater of ore and fuel for the furnace, ..." (the worst three). */
@@ -96,10 +124,15 @@ export function showLedger(l: DayLedger, c: Company, tomorrow: string): void {
   $('p-lines').innerHTML = lines(l.lines);
   total(l.net >= 0 ? 'Made' : 'Lost', l.net);
   $('p-stamp').hidden = false;
-  stamp(l.best ? 'Best day yet' : l.net > 0 ? 'In the black' : 'In the red', '', l.net > 0 ? 'good' : 'bad');
+  // a milestone takes the stamp: it is what the day will be remembered for
+  const mark = l.marks[0];
+  if (mark) stamp(mark.stamp, '', 'good');
+  else stamp(l.best ? 'Best day yet' : l.net > 0 ? 'In the black' : 'In the red', '', l.net > 0 ? 'good' : 'bad');
   $('p-standing').textContent = `Tomorrow: ${tomorrow}`;
-  $('p-opened').hidden = l.short.length === 0;
-  $('p-opened').textContent = shortWords(l.short, c);
+  // (the stamp says what it is; the line under it says where, in the paper's ordinary green)
+  const said = [...l.marks.map((m) => esc(m.line)), esc(turnWords(l)), esc(shortWords(l.short, c))].filter(Boolean);
+  $('p-opened').hidden = said.length === 0;
+  $('p-opened').innerHTML = said.join(' ');
   $('p-ok').textContent = `Start day ${c.day}`;
   $('paper').hidden = false;
 }
