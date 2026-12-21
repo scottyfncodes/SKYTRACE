@@ -3,6 +3,7 @@ import '@fontsource/saira-condensed/latin-500.css';
 import '@fontsource/saira-condensed/latin-600.css';
 import '@fontsource/saira-condensed/latin-700.css';
 import '@fontsource/courier-prime/latin-400.css';
+import '@fontsource/courier-prime/latin-400-italic.css';
 import '@fontsource/courier-prime/latin-700.css';
 import './ui/styles.css';
 import { FreightGame } from './game/FreightGame';

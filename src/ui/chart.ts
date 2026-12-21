@@ -9,6 +9,7 @@
 import { VEHICLE_NAME, standingTitle, type Company } from '../freight/company';
 import { NEEDS, THRIVE, daysWord, isThriving, isWorking, stoppedSending, supplyOf, suppliers, type CountryLine, type Supply } from '../freight/stock';
 import { TRADE, VEHICLES, bigState, journey, wayDistance } from '../freight/jobs';
+import { PEOPLE } from '../freight/people';
 import { RUN_LANES, runKit, runOffer, runWage } from '../freight/runs';
 import { WORKS, builtCount, workAt, workWords, type Works } from '../freight/works';
 import { BASIN_HALF, PEAK, PLACES, PLACE_BY_ID, WORLD_HALF, type PlaceDef, type PlaceId } from '../world/worldData';
@@ -244,7 +245,7 @@ export function placeSheet(id: PlaceId, here: PlaceId, standing: number, life?: 
   }
   return `<header class="cp-head">${ratingMark(p.rating)}<div><h3>${esc(p.name)}</h3><p>${esc(`${p.place} ${whereIn(DISTRICT[id])}`)}</p></div></header>
     ${p.standing > standing ? `<p class="cp-lock">Opens to a ${esc(standingTitle(p.standing))}</p>` : ''}
-    <dl class="cp-rows">${rows(f.ways.map((w) => ({ k: w.by, v: esc(w.text) })))}</dl>
+    <dl class="cp-rows">${rows([...f.ways.map((w) => ({ k: w.by, v: esc(w.text) })), { k: 'Ask for', v: esc(`${PEOPLE[id].name}, ${PEOPLE[id].role}`) }])}</dl>
     ${life && NEEDS[id] ? `<dl class="cp-rows need">${rows(needRows(id, life, standing))}</dl>` : ''}
     ${life && NEEDS[id] ? runSection(id, life, standing) : ''}
     ${from}

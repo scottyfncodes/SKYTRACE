@@ -8,6 +8,7 @@ import { NEEDS, stoppedSending } from '../freight/stock';
 import { TRADE } from '../freight/jobs';
 import { PLACE_BY_ID, type PlaceId } from '../world/worldData';
 import { KEEP_BUILT, WORK_BY_ID, type WorkId } from '../freight/works';
+import { saying } from '../freight/people';
 import { $, esc, money } from './dom';
 
 function lines(rows: readonly Line[]): string {
@@ -51,6 +52,11 @@ export function showReceipt(r: Receipt, c: Company, onward = ''): void {
   } else $('p-stamp').className = 'stamp';
   $('p-stamp').hidden = !r.grade;
   $('p-standing').textContent = standingLine(c);
+  // whoever signed for it, and what they had to say
+  const said = saying({ place: r.place, vehicle: r.vehicle, grade: r.grade, delivered: r.delivered, restored: r.restored, days: r.supplied?.days, built: r.works?.filter((w) => w.done).map((w) => w.work.id), count: c.delivered });
+  const words = $('p-said');
+  words.hidden = !said;
+  if (said) words.innerHTML = `<q>${esc(said.line)}</q><span>${esc(`Signed for by ${said.by}`)}</span>`;
   const keep = r.supplied ? Math.floor(r.supplied.days) : 0;
   const fed = r.supplied ? `${PLACE_BY_ID[r.place].name} has ${r.supplied.what.toLowerCase()} for ${keep === 1 ? 'a day' : `${keep} days`} now.` : '';
   // a work built here says what it bought the place, which is what the supply line would only say again
@@ -83,6 +89,7 @@ export function showBill(b: Bill, c: Company): void {
   stamp('Written off', '', 'bad');
   $('p-standing').textContent = c.cash < 0 ? `The outfit is ${money(-c.cash)} in the red. Deliveries pay it down.` : standingLine(c);
   $('p-opened').hidden = true;
+  $('p-said').hidden = true;
   $('p-ok').textContent = `Back to ${PLACE_BY_ID[c.at].name}`;
   $('paper').hidden = false;
 }
