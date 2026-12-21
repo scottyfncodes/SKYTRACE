@@ -261,7 +261,7 @@ The rules are pure modules with tests, and the game shell wires them to the scen
 | `tests/roads.test.ts` | A hired driver takes the flatbed over every road in the country, empty and with two tonnes, dry and in the rain |
 | `tests/passage.test.ts` | A hired helmsman takes the scow between the landings, through the bridge, into the Beck, over the ford, up to Force Foot, down the estuary and across the sea to Skerry Light, light and with a full deck, at three heights of river |
 
-Adding `?qa` to the URL exposes `window.__freight` for scripted checks in a browser. Adding `?perf` shows frames per second and the slowest frame, the game's own work per frame, draw calls, triangles, memory, how long the game took to load and how much of the country is standing around you. It is the readout to have open on a phone: what to check on a real iPhone is in [the device checklist](docs/FREIGHT.md#10-on-a-real-iphone).
+Adding `?qa` to the URL exposes `window.__freight` for scripted checks in a browser. Adding `?perf` shows frames per second and the slowest frame, the game's own work per frame, draw calls, triangles, memory, how long the game took to load and how much of the country is standing around you. It is the readout to have open on a phone: what to check on a real iPhone is in [the device checklist](docs/FREIGHT.md#10-on-a-real-iphone). Whether it is any good in real hands is a different question: [the play-test sheet](docs/PLAYTEST.md) is a one-evening session for that.
 
 ## Where it is going
 
