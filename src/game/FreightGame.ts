@@ -44,6 +44,7 @@ import { Dust } from '../world/dust';
 import { Ground, type GroundKind } from '../world/ground';
 import { buildLandings, type LandingView } from '../world/landingsView';
 import { buildLandmarks, type Landmarks } from '../world/landmarks';
+import { aboard, buildShip, type Ship } from '../world/ship';
 import { buildProps, updateProps, type WorldProps } from '../world/props';
 import { buildWindows, easeTo, vigours, type WindowView } from '../world/life';
 import { treeTop } from '../world/plants';
@@ -98,6 +99,9 @@ export class FreightGame {
   /** How much each place shows it is working, easing to what its stock says (life.ts); null until first drawn. */
   private shown: Record<PlaceId, number> | null = null;
   private readonly landmarks: Landmarks;
+  private readonly ship: Ship;
+  /** When the ship cast off today (this.t), to watch her go: null if she has not, or sailed before a reload. */
+  private sailedAt: number | null = null;
   private readonly heron = new HeronMesh();
   private readonly rig = new TruckMesh();
   private readonly scow = new ScowMesh();
@@ -217,6 +221,7 @@ export class FreightGame {
     this.ground = new Ground(height, this.roads);
     this.props = buildProps(hf);
     this.landmarks = buildLandmarks(hf, this.bundle.water.material);
+    this.ship = buildShip();
     this.strips = buildStrips(hf);
     this.yards = buildYards(this.ground);
     this.landings = buildLandings(hf);
@@ -236,7 +241,7 @@ export class FreightGame {
     const baked = new THREE.Group();
     rebake([this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group], baked, REBAKE_PATCH);
     this.built = [this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group, baked];
-    scene.add(baked, this.props.group, this.landmarks.group, this.windows.mesh, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
+    scene.add(baked, this.props.group, this.landmarks.group, this.ship.group, this.windows.mesh, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
 
     this.env = {
       height,
@@ -1502,6 +1507,8 @@ export class FreightGame {
         ? settleRoad(c, { driveTime: this.driveT, stop: this.stopPeak }, at)
         : settle(c, this.log, at);
     if (r.delivered && !c.told.includes(told)) c.told.push(told);
+    // the fourth of her cargoes is aboard: she casts off now
+    if (r.works?.some((w) => w.done && w.work.id === 'ship')) this.sailedAt = this.t;
     settleHold(c.items);
     this.readSky();
     // the river has moved under her: she lies on the beach at today's level
@@ -1587,6 +1594,9 @@ export class FreightGame {
     updateProps(this.props, this.t, vig);
     if (this.frames % 4 === 0) for (const b of this.built) nearOnly(b, camera.position);
     this.landmarks.update(this.t, this.level, vig, dt, isBuilt(this.company.works, 'blast'));
+    // the ship: loading at the quay, or (the day she sailed) steaming out and then gone till the next one comes in
+    const sailed = this.company.today.done.includes('ship');
+    this.ship.update(this.t, this.level, !sailed ? { at: 'quay', aboard: aboard(this.company.works) } : this.sailedAt === null ? { at: 'gone' } : { at: 'sailing', seconds: this.t - this.sailedAt });
     this.windows.update(vig, this.night);
     const f = this.followed();
     // (behind the loading card the ground gets most of the frame)
