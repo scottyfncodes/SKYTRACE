@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import { buildCountryside } from '../../src/world/countryside';
 import { Ground } from '../../src/world/ground';
 import { buildLandings } from '../../src/world/landingsView';
-import { buildLandmarks } from '../../src/world/landmarks';
+import { buildLandmarks, type Landmarks } from '../../src/world/landmarks';
 import { buildProps } from '../../src/world/props';
 import { buildYards } from '../../src/world/roadsView';
 import { solids } from '../../src/world/solids';
@@ -15,6 +15,7 @@ import { buildStrips } from '../../src/world/strips';
 import { getHeightField, getRoads } from '../../src/world/terrain';
 
 let done = false;
+let marks: Landmarks | null = null;
 
 /** Build every place once (the falls paint on a canvas: a stand-in is enough). */
 export function buildings(): void {
@@ -25,9 +26,16 @@ export function buildings(): void {
   const hf = getHeightField();
   if (solids().length) return;
   buildProps(hf);
-  buildLandmarks(hf, new THREE.ShaderMaterial());
+  marks = buildLandmarks(hf, new THREE.ShaderMaterial());
   buildStrips(hf);
   buildYards(new Ground((x, z) => hf.sample(x, z), getRoads()));
   buildLandings(hf);
   buildCountryside(hf);
+}
+
+/** The far country's landmarks, as built with the rest. */
+export function landmarks(): Landmarks {
+  buildings();
+  if (!marks) throw new Error('the landmarks were built elsewhere');
+  return marks;
 }

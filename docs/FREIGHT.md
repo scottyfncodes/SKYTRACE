@@ -262,6 +262,21 @@ The trade already described a network: ore from the mine to Redwater, copper fro
 - **What you see.** The chart's sheet marks a supplier that has stopped ("Blackwater Mine (stopped)") and says what a stopped place is no longer sending ("No more copper ingots, copper wire and 3 more until it is supplied"). The ledger at dusk adds it to the shortage: "Redwater is out of ore and fuel for the furnace and has stopped sending copper ingots."
 - **Early in a game** only the open places use anything, so a new outfit in the valley has fewer places to keep than the sixty-day test. Places not yet open keep their stock and count as working.
 
+### Phase 6 as built (2 of 3): you can see it
+
+The chains were real but only on paper: the chart's seals and the ledger's lines. Now each place shows its own state in the world, from one number and nothing else: its stock.
+
+- **Vigour, from stock only.** A place's vigour is 1 when the chart calls it stocked, 0 when it calls it out, and 0.3 to 0.7 when short, by how many days it has left. A place the outfit cannot reach yet shows 1, as the chart does not judge it. Every effect below reads the same number, so the world never shows a shortage the economy does not have: the tests check that every effect is exactly as it always was at every stocked level, strictly between its stocked and out looks when short, and never better for a place that is worse.
+- **Skerry Light, the showcase.** The lantern burns warm by day and night and the beam sweeps (faint by day, plain after dusk). Short of oil, the lamp burns lower and gutters, dipping and recovering, deeper the lower it is. Out of oil, the lantern is dark glass and there is no beam. The light lives on what the port sends it, so when the port fails the light follows a few nights later.
+- **Redwater.** The smelter's nine puffs of smoke go out in an order spread round the column as it runs down, so a thin plume is still a plume; the furnace mouth cools with them. Out, there is no smoke and no glow.
+- **Port Varrow.** The two quay cranes, which were baked into the place, now slew between the hold and the quay, slower when short, parked where they stand when out. Each has a cable and a hook. Both jibs are one instanced mesh.
+- **Blackwater Mine.** The generator's exhaust thins and stops with the mine.
+- **Windows, everywhere.** Every house in the country has windows on its long walls (258 of them, one instanced mesh). After dark, three quarters of a working place's windows are lit, fewer as it runs down, a quarter when it has stopped: people still live there. Each window has its own turn to go dark, so a town dims one window at a time. One place running out never darkens another: each place reads only its own stock.
+- **Transitions.** What shows eases to what is so over about a second and a half, so a change is watched rather than cut: Working to Short to Out to Working was filmed in the production build, and the tests run the same sequence at 60 frames a second (no overshoot, still visibly moving a quarter of a second in, settled within six seconds), and count the lit windows in Ashby going down one step at a time and back up the same way.
+- **What it costs.** Two draw calls: the windows and the jibs. The lantern replaces the lamp it had; the smoke, the furnace and the beam were already there, and they stop being drawn when they have nothing to show. On the #40 harness (the production build at 844 by 390, CPU slowed four times), against main on the same machine: title 147 to 148, board 148 to 149, home 136 to 137, the quarry 217 to 218, Ashby 119 to 120, Table Mesa 199 to 200, the Port 219 to 221, Skerry Light 110 to 111. High Corrie read 91 to 95 on one pass and 94 to 94 on another, where the tree tiles had loaded differently. The ceiling is 10.
+- **Clearance.** Nothing new is something to run into: the jibs are in the air (the lowest thing on one is the hook, eight metres up), the windows are on walls, the lantern is drawn over the glass it always had. Every building's footprint and height is identical to before, checked by listing all 113 before and after. The tests hold the jibs' whole sweep clear of every strip and its lanes, every road and the port's beach; and every window on a building, off every road and strip, on dry ground.
+- **Still to do on a real phone.** Whether the faint daytime beam and the lit windows read on an iPhone screen outdoors is in Section 10.
+
 ## 9. Risks
 
 - **Landing a plane on a touchscreen.** Phase 1 has a landing assist (on by default, in Settings), a ground shadow and a beam on the threshold. It has been flown by script and in a desktop browser with touch emulation; it still needs hands on real phones to tune.
@@ -290,6 +305,7 @@ Everything above was checked by script, by keyboard and in a desktop browser at 
 - [ ] A landing at Kell Shoulder and at High Corrie can be judged from the screen: the threshold, the slope, the shadow.
 - [ ] The scow's beaching at Force Foot and at Skerry Light can be judged over the bow.
 - [ ] The beacon over the destination and the minimap's pointer are enough to find Ashby, Redwater, the Port and the Tarn without opening the chart.
+- [ ] Skerry Light: by day, from the Port's approach, the lantern and the faint beam can be told from a dark light without being told to look; after dusk, the beam and the lit windows of a town read at arm's length. A light short of oil looks unsteady rather than broken.
 
 **HUD and map readability**
 

@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { bake } from './bake';
 import { rng } from '../core/math';
 import { type HeightField } from './terrain';
-import { BASE, STRIP_BY_ID, VILLAGE_HOUSES, stripPoint } from './worldData';
+import { BASE, STRIP_BY_ID, VILLAGE_HOUSES, stripPoint, type PlaceId } from './worldData';
 import { addSolids, gatherSolids } from './solids';
+import { addWindows, smokeShare, windowsIn } from './life';
 
 const matCache = new Map<number, THREE.MeshLambertMaterial>();
 export function mat(color: number, extra?: Partial<THREE.MeshLambertMaterialParameters>): THREE.MeshLambertMaterial {
@@ -42,6 +43,8 @@ export function house(w: number, d: number, wallH: number, wall: number, roof: n
   const r = gable(w + 0.6, wallH * 0.6, d + 0.6, roof);
   r.position.y = wallH;
   g.add(r);
+  // (its size, for the windows: see life.ts)
+  g.userData.house = { w, d, h: wallH };
   return g;
 }
 
@@ -55,7 +58,8 @@ export function place(obj: THREE.Object3D, hf: HeightField, x: number, z: number
 export interface WorldProps {
   group: THREE.Group;
   towerLight: THREE.Mesh;
-  smokes: { mesh: THREE.Mesh; base: THREE.Vector3; phase: number; rate: number }[];
+  /** `place`: whose fire it is, thinning as that place runs down (the village's hearths burn whatever it is short of). */
+  smokes: { mesh: THREE.Mesh; base: THREE.Vector3; phase: number; rate: number; place?: PlaceId }[];
 }
 
 export function buildProps(hf: HeightField): WorldProps {
@@ -208,7 +212,7 @@ export function buildProps(hf: HeightField): WorldProps {
   mine.add(spoil2);
   const genPuff = new THREE.Mesh(new THREE.SphereGeometry(0.8, 6, 5), new THREE.MeshLambertMaterial({ color: 0xb8b4ac, transparent: true, opacity: 0.35 }));
   g.add(genPuff);
-  smokes.push({ mesh: genPuff, base: new THREE.Vector3(680 + 5, hf.peek(680, -420) + 6, -420 - 2), phase: 2, rate: 0.5 });
+  smokes.push({ mesh: genPuff, base: new THREE.Vector3(680 + 5, hf.peek(680, -420) + 6, -420 - 2), phase: 2, rate: 0.5, place: 'mine' });
   g.add(place(mine, hf, 680, -420, Math.PI));
 
   // ---- stone ring ----
@@ -243,19 +247,24 @@ export function buildProps(hf: HeightField): WorldProps {
   }
 
   addSolids(gatherSolids(g, (x, z) => hf.peek(x, z)));
+  addWindows(windowsIn(g));
   bake(g, [towerLight, ...smokes.map((s) => s.mesh)]);
   return { group: g, towerLight, smokes };
 }
 
-export function updateProps(p: WorldProps, t: number): void {
+/** `vig`: how much each place is working (life.ts). */
+export function updateProps(p: WorldProps, t: number, vig: Readonly<Partial<Record<PlaceId, number>>> = {}): void {
   // aviation light blink
   (p.towerLight.material as THREE.MeshBasicMaterial).color.setHex(Math.floor(t * 1.2) % 2 === 0 ? 0xff3b2f : 0x5a1a14);
   for (const s of p.smokes) {
+    const share = s.place ? smokeShare(vig[s.place] ?? 1) : 1;
+    s.mesh.visible = share > 0;
+    if (!s.mesh.visible) continue;
     const u = ((t * s.rate + s.phase) % 1 + 1) % 1;
     s.mesh.position.set(s.base.x + Math.sin(t * 0.7 + s.phase) * 1.5 + u * 4, s.base.y + u * 12, s.base.z);
     const sc = 0.8 + u * 2.4;
     s.mesh.scale.set(sc, sc, sc);
-    (s.mesh.material as THREE.MeshLambertMaterial).opacity = 0.45 * (1 - u);
+    (s.mesh.material as THREE.MeshLambertMaterial).opacity = 0.45 * (1 - u) * share;
   }
 }
 
