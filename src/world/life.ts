@@ -18,7 +18,7 @@
  */
 import * as THREE from 'three';
 import { clamp, lerp } from '../core/math';
-import { NEEDS, SHORT, supplyOf } from '../freight/stock';
+import { NEEDS, SHORT, isThriving, supplyOf, type Thriving } from '../freight/stock';
 import { PLACES, type PlaceId } from './worldData';
 
 /** The lowest and highest a short place shows: well clear of both stocked and out, so each state reads as itself. */
@@ -34,30 +34,38 @@ export function vigourOf(days: number, open = true): number {
   return lerp(SHORT_LOW, SHORT_HIGH, clamp((days - 0.5) / (SHORT - 0.5), 0, 1));
 }
 
+/** A thriving place is a little more than working: busier on the quay, more of its windows lit. */
+export const THRIVING = 1.2;
+
 /** Every place's vigour today. Home and the places that need nothing are always working. */
-export function vigours(stock: Readonly<Record<PlaceId, number>>, open: ReadonlySet<PlaceId>): Record<PlaceId, number> {
+export function vigours(stock: Readonly<Record<PlaceId, number>>, open: ReadonlySet<PlaceId>, thriving?: Thriving): Record<PlaceId, number> {
   const out = {} as Record<PlaceId, number>;
-  for (const p of PLACES) out[p.id] = NEEDS[p.id] ? vigourOf(stock[p.id] ?? SHORT, open.has(p.id)) : 1;
+  for (const p of PLACES) {
+    const v = NEEDS[p.id] ? vigourOf(stock[p.id] ?? SHORT, open.has(p.id)) : 1;
+    out[p.id] = v === 1 && open.has(p.id) && isThriving(thriving, p.id) ? THRIVING : v;
+  }
   return out;
 }
 
-/** Seconds for what shows to get most of the way to what is so. */
+/** Seconds for what shows to get most of the way to what is so, as a place runs down. */
 export const EASE = 1.4;
+/** And as it comes back: slower, so a place brought back to work is watched coming up (the lamp catching, the windows coming on one by one). */
+export const EASE_UP = 2.6;
 
 /** What shows, a step `dt` closer to what is so: smooth, never past it, and there in a few seconds. */
 export function easeTo(shown: number, target: number, dt: number): number {
-  const next = shown + (target - shown) * (1 - Math.exp(-Math.max(dt, 0) / EASE));
+  const next = shown + (target - shown) * (1 - Math.exp(-Math.max(dt, 0) / (target > shown ? EASE_UP : EASE)));
   return Math.abs(next - target) < 1e-3 ? target : next;
 }
 
 /** The share of windows lit after dark: most of a working place, fewer as it runs down, and a few even when it has stopped (people still live there). */
-export const litShare = (v: number): number => 0.25 + 0.5 * clamp(v, 0, 1);
+export const litShare = (v: number): number => 0.25 + 0.5 * clamp(v, 0, 1) + 0.75 * clamp(v - 1, 0, THRIVING - 1);
 
 /** The share of a working chimney's smoke that still rises: thinner as it runs down, none once the fire is out. */
 export const smokeShare = (v: number): number => (v <= 0 ? 0 : 0.25 + 0.75 * clamp(v, 0, 1));
 
 /** How fast a crane slews, as a share of a working one's: slow when short, parked when there is no cargo to load. */
-export const slewShare = (v: number): number => (v <= 0 ? 0 : 0.2 + 0.8 * clamp(v, 0, 1));
+export const slewShare = (v: number): number => (v <= 0 ? 0 : 0.2 + 0.8 * clamp(v, 0, THRIVING));
 
 /** How hot the smelter's furnace mouth glows, as a share of a working one's. */
 export const furnaceShare = (v: number): number => clamp(v, 0, 1);

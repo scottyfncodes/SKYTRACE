@@ -27,7 +27,8 @@ import { BY, renderBoard, renderWorkshop } from '../ui/board';
 import { $, clock, money } from '../ui/dom';
 import { Hud, LEAN_WARN, THIN, TOUCH, type HudModel } from '../ui/hud';
 import { paintMaps } from '../ui/map';
-import { DISTRICT, drawChart, inValley, pickPlace, placeSheet, placesIn, type ChartView } from '../ui/chart';
+import { DISTRICT, countryHtml, drawChart, inValley, pickPlace, placeSheet, placesIn, type ChartView } from '../ui/chart';
+import { countryLine } from '../freight/stock';
 import { showBill, showLedger, showReceipt } from '../ui/paper';
 import { SCOW, afloat, draughtOf, stepBoat, trimOf as floatsAt, type BoatEnv, type BoatInput, type BoatState } from '../vehicle/boat';
 import { loadSize } from '../vehicle/deckLoad';
@@ -430,7 +431,9 @@ export class FreightGame {
   private drawChart(): void {
     const c = this.company;
     const standing = standingOf(c);
-    drawChart($<HTMLCanvasElement>('c-map'), { ...this.chart, here: c.at, open: new Set(openPlaces(standing)), life: c });
+    const open = new Set(openPlaces(standing));
+    drawChart($<HTMLCanvasElement>('c-map'), { ...this.chart, here: c.at, open, life: c });
+    $('c-line').innerHTML = countryHtml(countryLine(c.stock, c.thriving, open));
     $('c-place').innerHTML = placeSheet(this.chart.selected, c.at, standing, c);
     for (const b of document.querySelectorAll<HTMLElement>('#c-view [data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === this.chart.view));
   }
@@ -520,7 +523,7 @@ export class FreightGame {
   /** How each place shows it is working: what its stock says, eased so a change is seen happening (from the first frame, as it is). */
   private life(dt: number): Record<PlaceId, number> {
     const c = this.company;
-    const target = vigours(c.stock, new Set(openPlaces(standingOf(c))));
+    const target = vigours(c.stock, new Set(openPlaces(standingOf(c))), c.thriving);
     const shown = this.shown;
     if (!shown) return (this.shown = target);
     for (const id of Object.keys(target) as PlaceId[]) shown[id] = easeTo(shown[id], target[id], dt);
@@ -654,7 +657,7 @@ export class FreightGame {
     this.readSky();
     this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));
     const place = PLACE_BY_ID[c.at];
-    this.offers = place.standing <= standingOf(c) ? offersAt(c.at, c.visits[c.at], standingOf(c), c.stock) : [];
+    this.offers = place.standing <= standingOf(c) ? offersAt(c.at, c.visits[c.at], standingOf(c), c.stock, c.thriving) : [];
     // freight taken from this board on an earlier look is the same freight, aboard or set down in the shed
     const held = [...c.items, ...(c.shed[c.at] ?? [])];
     for (const i of c.taken) {

@@ -11,7 +11,7 @@ import { waterDistance } from '../world/river';
 import { getRoads } from '../world/terrain';
 import { PLACES, PLACE_BY_ID, STRIPS, type PlaceId, type StripId } from '../world/worldData';
 import type { Item, Trait } from './cargo';
-import { NEEDS, isProduct, supplyOf, wantOf } from './stock';
+import { NEEDS, isProduct, isThriving, isWorking, suppliers, supplyOf, wantOf, type Thriving } from './stock';
 
 export type Vehicle = 'heron' | 'truck' | 'scow';
 export const VEHICLES: readonly Vehicle[] = ['heron', 'truck', 'scow'];
@@ -224,6 +224,53 @@ export const TRADE: Record<PlaceId, readonly Goods[]> = {
   ],
 };
 
+/**
+ * The big loads: what a place sends only when it is thriving and everything it runs on is coming in. Each is
+ * a season's worth of what another place lives on, more than the aeroplane lifts: a run for the flatbed or the
+ * scow, and a place's best work. A place with more than one sends to whichever of them is lowest.
+ */
+export const BIG: Partial<Record<PlaceId, readonly Goods[]>> = {
+  mine: [g('Rich ore for a full blast', 'rigid', 2200, ['redwater'], 3)],
+  redwater: [g('Copper for the ship', 'rigid', 2400, ['port'], 3)],
+  port: [g('Winter oil for the light', 'liquid', 1800, ['skerry'], 4), g('Coke for a season', 'rigid', 2400, ['redwater'], 3)],
+  sawmill: [g('Props for a new level', 'rigid', 2000, ['mine'], 2)],
+  quarry: [g('Stone for the new school', 'rigid', 2000, ['village'], 2)],
+  birk: [g('Oak for a keel', 'rigid', 1800, ['forcefoot'], 3)],
+  ashby: [g('Harvest grain for the ship', 'rigid', 2000, ['port'], 2)],
+  lowmoor: [g('The whole wool clip', 'rigid', 1600, ['port'], 2)],
+  sands: [g('Fish meal for the winter', 'rigid', 1500, ['lowmoor'], 2)],
+  skerry: [g('A summer of kelp ash', 'rigid', 1600, ['port'], 4)],
+  forcefoot: [g('A new fishing coble', 'rigid', 1700, ['sands'], 2)],
+};
+/** A big load pays this much over its weight and distance: it is the best work a place has. */
+export const BIG_PAY = 1.5;
+
+/** Why a place has no big load to send yet (or the one it has). */
+export type BigState =
+  | { kind: 'none' }
+  | { kind: 'locked'; goods: Goods }
+  | { kind: 'thrive'; goods: Goods; mornings: number }
+  | { kind: 'chain'; goods: Goods; stopped: PlaceId[] }
+  | { kind: 'ready'; goods: Goods; to: PlaceId };
+
+/**
+ * Has a place a big load to send: it must be thriving, every place that sends it what it runs on must be working
+ * (the chain behind it whole), and the outfit trusted with it and with where it goes.
+ */
+export function bigState(place: PlaceId, standing: number, stock: Readonly<Record<PlaceId, number>>, thriving: Thriving | undefined): BigState {
+  const open = new Set(openPlaces(standing));
+  const all = (BIG[place] ?? []).filter((b) => open.has(b.to[0]));
+  const can = all.filter((b) => b.standing <= standing);
+  if (!all.length || !open.has(place)) return { kind: 'none' };
+  if (!can.length) return { kind: 'locked', goods: all[all.length - 1] };
+  // the lowest of the places it could go to
+  const goods = [...can].sort((a, b) => (stock[a.to[0]] ?? 0) - (stock[b.to[0]] ?? 0))[0];
+  if (!isThriving(thriving, place)) return { kind: 'thrive', goods, mornings: thriving?.[place] ?? 0 };
+  const stopped = suppliers(place, TRADE).filter((p) => !isWorking(stock, p));
+  if (stopped.length) return { kind: 'chain', goods, stopped };
+  return { kind: 'ready', goods, to: goods.to[0] };
+}
+
 const TRAIT_PAY: Record<Trait, number> = { rigid: 1, liquid: 1.25, live: 1.4, fragile: 1.5 };
 
 export const distance = (a: PlaceId, b: PlaceId): number => Math.hypot(PLACE_BY_ID[a].x - PLACE_BY_ID[b].x, PLACE_BY_ID[a].z - PLACE_BY_ID[b].z);
@@ -396,7 +443,7 @@ export const isIdle = (place: PlaceId, stock?: Readonly<Record<PlaceId, number>>
  * and a place that has run out itself has one load fewer to send, and of what
  * other places run on only the last of what it made before it stopped.
  */
-export function offersAt(place: PlaceId, visit: number, standing: number, stock?: Readonly<Record<PlaceId, number>>): Item[] {
+export function offersAt(place: PlaceId, visit: number, standing: number, stock?: Readonly<Record<PlaceId, number>>, thriving?: Thriving): Item[] {
   if (place === 'airfield' && visit === 0) {
     const t = TRADE.airfield;
     return [makeItem(t[0], place, 'quarry'), makeItem(t[1], place, 'quarry'), makeItem(t[2], place, 'sands')];
@@ -423,7 +470,10 @@ export function offersAt(place: PlaceId, visit: number, standing: number, stock?
     const last = pool.findIndex((p) => isProduct(p.goods));
     for (let i = pool.length - 1; i >= 0; i--) if (i !== last && isProduct(pool[i].goods)) pool.splice(i, 1);
   }
-  const size = boardSize(place) - (idle ? 1 : 0);
+  // a thriving place has one more to send: its big load, when the chain behind it is whole
+  const thrives = !!stock && isThriving(thriving, place);
+  const big = stock && thrives ? bigState(place, standing, stock, thriving) : null;
+  const size = boardSize(place) - (idle ? 1 : 0) + (thrives && big?.kind !== 'ready' ? 1 : 0);
   const picked = pool.slice(0, size);
   const rest = pool.slice(size);
   // swap loads off the end of the board for ones that fit a need, never taking a place another need is counting on
@@ -455,5 +505,12 @@ export function offersAt(place: PlaceId, visit: number, standing: number, stock?
     while (slot >= 0 && held.has(slot)) slot--;
     if (home && slot >= 0) picked[slot] = { goods: home.goods, to: 'airfield' };
   }
-  return picked.map((p) => makeItem(p.goods, place, p.to, wantOf(stock, p.to, p.goods.name)));
+  const board = picked.map((p) => makeItem(p.goods, place, p.to, wantOf(stock, p.to, p.goods.name)));
+  if (big?.kind === 'ready') {
+    const it = makeItem(big.goods, place, big.to, wantOf(stock, big.to, big.goods.name));
+    it.pay = Math.round((it.pay * BIG_PAY) / 5) * 5;
+    it.big = true;
+    board.unshift(it);
+  }
+  return board;
 }

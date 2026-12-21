@@ -7,8 +7,8 @@
  * is, the ways in, what it sends and what it takes.
  */
 import { VEHICLE_NAME, standingTitle, type Company } from '../freight/company';
-import { NEEDS, daysWord, isWorking, stoppedSending, supplyOf, suppliers, type Supply } from '../freight/stock';
-import { TRADE, VEHICLES, journey, wayDistance } from '../freight/jobs';
+import { NEEDS, THRIVE, daysWord, isThriving, isWorking, stoppedSending, supplyOf, suppliers, type CountryLine, type Supply } from '../freight/stock';
+import { TRADE, VEHICLES, bigState, journey, wayDistance } from '../freight/jobs';
 import { BASIN_HALF, PEAK, PLACES, PLACE_BY_ID, WORLD_HALF, type PlaceDef, type PlaceId } from '../world/worldData';
 import { BY, wayTo } from './board';
 import { esc, ratingMark } from './dom';
@@ -118,19 +118,20 @@ export function waysBetween(from: PlaceId, to: PlaceId): { direct: string[]; qui
 const whereIn = (district: string): string => `${/Range|coast/.test(district) ? 'on' : 'in'} ${district.replace(/^The /, 'the ').replace(/^Kell/, 'the Kell')}`;
 
 /** The country's stock and record, as the chart reads them. */
-export type Life = Pick<Company, 'stock' | 'lastIn' | 'lanes' | 'day'>;
+export type Life = Pick<Company, 'stock' | 'lastIn' | 'lanes' | 'day'> & Partial<Pick<Company, 'thriving'>>;
 
 const SUPPLY_WORD: Record<Supply, string> = { out: 'Run out', short: 'Short', stocked: '' };
 const BY_WHOM = { heron: 'by the Heron', truck: 'by the flatbed', scow: 'by the scow', others: 'by another outfit' } as const;
 const whenWord = (day: number, today: number): string => (day >= today ? 'today' : day === today - 1 ? 'yesterday' : `day ${day}`);
 
 /** What a place lives on, how long it will last, where it comes from, and who brought the last of it. */
-export function needRows(id: PlaceId, life: Life): { k: string; v: string }[] {
+export function needRows(id: PlaceId, life: Life, standing = 5): { k: string; v: string }[] {
   const need = NEEDS[id];
   if (!need) return [];
   const days = life.stock[id];
   const state = supplyOf(days);
-  const rows = [{ k: 'Needs', v: `${esc(need.what)}, ${esc(daysWord(days))}${state === 'stocked' ? '' : ` <b class="cp-short">${SUPPLY_WORD[state]}</b>`}` }];
+  const thriving = state === 'stocked' && isThriving(life.thriving, id);
+  const rows = [{ k: 'Needs', v: `${esc(need.what)}, ${esc(daysWord(days))}${state === 'stocked' ? (thriving ? ' <b class="cp-thrive">Thriving</b>' : '') : ` <b class="cp-short">${SUPPLY_WORD[state]}</b>`}` }];
   // a supplier that has stopped is named as one: the shortage has come down the chain from it
   const from = [...suppliers(id, TRADE)]
     .sort((a, b) => Number(isWorking(life.stock, a)) - Number(isWorking(life.stock, b)))
@@ -142,7 +143,38 @@ export function needRows(id: PlaceId, life: Life): { k: string; v: string }[] {
   if (last) rows.push({ k: 'Last in', v: esc(`${last.name} from ${PLACE_BY_ID[last.from].name}, ${BY_WHOM[last.by]}, ${whenWord(last.day, life.day)}`) });
   const carried = Object.entries(life.lanes).reduce((n, [k, c]) => n + (k.split('|').includes(id) ? c : 0), 0);
   if (carried) rows.push({ k: 'Carried', v: esc(`${carried} ${carried === 1 ? 'load' : 'loads'} to and from here by you`) });
+  const big = bigWords(id, life, standing);
+  if (big) rows.push({ k: 'Big load', v: esc(big) });
   return rows;
+}
+
+/** Its big load, and what stands between the place and sending it: the chain behind it, or mornings stocked. */
+export function bigWords(id: PlaceId, life: Life, standing: number): string {
+  const b = bigState(id, standing, life.stock, life.thriving);
+  if (b.kind === 'none') return '';
+  const what = `${b.goods.name}, ${b.goods.mass} kg for ${PLACE_BY_ID[b.kind === 'ready' ? b.to : b.goods.to[0]].name}`;
+  if (b.kind === 'locked') return `${what}, for a ${standingTitle(b.goods.standing)}`;
+  if (b.kind === 'ready') return `${what}: on its board`;
+  if (b.kind === 'chain') {
+    const n = b.stopped.map((p) => PLACE_BY_ID[p].name);
+    return `${what}, once ${n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]} are` : `${n[0]} is`} working again`;
+  }
+  const left = THRIVE - b.mornings;
+  return `${what}, once it has woken stocked ${left === 1 ? 'one more morning' : `${left} more mornings`} running`;
+}
+
+/** The whole country in a line: "12 of 14 places working, 4 thriving, 1 short". */
+export function countryWords(l: CountryLine): string {
+  if (!l.places) return '';
+  const extra = [l.thriving ? `${l.thriving} thriving` : '', l.short ? `${l.short} short` : ''].filter(Boolean);
+  return `${l.places - l.out} of ${l.places} places working${extra.length ? `, ${extra.join(', ')}` : ''}`;
+}
+
+/** The line, and under it the same places as a strip of ink: thriving, working, short, stopped. */
+export function countryHtml(l: CountryLine): string {
+  if (!l.places) return '';
+  const seg = (n: number, kind: string): string => (n ? `<i class="cl-${kind}" style="flex-grow:${n}"></i>` : '');
+  return `<p class="cl-words">${esc(countryWords(l))}</p><div class="cl-bar" aria-hidden="true">${seg(l.thriving, 'thrive')}${seg(l.stocked, 'work')}${seg(l.short, 'short')}${seg(l.out, 'out')}</div>`;
 }
 
 /** "a, b and c", "a, b, c and 2 more". */
@@ -169,7 +201,7 @@ export function placeSheet(id: PlaceId, here: PlaceId, standing: number, life?: 
   return `<header class="cp-head">${ratingMark(p.rating)}<div><h3>${esc(p.name)}</h3><p>${esc(`${p.place} ${whereIn(DISTRICT[id])}`)}</p></div></header>
     ${p.standing > standing ? `<p class="cp-lock">Opens to a ${esc(standingTitle(p.standing))}</p>` : ''}
     <dl class="cp-rows">${rows(f.ways.map((w) => ({ k: w.by, v: esc(w.text) })))}</dl>
-    ${life && NEEDS[id] ? `<dl class="cp-rows need">${rows(needRows(id, life))}</dl>` : ''}
+    ${life && NEEDS[id] ? `<dl class="cp-rows need">${rows(needRows(id, life, standing))}</dl>` : ''}
     ${from}
     <dl class="cp-rows trade">${rows([...(f.sends.length ? [{ k: 'Sends', v: list(f.sends, 6) }] : []), ...(f.takes.length ? [{ k: 'Takes', v: list(f.takes, 6) }] : [])])}</dl>`;
 }
@@ -285,15 +317,17 @@ export function drawChart(cv: HTMLCanvasElement, st: ChartState): void {
       ctx.stroke();
     }
     mark(ctx, p.rating, x, y, r, st.open.has(p.id), dpr);
-    // short of what it lives on: a red seal on the mark, solid when it has run out
+    // short of what it lives on: a red seal on the mark, solid when it has run out; thriving, a green one
     const supply = st.life && NEEDS[p.id] && st.open.has(p.id) ? supplyOf(st.life.stock[p.id]) : 'stocked';
-    if (supply !== 'stocked') {
+    const thrives = supply === 'stocked' && !!st.life && st.open.has(p.id) && isThriving(st.life.thriving, p.id);
+    if (supply !== 'stocked' || thrives) {
       const d = (supply === 'out' ? 3.6 : 3) * dpr;
+      const ink = thrives ? '#2b6a3a' : '#b0301b';
       ctx.beginPath();
       ctx.arc(x + r * 0.95, y - r * 0.95, d, 0, Math.PI * 2);
-      ctx.fillStyle = supply === 'out' ? '#b0301b' : '#efe6cf';
+      ctx.fillStyle = supply === 'short' ? '#efe6cf' : ink;
       ctx.fill();
-      ctx.strokeStyle = '#b0301b';
+      ctx.strokeStyle = thrives ? '#efe6cf' : ink;
       ctx.lineWidth = 1.6 * dpr;
       ctx.stroke();
     }

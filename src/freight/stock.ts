@@ -23,22 +23,22 @@ export interface Need {
 /** What each place lives on. Home has everything brought to it, and needs nothing. */
 export const NEEDS: Partial<Record<PlaceId, Need>> = {
   quarry: { what: 'Fuel and drill steel', staples: ['Fuel drums', 'Diesel tank', 'Drill bits', 'Generator', 'Machine parts'] },
-  sands: { what: 'Ice and boat gear', staples: ['Block ice', 'Fuel drums', 'Outboard motor', 'Mended nets', 'Ship\'s chandlery', 'Oars and rowlocks', 'Boat timber'] },
+  sands: { what: 'Ice and boat gear', staples: ['Block ice', 'Fuel drums', 'Outboard motor', 'Mended nets', 'Ship\'s chandlery', 'Oars and rowlocks', 'Boat timber', 'A new fishing coble'] },
   sawmill: { what: 'Saw blades and fuel', staples: ['Saw blades', 'Fuel drums', 'Generator', 'Groceries'] },
   kell: { what: 'Food and water', staples: ['Groceries', 'Water tank', 'Smoked fish', 'Wool blankets'] },
-  village: { what: 'Building materials', staples: ['Cement', 'Roofing iron', 'Sawn timber', 'Road gravel', 'Dressed stone', 'Shop window'] },
-  mine: { what: 'Pit props and diesel', staples: ['Pit props', 'Diesel tank', 'Drill bits', 'Blasting powder', 'Machine parts', 'Winding engine'] },
+  village: { what: 'Building materials', staples: ['Cement', 'Roofing iron', 'Sawn timber', 'Road gravel', 'Dressed stone', 'Shop window', 'Stone for the new school'] },
+  mine: { what: 'Pit props and diesel', staples: ['Pit props', 'Diesel tank', 'Drill bits', 'Blasting powder', 'Machine parts', 'Winding engine', 'Props for a new level'] },
   inn: { what: 'Food and drink', staples: ['Bar stock', 'Trout on ice', 'Smoked fish', 'Bread and pies', 'Cider barrels', 'Potatoes', 'Milk churns', 'Cheeses', 'Fresh fish', 'Rum casks', 'Market butter'] },
-  lowmoor: { what: 'Seed and fencing', staples: ['Seed potatoes', 'Fence posts', 'Fish meal', 'Tractor', 'Heifers'] },
+  lowmoor: { what: 'Seed and fencing', staples: ['Seed potatoes', 'Fence posts', 'Fish meal', 'Tractor', 'Heifers', 'Fish meal for the winter'] },
   birk: { what: 'Camp stores', staples: ['Camp stores', 'Whisky for the camp', 'Donkey engine', 'Mail sacks'] },
   ashby: { what: 'Coal and tea for the market', staples: ['Coal sacks', 'Tea chests', 'Fresh fish', 'Rum casks', 'Copper wire'] },
-  forcefoot: { what: 'Boat timber', staples: ['Larch for boats', 'Oak crooks', 'Copper sheet', 'Ship\'s chandlery'] },
+  forcefoot: { what: 'Boat timber', staples: ['Larch for boats', 'Oak crooks', 'Copper sheet', 'Ship\'s chandlery', 'Oak for a keel'] },
   tarn: { what: 'Food and spares for the dam', staples: ['Sluice gear', 'Machine parts', 'Market butter', 'Dale cheeses', 'Eggs in straw', 'Market post'] },
   corrie: { what: 'Winter hay and stores', staples: ['Winter hay', 'Bothy stores', 'Market post'] },
-  redwater: { what: 'Ore and fuel for the furnace', staples: ['Coke for the furnace', 'Coal sacks', 'Ore sacks', 'Copper ore', 'Flux limestone', 'Firebricks'] },
+  redwater: { what: 'Ore and fuel for the furnace', staples: ['Coke for the furnace', 'Coal sacks', 'Ore sacks', 'Copper ore', 'Flux limestone', 'Firebricks', 'Rich ore for a full blast', 'Coke for a season'] },
   mesa: { what: 'Post and instruments', staples: ['Country mail', 'Mail off the boat', 'Theodolite', 'Assay buttons', 'Doctor\'s bag'] },
-  port: { what: 'Cargo for the next ship', staples: ['Copper ingots', 'Copper sheet', 'Wool bales', 'Grain sacks', 'Kerbstones', 'Larch for boats', 'Oak crooks', 'Kelp ash'] },
-  skerry: { what: 'Lamp oil and coal', staples: ['Lamp oil', 'Coal sacks', 'Ship\'s chandlery', 'Tea chests', 'Lighthouse lens'] },
+  port: { what: 'Cargo for the next ship', staples: ['Copper ingots', 'Copper sheet', 'Wool bales', 'Grain sacks', 'Kerbstones', 'Larch for boats', 'Oak crooks', 'Kelp ash', 'Copper for the ship', 'Harvest grain for the ship', 'The whole wool clip', 'A summer of kelp ash'] },
+  skerry: { what: 'Lamp oil and coal', staples: ['Lamp oil', 'Coal sacks', 'Ship\'s chandlery', 'Tea chests', 'Lighthouse lens', 'Winter oil for the light'] },
 };
 
 /** The most a place will keep (days). */
@@ -152,6 +152,54 @@ export function overnight(stock: Record<PlaceId, number>, day: number, open: Rea
     }
   }
   return brought;
+}
+
+/** Mornings in a row a place has to wake stocked before it is thriving. */
+export const THRIVE = 3;
+
+/** Mornings in a row each place has woken stocked (absent: none). */
+export type Thriving = Partial<Record<PlaceId, number>>;
+
+/** Is a place thriving: open, and stocked every morning for the last few. */
+export const isThriving = (thriving: Thriving | undefined, place: PlaceId): boolean => (thriving?.[place] ?? 0) >= THRIVE;
+
+/**
+ * A new morning: a place that woke stocked has one more morning in a row, any other starts again from none.
+ * Only the places open to the outfit are counted (the rest use nothing, and are nobody's work yet).
+ */
+export function countMornings(thriving: Thriving, stock: Readonly<Record<PlaceId, number>>, open: ReadonlySet<PlaceId>): void {
+  for (const p of PLACES) {
+    if (!NEEDS[p.id] || !open.has(p.id)) {
+      delete thriving[p.id];
+      continue;
+    }
+    if (supplyOf(stock[p.id] ?? 0) === 'stocked') thriving[p.id] = (thriving[p.id] ?? 0) + 1;
+    else delete thriving[p.id];
+  }
+}
+
+/** How the places open to the outfit stand this morning: the country line on the chart. */
+export interface CountryLine {
+  /** Open places that need anything. */
+  places: number;
+  thriving: number;
+  /** Stocked, but not yet thriving. */
+  stocked: number;
+  short: number;
+  out: number;
+}
+export function countryLine(stock: Readonly<Record<PlaceId, number>>, thriving: Thriving | undefined, open: ReadonlySet<PlaceId>): CountryLine {
+  const line: CountryLine = { places: 0, thriving: 0, stocked: 0, short: 0, out: 0 };
+  for (const p of PLACES) {
+    if (!NEEDS[p.id] || !open.has(p.id)) continue;
+    line.places++;
+    const s = supplyOf(stock[p.id] ?? 0);
+    if (s === 'out') line.out++;
+    else if (s === 'short') line.short++;
+    else if (isThriving(thriving, p.id)) line.thriving++;
+    else line.stocked++;
+  }
+  return line;
 }
 
 /** The places open to the outfit that are short or out, worst first. */
