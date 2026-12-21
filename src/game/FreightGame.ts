@@ -29,7 +29,7 @@ import { Hud, LEAN_WARN, THIN, TOUCH, type HudModel } from '../ui/hud';
 import { paintMaps } from '../ui/map';
 import { DISTRICT, countryHtml, drawChart, inValley, pickPlace, placeSheet, placesIn, type ChartView } from '../ui/chart';
 import { countryLine } from '../freight/stock';
-import { isBuilt } from '../freight/works';
+import { isBuilt, madeOn } from '../freight/works';
 import { showBill, showLedger, showReceipt } from '../ui/paper';
 import { SCOW, afloat, draughtOf, stepBoat, trimOf as floatsAt, type BoatEnv, type BoatInput, type BoatState } from '../vehicle/boat';
 import { loadSize } from '../vehicle/deckLoad';
@@ -637,7 +637,8 @@ export class FreightGame {
     const returning = c.legs > 0 || c.items.length > 0;
     const facts = $('title-facts');
     facts.hidden = !returning;
-    facts.textContent = `${money(c.cash)} in hand. ${c.delivered} ${c.delivered === 1 ? 'load' : 'loads'} delivered. ${standingTitle(standingOf(c))}.`;
+    const made = madeOn(c.works);
+    facts.textContent = `${money(c.cash)} in hand. ${c.delivered} ${c.delivered === 1 ? 'load' : 'loads'} delivered. ${standingTitle(standingOf(c))}.${made && c.told.includes('mark:made') ? ` The country made on day ${made}.` : ''}`;
     $('btn-new').hidden = !returning;
     $('title').hidden = false;
     this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));

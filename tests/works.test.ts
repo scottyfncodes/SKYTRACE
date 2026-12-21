@@ -5,7 +5,7 @@ import { BIG, bigState, makeItem, offersAt } from '../src/freight/jobs';
 import { closeDay, marksReached, settleRoad, settleWater } from '../src/freight/ledger';
 import { FULL, NEEDS, THRIVE, countryLine, isStaple, overnight, supply, type Thriving } from '../src/freight/stock';
 import { TRADE } from '../src/freight/jobs';
-import { KEEP_BUILT, WORKS, WORK_BY_ID, credit, forWork, isBuilt, keepOf, keeps, loadWorks, progressWords, wanted, workAt, workWords, type Works } from '../src/freight/works';
+import { KEEP_BUILT, WORKS, WORK_BY_ID, credit, forWork, isBuilt, keepOf, keeps, loadWorks, madeOn, progressWords, wanted, workAt, workWords, type Works } from '../src/freight/works';
 import { bigWords, countryHtml, needRows, worksWords } from '../src/ui/chart';
 import { doneToday, doneWords } from '../src/ui/paper';
 import { BLAST, blastOf } from '../src/world/life';
@@ -264,5 +264,36 @@ describe('in the world', () => {
     const mid = blastOf(0.85, true);
     expect(mid).toBeGreaterThan(1);
     expect(mid).toBeLessThan(BLAST);
+  });
+});
+
+describe('the country made', () => {
+  const allBuilt = (lastDay: number): Works => Object.fromEntries(WORKS.map((w, i) => [w.id, { have: {}, built: i === WORKS.length - 1 ? lastDay : 1, times: w.again ? 2 : 1 }])) as Works;
+
+  it('is the ledger\'s stamp the day the last work is built, with the outfit\'s record, once', () => {
+    const c = open();
+    c.day = 14;
+    c.delivered = 61;
+    c.works = allBuilt(14);
+    c.today.done = ['ship'];
+    const l = closeDay(c);
+    expect(l.marks).toHaveLength(1);
+    expect(l.marks[0]).toMatchObject({ id: 'made', stamp: 'The country made' });
+    expect(l.marks[0].line).toBe('Every work in the country is built, on day 14, with 61 loads delivered by you.');
+    // the last work's own news is still said under it, as a line
+    expect(doneToday(l, c)).toContain('The ship sails full from Port Varrow.');
+    // and no work is stamped on its own after it, nor the end again
+    for (let d = 0; d < 4; d++) expect(closeDay(c).marks.map((m) => m.id).filter((id) => id === 'made' || id.startsWith('work:'))).toEqual([]);
+    expect(c.told.filter((t) => t === 'mark:made')).toHaveLength(1);
+  });
+
+  it('needs every one of the six', () => {
+    const c = open();
+    const most = allBuilt(5);
+    delete most.keel;
+    c.works = most;
+    expect(marksReached(c).some((m) => m.id === 'made')).toBe(false);
+    expect(madeOn(most)).toBe(0);
+    expect(madeOn(allBuilt(9))).toBe(9);
   });
 });

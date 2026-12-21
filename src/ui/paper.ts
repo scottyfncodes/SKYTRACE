@@ -17,7 +17,7 @@ function lines(rows: readonly Line[]): string {
 function stamp(text: string, sub: string, tone: 'good' | 'bad' | ''): void {
   const el = $('p-stamp');
   // (a long stamp is cut smaller where the slip is narrow, so the total beside it stays readable)
-  el.className = `stamp ${tone}${text.length > 9 ? ' long' : ''}`;
+  el.className = `stamp ${tone}${text.length > 9 ? ' long' : ''}${text.length > 13 ? ' longer' : ''}`;
   el.innerHTML = `${esc(text)}${sub ? `<small>${esc(sub)}</small>` : ''}`;
   // restart the animation: the stamp comes down once the slip is in front of you
   void el.offsetWidth;
