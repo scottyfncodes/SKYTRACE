@@ -133,12 +133,13 @@ Every far place has something to steer by: the church tower and the mill at Ashb
 
 ## What the country needs
 
-Every place but home lives on one thing it cannot make for itself. The smelter at Redwater runs on ore and fuel for its furnace, Skerry Light on lamp oil and coal, Birk Camp on camp stores, and Port Varrow on cargo for the next ship. A place keeps a few days of it and uses a day's worth every night. The country's own carts and boats get some through. The rest is up to you.
+Every place but home lives on one thing it cannot make for itself. The smelter at Redwater runs on ore and fuel for its furnace, Skerry Light on lamp oil and coal, Birk Camp on camp stores, and Port Varrow on cargo for the next ship. A place keeps a few days of it and uses a day's worth every night. The country's own carts and boats carry some of it between places, but only from a place that is working, and never from the airfield: what comes in through the airfield comes only if you carry it. Left to itself, the country runs down.
 
 - **Short.** A place with less than two days left is short. Freight for it is stamped WANTED on the board and pays a quarter over the odds. Once it has run out, the same freight pays half over, and every board that can send some to it does.
-- **Run out.** A place that has run out has stopped working and has one load fewer to send until someone gets through to it.
-- **The chart keeps the record.** A red seal marks a place that is short, solid when it has run out. Its sheet says what it needs, how long it will last, where that comes from, who brought the last of it and when, and how many loads you have carried to and from it. Pick a place and dashed red lines run to it from where its supplies come from. Your own lanes are drawn in orange, heavier the more you have worked them.
-- **Receipts and the ledger.** A receipt says how many days a delivery has bought a place. The ledger at dusk names who will be short in the morning.
+- **Run out.** A place that has run out has stopped working. It has one load fewer to send, and of what other places run on only the last of it: Redwater sends no more copper, the mine no more ore, the sawmill no more pit props.
+- **The chains.** That is how a shortage travels. Let the mine run dry and Redwater's ore stops coming; let Redwater go out and the port waits for copper for the next ship; let the port go out and Skerry Light, which lives on what comes off the boats, goes dark after it. Put the first link right and the rest come back on their own. Nothing is lost for good: a little always gets through in the end, but slowly.
+- **The chart keeps the record.** A red seal marks a place that is short, solid when it has run out. Its sheet says what it needs, how long it will last, where that comes from (marking a supplier that has stopped), what it has stopped sending, who brought the last of it and when, and how many loads you have carried to and from it. Pick a place and dashed red lines run to it from where its supplies come from. Your own lanes are drawn in orange, heavier the more you have worked them.
+- **Receipts and the ledger.** A receipt says how many days a delivery has bought a place: about a day for a sack of mail, three for 800 kg, five for a tonne and a half. The ledger at dusk names who will be short in the morning, and what a place that has run out has stopped sending.
 
 ## The weather
 

@@ -3,10 +3,11 @@ import type { Item } from '../src/freight/cargo';
 import { loadCompany, newCompany, saveCompany } from '../src/freight/company';
 import { TRADE, isIdle, offersAt, openPlaces, payFor } from '../src/freight/jobs';
 import { closeDay, settle, settleRoad, type FlightLog } from '../src/freight/ledger';
-import { FULL, NEEDS, OTHERS_BRING, WANT_PAY, daysIn, daysWord, freshStock, isStaple, laneKey, overnight, sources, supply, supplyOf, suppliers, wantOf, wanting } from '../src/freight/stock';
+import { FULL, NEEDS, OTHERS_BRING, WANT_PAY, daysIn, isProduct, isWorking, stoppedSending, daysWord, freshStock, isStaple, laneKey, overnight, sources, supply, supplyOf, suppliers, wantOf, wanting } from '../src/freight/stock';
 import { needRows, placeSheet } from '../src/ui/chart';
 import { shortWords } from '../src/ui/paper';
-import { PLACES, PLACE_BY_ID, type PlaceId } from '../src/world/worldData';
+import { HOME, PLACES, PLACE_BY_ID, type PlaceId } from '../src/world/worldData';
+import { mean, runCountry } from './helpers/country';
 
 let id = 1;
 const load = (over: Partial<Item> = {}): Item => ({ id: id++, name: 'Crate', trait: 'rigid', mass: 100, to: 'quarry', from: 'airfield', pay: 100, rush: 0, age: 60, cell: id % 6, strapped: true, condition: 1, slide: 0, slideV: 0, sway: 0, swayV: 0, slosh: 0, sloshV: 0, stress: 0, ...over });
@@ -91,7 +92,7 @@ describe('stock', () => {
     }
   });
 
-  it('left to itself, keeps a few places short on any morning, never all of them, and the short ones change', () => {
+  it('left to itself, runs down: a good share of places short on any morning, never all of them, and the short ones change', () => {
     const s = freshStock();
     let short = 0;
     let mornings = 0;
@@ -105,8 +106,9 @@ describe('stock', () => {
       mornings++;
     }
     const share = short / mornings / 17;
-    expect(share).toBeGreaterThan(0.1);
-    expect(share).toBeLessThan(0.5);
+    // with nobody carrying for it the country is not kept: it needs the outfit
+    expect(share).toBeGreaterThan(0.3);
+    expect(share).toBeLessThan(0.8);
     expect(seen.size).toBeGreaterThan(10);
   });
 });
@@ -248,13 +250,109 @@ describe('the chart\'s sheet', () => {
     c.lastIn.redwater = { day: 3, name: 'Coal sacks', from: 'port', by: 'others' };
     c.lanes[laneKey('port', 'redwater')] = 2;
     const rows = needRows('redwater', c);
-    expect(rows.map((r) => r.k)).toEqual(['Needs', 'From', 'Last in', 'Carried']);
+    expect(rows.map((r) => r.k)).toEqual(['Needs', 'From', 'Stopped', 'Last in', 'Carried']);
     expect(rows[0].v).toContain('Run out');
     expect(rows[1].v).toContain('Port Varrow');
-    expect(rows[2].v).toBe('Coal sacks from Port Varrow, by another outfit, yesterday');
-    expect(rows[3].v).toContain('2 loads');
+    expect(rows[2].v).toContain('No more copper ingots');
+    expect(rows[3].v).toBe('Coal sacks from Port Varrow, by another outfit, yesterday');
+    expect(rows[4].v).toContain('2 loads');
     expect(needRows('airfield', c)).toEqual([]);
     expect(placeSheet('redwater', 'airfield', 5, c)).toContain('Ore and fuel for the furnace');
     expect(placeSheet('redwater', 'airfield', 5)).not.toContain('Needs');
+  });
+});
+
+describe('the chains are real', () => {
+  it('knows a product from an empty: what another place runs on, against what only goes back', () => {
+    const red = (name: string) => TRADE.redwater.find((g) => g.name === name)!;
+    expect(isProduct(red('Copper ingots'))).toBe(true);
+    expect(isProduct(red('Copper wire'))).toBe(true);
+    expect(isProduct(red('Empty ore sacks'))).toBe(false);
+    expect(isProduct(red('Burnt-out crucible'))).toBe(false);
+    expect(stoppedSending('mine', TRADE)).toEqual(expect.arrayContaining(['Ore sacks', 'Copper ore']));
+    expect(stoppedSending('mine', TRADE)).not.toContain('Broken winch');
+  });
+
+  it('a place that has run out sends its empties and repairs, and of what others run on only the last of it', () => {
+    const s = stocked(FULL);
+    s.redwater = 0;
+    let products = 0;
+    for (let visit = 1; visit <= 30; visit++) {
+      const board = offersAt('redwater', visit, 99, s);
+      const made = board.filter((it) => TRADE.redwater.some((g) => g.name === it.name && isProduct(g)));
+      expect(made.length, `visit ${visit}`).toBeLessThanOrEqual(1);
+      expect(board.length).toBeGreaterThan(0);
+      products += made.length;
+    }
+    // working, it sends copper as it always did
+    let working = 0;
+    for (let visit = 1; visit <= 30; visit++) working += offersAt('redwater', visit, 99, stocked(FULL)).filter((it) => TRADE.redwater.some((g) => g.name === it.name && isProduct(g))).length;
+    expect(working).toBeGreaterThan(products * 3);
+  });
+
+  it('the country\'s own carts bring nothing from a place that has stopped, and nothing from the airfield', () => {
+    const s = stocked(FULL);
+    s.mine = 0;
+    for (let day = 1; day <= 120; day++) {
+      // keep the mine stopped and Redwater wanting, night after night
+      s.mine = 0;
+      s.redwater = 1;
+      for (const b of overnight(s, day, ALL, TRADE)) {
+        expect(b.from, `${b.name} to ${b.to}`).not.toBe('mine');
+        expect(b.from).not.toBe(HOME);
+      }
+    }
+  });
+
+  it('a stopped supplier starves who depends on it, but never for good: Skerry Light lives on the port', () => {
+    const outNights = (port: number): number => {
+      const s = stocked(FULL);
+      let out = 0;
+      let got = 0;
+      for (let day = 1; day <= 120; day++) {
+        s.port = port;
+        const before = s.skerry;
+        overnight(s, day, ALL, TRADE);
+        if (s.skerry > before) got++;
+        if (!isWorking(s, 'skerry')) out++;
+      }
+      expect(got, 'something still gets through').toBeGreaterThan(0);
+      return out;
+    };
+    expect(outNights(0)).toBeGreaterThan(outNights(FULL) + 20);
+  });
+
+  it('the country needs the outfit: left alone it runs down, a steady outfit keeps most of it going, a good one all of it', () => {
+    const late = (loads: number): number => mean(runCountry(60, loads).working.slice(20));
+    const none = late(0);
+    const steady = late(3);
+    const good = late(6);
+    expect(none).toBeLessThan(0.75);
+    expect(steady).toBeGreaterThan(none + 0.1);
+    expect(steady).toBeGreaterThan(0.75);
+    expect(good).toBeGreaterThan(0.97);
+  });
+
+  it('nothing is lost for good: left alone for sixty days, every place that stops starts again', () => {
+    const r = runCountry(60, 0);
+    const needy = PLACES.filter((p) => NEEDS[p.id]).map((p) => p.id);
+    for (const id of needy) if (r.longestOut[id]) expect(r.restored.has(id), id).toBe(true);
+  });
+
+  it('the chart and the ledger say what has stopped, and who the shortage came from', () => {
+    const life = { stock: stocked(FULL), lastIn: {}, lanes: {}, day: 3 };
+    life.stock.redwater = 0;
+    const red = needRows('redwater', life).map((r) => `${r.k}: ${r.v}`).join('\n');
+    expect(red).toContain('Stopped: No more copper');
+    expect(red).toContain('until it is supplied');
+    life.stock.redwater = FULL;
+    life.stock.mine = 0;
+    // the stopped supplier first: it is where the shortage came from
+    expect(needRows('redwater', life).find((r) => r.k === 'From')!.v).toMatch(/^Blackwater Mine \(stopped\), /);
+    const c = { stock: stocked(FULL) };
+    c.stock.mine = 0;
+    expect(shortWords(['mine'], c)).toContain('has stopped sending ore sacks');
+    c.stock.mine = 1;
+    expect(shortWords(['mine'], c)).not.toContain('stopped');
   });
 });

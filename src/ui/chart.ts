@@ -7,7 +7,7 @@
  * is, the ways in, what it sends and what it takes.
  */
 import { VEHICLE_NAME, standingTitle, type Company } from '../freight/company';
-import { NEEDS, daysWord, supplyOf, suppliers, type Supply } from '../freight/stock';
+import { NEEDS, daysWord, isWorking, stoppedSending, supplyOf, suppliers, type Supply } from '../freight/stock';
 import { TRADE, VEHICLES, journey, wayDistance } from '../freight/jobs';
 import { BASIN_HALF, PEAK, PLACES, PLACE_BY_ID, WORLD_HALF, type PlaceDef, type PlaceId } from '../world/worldData';
 import { BY, wayTo } from './board';
@@ -131,13 +131,26 @@ export function needRows(id: PlaceId, life: Life): { k: string; v: string }[] {
   const days = life.stock[id];
   const state = supplyOf(days);
   const rows = [{ k: 'Needs', v: `${esc(need.what)}, ${esc(daysWord(days))}${state === 'stocked' ? '' : ` <b class="cp-short">${SUPPLY_WORD[state]}</b>`}` }];
-  const from = suppliers(id, TRADE).map((p) => PLACE_BY_ID[p].name);
+  // a supplier that has stopped is named as one: the shortage has come down the chain from it
+  const from = [...suppliers(id, TRADE)]
+    .sort((a, b) => Number(isWorking(life.stock, a)) - Number(isWorking(life.stock, b)))
+    .map((p) => PLACE_BY_ID[p].name + (isWorking(life.stock, p) ? '' : ' (stopped)'));
   if (from.length) rows.push({ k: 'From', v: esc(from.slice(0, 4).join(', ') + (from.length > 4 ? `, and ${from.length - 4} more` : '')) });
+  const stopped = state === 'out' ? stoppedSending(id, TRADE) : [];
+  if (stopped.length) rows.push({ k: 'Stopped', v: esc(`No more ${listWords(stopped.map((n) => n.toLowerCase()), 3)} until it is supplied`) });
   const last = life.lastIn[id];
   if (last) rows.push({ k: 'Last in', v: esc(`${last.name} from ${PLACE_BY_ID[last.from].name}, ${BY_WHOM[last.by]}, ${whenWord(last.day, life.day)}`) });
   const carried = Object.entries(life.lanes).reduce((n, [k, c]) => n + (k.split('|').includes(id) ? c : 0), 0);
   if (carried) rows.push({ k: 'Carried', v: esc(`${carried} ${carried === 1 ? 'load' : 'loads'} to and from here by you`) });
   return rows;
+}
+
+/** "a, b and c", "a, b, c and 2 more". */
+function listWords(names: readonly string[], cap: number): string {
+  const head = names.slice(0, cap);
+  const more = names.length - head.length;
+  if (more > 0) return `${head.join(', ')} and ${more} more`;
+  return head.length > 1 ? `${head.slice(0, -1).join(', ')} or ${head[head.length - 1]}` : head[0];
 }
 
 /** The panel beside the chart: the place picked, what it is for, and how to get there from here. */
