@@ -17,6 +17,7 @@ import { chopWord, compass, kmh, levelWord, meanWind, rainWord, wetness, windWor
 import { HERON, takeoffRun } from '../vehicle/plane';
 import { SCOW, trimOf as floatsAt } from '../vehicle/boat';
 import { FLATBED } from '../vehicle/truck';
+import { runKit, runNewlyKnown } from '../freight/runs';
 import { SHALLOWS, passage, streamSpeed } from '../world/river';
 import { getHeightField, getRoads } from '../world/terrain';
 import { PLACE_BY_ID, placeNamed, type PlaceDef, type PlaceId } from '../world/worldData';
@@ -275,6 +276,17 @@ export function renderBoard(m: BoardModel): void {
     note.dataset.place = big.from;
     note.innerHTML = `<b>Big load at ${esc(from)}</b><span>${esc(big.goods.name)}</span>`;
     note.setAttribute('aria-label', `Big load waiting at ${from}: ${big.goods.name.toLowerCase()} for ${PLACE_BY_ID[big.to].name}. Open the chart there`);
+  } else {
+    // or, when there is none, a run you have just come to know well enough to put your own on, till you have looked at it
+    const run = runNewlyKnown(c, p.id, level);
+    note.hidden = !run;
+    if (run) {
+      const to = PLACE_BY_ID[run.to].name;
+      const kit = runKit(run.from, run.to);
+      note.dataset.place = run.to;
+      note.innerHTML = `<b>Run to ${esc(to)} known</b><span>${esc(`Put ${kit.a} of your own on it`)}</span>`;
+      note.setAttribute('aria-label', `You know the run from ${PLACE_BY_ID[run.from].name} to ${to} well enough to put ${kit.a} of your own on it. Open the chart there`);
+    }
   }
 
   // the load sheet
