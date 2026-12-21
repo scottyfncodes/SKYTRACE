@@ -554,6 +554,9 @@ button:focus-visible,
   text-align: right;
   white-space: nowrap;
 }
+.tag-meta .of {
+  color: var(--ink);
+}
 .tag:disabled {
   cursor: default;
 }
@@ -2290,4 +2293,38 @@ button:focus-visible,
   font: 400 18px/1.2 var(--f-mark);
   letter-spacing: 0.02em;
   color: var(--green);
+}
+
+/* the best work in the country, waiting somewhere else: a line in the green of a place doing well, that opens the chart there */
+.big-note {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  min-height: 44px;
+  margin: -4px 0 -6px;
+  padding: 0;
+  font: 500 14px/1.2 var(--f-label);
+  color: var(--ink-2);
+  text-align: left;
+  white-space: nowrap;
+  min-width: 0;
+}
+.big-note b {
+  flex: none;
+  font-weight: 700;
+  font-size: 15px;
+  color: var(--green);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+.big-note span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (hover: hover) {
+  .big-note:hover b {
+    text-decoration-thickness: 2px;
+  }
 }

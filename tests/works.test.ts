@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Item } from '../src/freight/cargo';
 import { SAVE_KEY, loadCompany, newCompany, saveCompany, type Company } from '../src/freight/company';
-import { BIG, bigState, makeItem, offersAt } from '../src/freight/jobs';
+import { BIG, bigState, bigWaiting, makeItem, offersAt } from '../src/freight/jobs';
 import { closeDay, marksReached, settleRoad, settleWater } from '../src/freight/ledger';
 import { FULL, NEEDS, THRIVE, countryLine, isStaple, overnight, supply, type Thriving } from '../src/freight/stock';
 import { TRADE } from '../src/freight/jobs';
-import { KEEP_BUILT, WORKS, WORK_BY_ID, credit, forWork, isBuilt, keepOf, keeps, loadWorks, madeOn, progressWords, wanted, workAt, workWords, type Works } from '../src/freight/works';
+import { KEEP_BUILT, WORKS, WORK_BY_ID, credit, forWork, isBuilt, keepOf, keeps, loadOf, loadWorks, madeOn, progressWords, wanted, workAt, workWords, type Works } from '../src/freight/works';
 import { bigWords, countryHtml, needRows, worksWords } from '../src/ui/chart';
 import { doneToday, doneWords } from '../src/ui/paper';
 import { BLAST, blastOf } from '../src/world/life';
@@ -140,6 +140,40 @@ describe('the works', () => {
     // a save that claims more stock than the place can keep is held to it
     data.set(SAVE_KEY, JSON.stringify({ ...c, works: {}, stock: { ...c.stock, mine: 50 } }));
     expect(loadCompany(store).stock.mine).toBe(FULL);
+  });
+});
+
+describe('where the big loads are waiting', () => {
+  it('names the nearest one ready elsewhere that a work still wants, and not one here', () => {
+    const c = open();
+    c.thriving = { quarry: THRIVE, birk: THRIVE };
+    // from the airfield the quarry is nearer than Birk Camp
+    expect(bigWaiting('airfield', 5, c.stock, c.thriving, c.works)?.from).toBe('quarry');
+    expect(bigWaiting('airfield', 5, c.stock, c.thriving, c.works)?.goods.name).toBe('Stone for the new school');
+    expect(bigWaiting('quarry', 5, c.stock, c.thriving, c.works)?.from).toBe('birk');
+  });
+
+  it('says nothing of a place that is not thriving, or a load for a work that is done', () => {
+    const c = open();
+    expect(bigWaiting('airfield', 5, c.stock, {}, c.works)).toBeNull();
+    c.thriving = { quarry: THRIVE };
+    c.works = { school: { have: { 'Stone for the new school': 3 }, built: 4, times: 1 } };
+    expect(bigWaiting('airfield', 5, c.stock, c.thriving, c.works)).toBeNull();
+  });
+
+  it('does not send anyone for a big load no work is waiting on', () => {
+    // the sands' fish meal goes to Lowmoor, which builds nothing
+    const c = open();
+    c.thriving = { sands: THRIVE };
+    expect(bigState('sands', 5, c.stock, c.thriving, c.works).kind).toBe('ready');
+    expect(bigWaiting('airfield', 5, c.stock, c.thriving, c.works)).toBeNull();
+  });
+
+  it('counts which of its work\'s loads a big load would be', () => {
+    expect(loadOf({}, 'village', 'Stone for the new school')).toEqual({ n: 1, of: 3 });
+    expect(loadOf({ school: { have: { 'Stone for the new school': 2 } } }, 'village', 'Stone for the new school')).toEqual({ n: 3, of: 3 });
+    expect(loadOf({ ship: { have: { 'Copper for the ship': 1, 'The whole wool clip': 1 } } }, 'port', 'A summer of kelp ash')).toEqual({ n: 3, of: 4 });
+    expect(loadOf({}, 'lowmoor', 'Fish meal for the winter')).toBeUndefined();
   });
 });
 

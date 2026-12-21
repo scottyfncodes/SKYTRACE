@@ -39,6 +39,11 @@ describe('what the country lives on', () => {
     }
   });
 
+  it('has every place supplied by somewhere the country\'s own carts and boats come from, not by the airfield alone', () => {
+    // (the sawmill once lived on the airfield alone: nothing came overnight, so it could never thrive or send its big load)
+    for (const p of PLACES) if (NEEDS[p.id]) expect(suppliers(p.id, TRADE).filter((s) => s !== 'airfield').length, p.id).toBeGreaterThan(0);
+  });
+
   it('has the smelter living on the port and the mine, and the port on what the country makes', () => {
     expect(suppliers('redwater', TRADE)).toEqual(expect.arrayContaining(['port', 'mine', 'quarry']));
     expect(suppliers('port', TRADE)).toEqual(expect.arrayContaining(['redwater', 'ashby', 'skerry']));

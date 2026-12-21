@@ -24,7 +24,7 @@ export interface Need {
 export const NEEDS: Partial<Record<PlaceId, Need>> = {
   quarry: { what: 'Fuel and drill steel', staples: ['Fuel drums', 'Diesel tank', 'Drill bits', 'Generator', 'Machine parts'] },
   sands: { what: 'Ice and boat gear', staples: ['Block ice', 'Fuel drums', 'Outboard motor', 'Mended nets', 'Ship\'s chandlery', 'Oars and rowlocks', 'Boat timber', 'A new fishing coble'] },
-  sawmill: { what: 'Saw blades and fuel', staples: ['Saw blades', 'Fuel drums', 'Generator', 'Groceries'] },
+  sawmill: { what: 'Saw blades and fuel', staples: ['Saw blades', 'Fuel drums', 'Diesel tank', 'Generator', 'Groceries', 'Bread and pies'] },
   kell: { what: 'Food and water', staples: ['Groceries', 'Water tank', 'Smoked fish', 'Wool blankets'] },
   village: { what: 'Building materials', staples: ['Cement', 'Roofing iron', 'Sawn timber', 'Road gravel', 'Dressed stone', 'Shop window', 'Stone for the new school'] },
   mine: { what: 'Pit props and diesel', staples: ['Pit props', 'Diesel tank', 'Drill bits', 'Blasting powder', 'Machine parts', 'Winding engine', 'Props for a new level'] },
