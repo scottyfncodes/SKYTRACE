@@ -43,6 +43,7 @@ import { Ground, type GroundKind } from '../world/ground';
 import { buildLandings, type LandingView } from '../world/landingsView';
 import { buildLandmarks, type Landmarks } from '../world/landmarks';
 import { buildProps, updateProps, type WorldProps } from '../world/props';
+import { buildWindows, easeTo, vigours, type WindowView } from '../world/life';
 import { treeTop } from '../world/plants';
 import { BODY, solidAt, solidTop } from '../world/solids';
 import { Rain } from '../world/rain';
@@ -90,6 +91,10 @@ export class FreightGame {
   /** The world's built things, baked: their small pieces are drawn only near the camera. */
   private readonly built: THREE.Object3D[];
   private readonly props: WorldProps;
+  /** Every house's windows, lit after dark as much as its place is working. */
+  private readonly windows: WindowView;
+  /** How much each place shows it is working, easing to what its stock says (life.ts); null until first drawn. */
+  private shown: Record<PlaceId, number> | null = null;
   private readonly landmarks: Landmarks;
   private readonly heron = new HeronMesh();
   private readonly rig = new TruckMesh();
@@ -122,6 +127,8 @@ export class FreightGame {
   private last = 0;
   private t = 0;
   private frames = 0;
+  /** 0 by day .. 1 once it is dark, at the hour last lit. */
+  private night = 0;
 
   private plane: PlaneState;
   private truck: TruckState;
@@ -211,6 +218,8 @@ export class FreightGame {
     this.strips = buildStrips(hf);
     this.yards = buildYards(this.ground);
     this.landings = buildLandings(hf);
+    // (after every builder that puts up a house)
+    this.windows = buildWindows();
     this.shadow = new GroundShadow(this.heron.span);
     this.rigShadow = new GroundShadow(this.rig.span, 'truck');
     const crate = new THREE.BoxGeometry(1, 1, 1);
@@ -225,7 +234,7 @@ export class FreightGame {
     const baked = new THREE.Group();
     rebake([this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group], baked, REBAKE_PATCH);
     this.built = [this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group, baked];
-    scene.add(baked, this.props.group, this.landmarks.group, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
+    scene.add(baked, this.props.group, this.landmarks.group, this.windows.mesh, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
 
     this.env = {
       height,
@@ -508,9 +517,20 @@ export class FreightGame {
     return this.sailing ? !!this.boat.wrecked : this.driving ? !!this.truck.wrecked : !!this.plane.crashed;
   }
 
+  /** How each place shows it is working: what its stock says, eased so a change is seen happening (from the first frame, as it is). */
+  private life(dt: number): Record<PlaceId, number> {
+    const c = this.company;
+    const target = vigours(c.stock, new Set(openPlaces(standingOf(c))));
+    const shown = this.shown;
+    if (!shown) return (this.shown = target);
+    for (const id of Object.keys(target) as PlaceId[]) shown[id] = easeTo(shown[id], target[id], dt);
+    return shown;
+  }
+
   /** The light at this minute of the day: on the land and the water, and the lamps that come on as it goes. */
   private setLight(min: number): void {
     const d = daylight(min);
+    this.night = d.night;
     this.foam.setLight(this.bundle.setDaylight(d));
     for (const v of [this.heron, this.rig, this.scow]) v.setLamps(d.night);
     this.landmarks.setNight(d.night);
@@ -1556,9 +1576,11 @@ export class FreightGame {
     this.strips.update(this.t, wind, (c.vehicle === 'heron' ? stops : NOWHERE) as ReadonlySet<StripId>, camera.position);
     this.yards.update(this.t, this.driving ? stops : NOWHERE, camera.position);
     this.landings.update(this.t, this.sailing ? stops : NOWHERE, camera.position);
-    updateProps(this.props, this.t);
+    const vig = this.life(dt);
+    updateProps(this.props, this.t, vig);
     if (this.frames % 4 === 0) for (const b of this.built) nearOnly(b, camera.position);
-    this.landmarks.update(this.t, this.level);
+    this.landmarks.update(this.t, this.level, vig, dt);
+    this.windows.update(vig, this.night);
     const f = this.followed();
     // (behind the loading card the ground gets most of the frame)
     this.bundle.update(dt, this.t, f, this.booting ? 14 : 4);
@@ -1676,6 +1698,12 @@ export class FreightGame {
     step: (seconds: number): void => {
       for (let i = 0; i < seconds * 60 && this.mode === 'trip'; i++) this.stepTrip(1 / 60);
     },
+    /** Show every place as its stock says at once, without easing to it. */
+    settle: (): void => {
+      this.shown = null;
+    },
+    /** How each place shows it is working, this frame. */
+    shown: (): Readonly<Record<PlaceId, number>> | null => this.shown,
     /** Set the time of day (minutes after midnight), on the board or under way. */
     hour: (min: number): void => {
       this.company.clock = min;

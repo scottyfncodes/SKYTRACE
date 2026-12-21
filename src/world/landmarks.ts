@@ -8,14 +8,17 @@
  *
  * Every place is one mesh (its pieces baked together, coloured by vertex),
  * so the whole country costs a dozen draw calls. What moves is kept apart:
- * the mill's sails, the smoke, the falling water, the light's beam.
+ * the mill's sails, the smoke, the falling water, the light's beam, the
+ * cranes' jibs. What shows how a place is doing (life.ts) moves with it:
+ * the smelter's smoke and furnace, the cranes, the light.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp, lerp, rng, smoothstep } from '../core/math';
 import { type HeightField, getRoads } from './terrain';
-import { FORCE, PLACE_BY_ID, RIVER_COURSE, STRIP_BY_ID, TARN, keepClear, stripPoint, type StripDef } from './worldData';
+import { FORCE, PLACE_BY_ID, RIVER_COURSE, STRIP_BY_ID, TARN, keepClear, stripPoint, type PlaceId, type StripDef } from './worldData';
 import { addSolids, solidsOf, type Piece } from './solids';
+import { LAMP_DARK, LAMP_LIT, addWindows, beamOf, lanternOf, furnaceShare, slewShare, smokeShare, windowsOf, type Window } from './life';
 
 /** A place's pieces, gathered to be baked into one mesh. */
 class Kit {
@@ -28,6 +31,8 @@ class Kit {
   readonly refused: string[] = [];
   /** Every piece as something to run into, read off before they are merged. */
   readonly pieces: Piece[] = [];
+  /** The windows of every house built, to be lit. */
+  readonly windows: Window[] = [];
 
   constructor(private readonly hf: HeightField) {}
 
@@ -106,6 +111,7 @@ class Kit {
     if (!this.free(x, z, Math.max(w, d) / 2, what)) return false;
     const y = this.ground(x, z, 0.6);
     this.box(x, z, ry, w, h + 0.6, d, wall, 0, 0, 0, y);
+    this.windows.push(...windowsOf(x, y + 0.6, z, ry, w, d, h));
     this.gable(x, z, ry, w + 0.6, h * 0.55, d + 0.8, roof, h + 0.6, 0, 0, y);
     return true;
   }
@@ -137,8 +143,13 @@ export interface Landmarks {
   group: THREE.Group;
   /** What could not be built where it was placed (empty when the country is laid out right). */
   refused: readonly string[];
-  /** Move what moves: the sails, the smoke, the falls, the beam, the buoys on the day's water. */
-  update(t: number, level: number): void;
+  /** Where the cranes on the quay stand and how far their jibs reach as they slew (for the tests). */
+  cranes: readonly { x: number; z: number; reach: number }[];
+  /**
+   * Move what moves: the sails, the smoke, the falls, the beam, the cranes, the buoys on the day's water,
+   * each place's as much as it is working (`vig`, life.ts), over `dt` seconds.
+   */
+  update(t: number, level: number, vig?: Readonly<Partial<Record<PlaceId, number>>>, dt?: number): void;
   /** 0 by day .. 1 at night: the light and the furnace show. */
   setNight(night: number): void;
 }
@@ -147,15 +158,17 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
   const group = new THREE.Group();
   const kit = new Kit(hf);
   const r = rng(4049);
-  const smokes: { mesh: THREE.Mesh; base: THREE.Vector3; phase: number; rate: number; size: number; peak: number }[] = [];
+  const smokes: { mesh: THREE.Mesh; base: THREE.Vector3; phase: number; rate: number; size: number; peak: number; place?: PlaceId; rank: number }[] = [];
   const puffGeo = new THREE.IcosahedronGeometry(1, 1);
   // smoke is lit like anything else; spray is lit from within, or it reads as dirt
-  const smoke = (x: number, y: number, z: number, n: number, rate: number, size: number, spray = false): void => {
+  // `place`: the smoke is that place's fire, and thins as it runs down (the falls' spray is nobody's)
+  const smoke = (x: number, y: number, z: number, n: number, rate: number, size: number, spray = false, place?: PlaceId): void => {
     for (let i = 0; i < n; i++) {
       const opts = { transparent: true, opacity: 0.5, depthWrite: false };
       const puff = new THREE.Mesh(puffGeo, spray ? new THREE.MeshBasicMaterial({ color: 0xf4f8f8, ...opts }) : new THREE.MeshLambertMaterial({ color: 0xcfc8bd, ...opts }));
       group.add(puff);
-      smokes.push({ mesh: puff, base: new THREE.Vector3(x, y, z), phase: i / n, rate, size, peak: spray ? 0.32 : 0.5 });
+      // (the puffs go out in an order spread round the column, so a thinning plume stays a plume)
+      smokes.push({ mesh: puff, base: new THREE.Vector3(x, y, z), phase: i / n, rate, size, peak: spray ? 0.32 : 0.5, place, rank: (i * 0.618034) % 1 });
     }
   };
   const at = (s: StripDef, along: number, across: number): { x: number; z: number } => stripPoint(s, along, across);
@@ -331,7 +344,7 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
       kit.house(p.x, p.z, ry, 9.5, 6, 3, k % 2 ? 0xa85e45 : 0x9c5440, SLATE[0], 'smelters\' row');
     }
   }
-  smoke(stack.x, stack.y, stack.z, 9, 0.11, 7);
+  smoke(stack.x, stack.y, stack.z, 9, 0.11, 7, false, 'redwater');
 
   // ---- Table Mesa: the survey camp on top ----
   {
@@ -360,6 +373,7 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
   }
 
   // ---- Port Varrow: the quay on the estuary, its cranes and sheds, the harbour houses ----
+  const cranes: { x: number; y: number; z: number; yaw: number; phase: number }[] = [];
   {
     const l = PLACE_BY_ID.port.landing!;
     // along the bank: across the beach's own line
@@ -377,8 +391,8 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
         const gy = 2;
         for (const [px, pz] of [[-2, -2], [2, -2], [-2, 2], [2, 2]]) kit.box(cx, cz, ry, 0.5, 13, 0.5, 0x9a5b2a, px, 0, pz, gy);
         kit.box(cx, cz, ry, 5, 3, 5, 0xb0702f, 0, 13, 0, gy);
-        const jib = new THREE.BoxGeometry(22, 0.8, 0.8).translate(8, 15.5, 0).rotateZ(0.32);
-        kit.put(jib, 0xc27a33, cx, gy, cz, ry + Math.PI / 2 + (k > 0 ? 0.5 : -0.4));
+        // the jib turns on the cab: it is not baked with the rest
+        cranes.push({ x: cx, y: gy, z: cz, yaw: ry + Math.PI / 2 + (k > 0 ? 0.5 : -0.4), phase: k > 0 ? 0 : 2.1 });
       }
     }
     for (const [ox, oz, w, d] of [[72, 34, 30, 14], [106, 30, 24, 12]]) {
@@ -397,8 +411,19 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
   }
 
   // ---- Skerry Light: the tower on the island, and the keeper's house in its lee ----
-  const lamp = new THREE.Mesh(new THREE.SphereGeometry(1.4, 10, 8), new THREE.MeshBasicMaterial({ color: 0xfff1c8 }));
-  const beam = new THREE.Mesh(new THREE.ConeGeometry(16, 220, 16, 1, true).rotateZ(Math.PI / 2).translate(110, 0, 0), new THREE.MeshBasicMaterial({ color: 0xfff0c8, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
+  const lampLit = new THREE.Color();
+  // the lantern's glass, lit from within: warm while the lamp burns, dark once it has no oil
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(1.9, 1.9, 2.8, 10), new THREE.MeshBasicMaterial({ color: LAMP_LIT }));
+  lamp.name = 'lantern';
+  // the beam: brightest at the lantern, gone by its far end (it is added to what is behind it, so black is nothing)
+  const beamGeo = new THREE.ConeGeometry(16, 220, 16, 6, true).rotateZ(Math.PI / 2).translate(110, 0, 0);
+  {
+    const pos = beamGeo.getAttribute('position');
+    const col = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) col.fill((1 - clamp(pos.getX(i) / 220, 0, 1)) ** 1.6, i * 3, i * 3 + 3);
+    beamGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  }
+  const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color: 0xfff0c8, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false }));
   {
     const s = STRIP_BY_ID.skerry;
     const p = at(s, 30, 78);
@@ -406,7 +431,8 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
     kit.round(p.x, p.z, 2.4, 3.4, 22, WHITE, 0, 14, gy);
     kit.round(p.x, p.z, 2.55, 2.85, 3, 0xb0301b, 9, 14, gy);
     kit.round(p.x, p.z, 3.4, 3.4, 0.6, TARRED, 22, 14, gy);
-    kit.round(p.x, p.z, 1.9, 1.9, 2.8, 0xd9e4e6, 22.6, 10, gy);
+    // the glass the cap stands on (a building to run into, as ever), just inside the lantern drawn lit over it
+    kit.round(p.x, p.z, 1.8, 1.8, 2.8, 0xd9e4e6, 22.6, 10, gy);
     kit.cone(p.x, p.z, 2.4, 2, 0xb0301b, 25.4, 10, 0, gy);
     const k = at(s, 10, 62);
     kit.house(k.x, k.z, yawOf(s), 10, 6.5, 3.2, WHITE, SLATE[0], 'keeper\'s house');
@@ -447,6 +473,51 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
   for (const [x, z, ry, what] of [[1890, 699, -0.6, 'smithy'], [1808, 760, -0.2, 'cottage'], [1902, 648, 0.4, 'cottage']] as const) kit.house(x, z, ry, what === 'smithy' ? 12 : 8, 7, 3.2, what === 'smithy' ? 0x9a8f80 : WALL[0], SLATE[1], what);
 
   group.add(kit.mesh('landmarks'));
+  addWindows(kit.windows);
+
+  // ---- the cranes' jibs, a cable and a hook on each: one mesh for both, slewing as the quay is worked ----
+  const jibGeo = (() => {
+    const c = new THREE.Color();
+    const parts = [
+      [new THREE.BoxGeometry(22, 0.8, 0.8).translate(8, 15.5, 0).rotateZ(0.32), 0xc27a33],
+      [new THREE.BoxGeometry(0.12, 10.6, 0.12).translate(12.95, 15.3, 0), 0x2a2a28],
+      [new THREE.BoxGeometry(0.9, 0.8, 0.9).translate(12.95, 9.6, 0), 0x3d3a36],
+    ] as const;
+    const geos = parts.map(([g, hex]) => {
+      const n = g.getAttribute('position').count;
+      const col = new Float32Array(n * 3);
+      c.setHex(hex);
+      for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+      g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      g.deleteAttribute('uv');
+      return g;
+    });
+    return mergeGeometries(geos, false)!;
+  })();
+  const jibs = new THREE.InstancedMesh(jibGeo, KIT_MATERIAL, cranes.length);
+  jibs.name = 'cranes';
+  // how far a jib reaches from its crane, on the ground
+  jibGeo.computeBoundingBox();
+  const reach = Math.hypot(Math.max(-jibGeo.boundingBox!.min.x, jibGeo.boundingBox!.max.x), 0.5);
+  const jm = new THREE.Matrix4();
+  const jq = new THREE.Quaternion();
+  const UP = new THREE.Vector3(0, 1, 0);
+  const ONE3 = new THREE.Vector3(1, 1, 1);
+  const SLEW = 0.55;
+  const SWING = 0.75;
+  const setJibs = (): void => {
+    cranes.forEach((k, i) => {
+      jq.setFromAxisAngle(UP, k.yaw + SWING * Math.sin(k.phase));
+      jm.compose(new THREE.Vector3(k.x, k.y, k.z), jq, ONE3);
+      jibs.setMatrixAt(i, jm);
+    });
+    jibs.instanceMatrix.needsUpdate = true;
+  };
+  setJibs();
+  jibs.computeBoundingSphere();
+  // (the jib's bounding sphere is for every way it can turn)
+  if (jibs.boundingSphere) jibs.boundingSphere.radius += reach;
+  group.add(jibs);
 
   // ---- the channel to the Skerries: buoys either side, red to port going out ----
   const buoys = new THREE.Group();
@@ -481,7 +552,8 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
   return {
     group,
     refused: kit.refused,
-    update(t, level) {
+    cranes: cranes.map((k) => ({ x: k.x, z: k.z, reach })),
+    update(t, level, vig = {}, dt = 0) {
       sails.rotation.x = t * 0.9;
       falls.update(t);
       buoys.position.y = level - 0.3;
@@ -490,19 +562,36 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
         b.rotation.z = Math.sin(t * 1.1 + i * 1.7) * 0.08;
       });
       for (const s of smokes) {
+        const v = s.place ? vig[s.place] ?? 1 : 1;
+        const share = s.place ? smokeShare(v) : 1;
+        s.mesh.visible = s.rank < share;
+        if (!s.mesh.visible) continue;
         const u = (((t * s.rate + s.phase) % 1) + 1) % 1;
         s.mesh.position.set(s.base.x + u * s.size * 2.2 + Math.sin(t * 0.5 + s.phase * 6) * 1.5, s.base.y + u * s.size * 3.5, s.base.z + u * s.size * 0.6);
         const sc = s.size * (0.4 + u * 1.3);
         s.mesh.scale.setScalar(sc);
-        (s.mesh.material as THREE.MeshLambertMaterial).opacity = s.peak * (1 - u) * (1 - 0.6 * night);
+        (s.mesh.material as THREE.MeshLambertMaterial).opacity = s.peak * (1 - u) * (1 - 0.6 * night) * (s.place ? lerp(0.35, 1, v) : 1);
       }
+      // the light: the lantern as lit as it has oil to burn, the beam sweeping if it burns at all
+      const sv = vig.skerry ?? 1;
       beam.rotation.y = t * 0.8;
+      const bo = beamOf(sv, night, t);
+      beam.visible = bo > 0.004;
+      (beam.material as THREE.MeshBasicMaterial).opacity = bo;
+      (lamp.material as THREE.MeshBasicMaterial).color.setHex(LAMP_DARK).lerp(lampLit.setHex(LAMP_LIT), lanternOf(sv, t));
+      // the furnace mouth, as hot as there is coke to burn
+      const fo = (0.35 + 0.6 * night) * furnaceShare(vig.redwater ?? 1);
+      furnace.visible = fo > 0.01;
+      (furnace.material as THREE.MeshBasicMaterial).opacity = fo;
+      // the cranes swing between the hold and the quay, as fast as there is cargo to load
+      const slew = slewShare(vig.port ?? 1);
+      if (slew > 0 && dt > 0) {
+        for (const k of cranes) k.phase += dt * SLEW * slew;
+        setJibs();
+      }
     },
     setNight(n) {
       night = n;
-      (beam.material as THREE.MeshBasicMaterial).opacity = 0.32 * clamp((n - 0.15) / 0.5, 0, 1);
-      (lamp.material as THREE.MeshBasicMaterial).color.setHex(n > 0.15 ? 0xfff1c8 : 0xcfd6d2);
-      (furnace.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.6 * n;
     },
   };
 }
