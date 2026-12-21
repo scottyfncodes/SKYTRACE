@@ -314,13 +314,15 @@ export class FreightGame {
       $('workshop').hidden = true;
       this.drawBoard();
     });
-    tap('b-chart', () => {
+    const openChart = (at: PlaceId): void => {
       this.audio.click();
-      const here = this.company.at;
-      this.chart = { view: DISTRICT[here] === 'The valley' ? 'valley' : 'country', selected: here };
+      this.chart = { view: DISTRICT[at] === 'The valley' ? 'valley' : 'country', selected: at };
       $('chart').hidden = false;
       this.drawChart();
-    });
+    };
+    tap('b-chart', () => openChart(this.company.at));
+    // the big load waiting elsewhere: the chart, open at the place it is waiting
+    tap('b-big', () => openChart(($('b-big').dataset.place as PlaceId | undefined) ?? this.company.at));
     tap('c-close', () => {
       $('chart').hidden = true;
     });

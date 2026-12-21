@@ -49,7 +49,7 @@ export const TRADE: Record<PlaceId, readonly Goods[]> = {
     g('Window glass', 'fragile', 90, ['quarry', 'sawmill', 'kell'], 2),
     g('Survey instruments', 'fragile', 60, ['quarry', 'kell'], 2),
     g('Generator', 'rigid', 260, ['quarry', 'sawmill', 'kell'], 2),
-    g('Diesel tank', 'liquid', 800, ['mine', 'quarry'], 2),
+    g('Diesel tank', 'liquid', 800, ['mine', 'quarry', 'sawmill'], 2),
     g('Shop window', 'fragile', 320, ['village'], 2),
     g('Winding engine', 'rigid', 1400, ['mine'], 2),
     g('Seed potatoes', 'rigid', 500, ['lowmoor'], 2),
@@ -274,6 +274,22 @@ export function bigState(place: PlaceId, standing: number, stock: Readonly<Recor
   const stopped = suppliers(place, TRADE).filter((p) => !isWorking(stock, p));
   if (stopped.length) return { kind: 'chain', goods, stopped };
   return { kind: 'ready', goods, to: goods.to[0] };
+}
+
+/**
+ * The nearest big load ready elsewhere that a work still wants: what the board names, so a player at any place
+ * knows where the best work in the country is waiting. Null: none (or the only one is here).
+ */
+export function bigWaiting(here: PlaceId, standing: number, stock: Readonly<Record<PlaceId, number>>, thriving: Thriving | undefined, works?: Works): { from: PlaceId; goods: Goods; to: PlaceId } | null {
+  let best: { from: PlaceId; goods: Goods; to: PlaceId; time: number } | null = null;
+  for (const from of Object.keys(BIG) as PlaceId[]) {
+    if (from === here) continue;
+    const b = bigState(from, standing, stock, thriving, works);
+    if (b.kind !== 'ready' || !forWork(works, b.to, b.goods.name)) continue;
+    const time = journey(here, from)?.time ?? Infinity;
+    if (!best || time < best.time) best = { from, goods: b.goods, to: b.to, time };
+  }
+  return best && { from: best.from, goods: best.goods, to: best.to };
 }
 
 /** A big load for a work that wants no more of it. */

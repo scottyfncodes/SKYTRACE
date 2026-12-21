@@ -9,7 +9,8 @@ import { TRAIT, cells, itemAt, payload, strapsUsed, trimOf, trimState, trimWords
 import { UPGRADES, VEHICLE_NAME, boatTuneOf, canSwitch, holdOf, nextUpgrade, shedAt, standingOf, standingTitle, truckTuneOf, tuneOf, type Company, type UpgradeId } from '../freight/company';
 import { DUSK, canLeave, dayShare, eta, forecast, hhmm } from '../freight/day';
 import { SURFACE, SURFACE_WORD, departure, groundWord } from '../freight/field';
-import { directWays, distance, fairRun, firstStop, journey, nextStop, roadStop, serves, wayDistance, type Vehicle } from '../freight/jobs';
+import { bigWaiting, directWays, distance, fairRun, firstStop, journey, nextStop, roadStop, serves, wayDistance, type Vehicle } from '../freight/jobs';
+import { loadOf } from '../freight/works';
 import { sound, waterEnv } from '../freight/pilotage';
 import { stretches, survey } from '../freight/route';
 import { chopWord, compass, kmh, levelWord, meanWind, rainWord, wetness, windWords, type Sky } from '../freight/weather';
@@ -64,6 +65,12 @@ export function tagWay(v: Vehicle, here: PlaceId, to: PlaceId): { far: string; n
   return { far: wayTo(here, to), needs: first ? `by ${BY[first.by]} first` : '' };
 }
 
+/** On a big load's tag, which of its work's loads it is: "Load 2 of 3, ". */
+function bigLoad(it: Item, m: BoardModel): string {
+  const n = it.big ? loadOf(m.company.works, it.to as PlaceId, it.name) : undefined;
+  return n ? `<span class="of">Load ${n.n} of ${n.of}, </span>` : '';
+}
+
 function tag(it: Item, attr: string, m: BoardModel, state: 'aboard' | 'full' | '', shed = false): string {
   const to = placeNamed(it.to);
   const j = tagWay(m.company.vehicle, m.place.id, to.id);
@@ -72,7 +79,7 @@ function tag(it: Item, attr: string, m: BoardModel, state: 'aboard' | 'full' | '
     <span class="tag-name"><span>${esc(it.name)}</span>${traitLabel(it)}</span>
     <span class="tag-pay">${it.big ? `<span class="trait big" title="${esc(placeNamed(it.from).name)} is thriving and has its best work to send">Big load</span>` : ''}${it.want ? `<span class="trait want" title="${esc(to.name)} is short of it: pays ${Math.round(it.want * 100)}% over the odds">Wanted</span>` : ''}${money(it.pay)}</span>
     <span class="tag-to">${ratingMark(to.rating)}<span>${esc(to.name)}</span>${j.needs ? `<span class="needs">${esc(j.needs)}</span>` : `<span>${j.far}</span>`}</span>
-    <span class="tag-meta">${it.mass} kg${rush}</span>
+    <span class="tag-meta">${bigLoad(it, m)}${it.mass} kg${rush}</span>
   </button></li>`;
 }
 
@@ -258,6 +265,17 @@ export function renderBoard(m: BoardModel): void {
   if (tags.length) list.innerHTML = tags.join('');
   else if (p.standing > level) list.innerHTML = `<li class="offers-empty">Nobody here hands freight to a stranger. Come back as a ${esc(standingTitle(p.standing))}.</li>`;
   else list.innerHTML = `<li class="offers-empty">Nothing more waiting here. Move on: every outstation has something for home.</li>`;
+
+  // where the best work in the country is waiting, when it is not here and none is aboard
+  const big = waiting.some(({ it }) => it.big) || c.items.some((it) => it.big) ? null : bigWaiting(p.id, level, c.stock, c.thriving, c.works);
+  const note = $('b-big');
+  note.hidden = !big;
+  if (big) {
+    const from = PLACE_BY_ID[big.from].name;
+    note.dataset.place = big.from;
+    note.innerHTML = `<b>Big load at ${esc(from)}</b><span>${esc(big.goods.name)}</span>`;
+    note.setAttribute('aria-label', `Big load waiting at ${from}: ${big.goods.name.toLowerCase()} for ${PLACE_BY_ID[big.to].name}. Open the chart there`);
+  }
 
   // the load sheet
   const items = c.items;

@@ -89,6 +89,16 @@ export function forWork(works: Works | undefined, to: PlaceId, name: string): Wo
   return w && name in w.needs && wanted(works, w).includes(name) ? w : undefined;
 }
 
+/** Which of a work's loads this one would be: "2 of 3" for the school's second stone, "3 of 4" for the ship. */
+export function loadOf(works: Works | undefined, to: PlaceId, name: string): { n: number; of: number } | undefined {
+  const w = forWork(works, to, name);
+  if (!w) return undefined;
+  const s = works?.[w.id];
+  const of = Object.values(w.needs).reduce((a, b) => a + b, 0);
+  const have = Object.entries(w.needs).reduce((a, [k, n]) => a + Math.min(n, s?.have[k] ?? 0), 0);
+  return { n: have + 1, of };
+}
+
 /** A load for a work, landed in good order. */
 export interface Credit {
   work: Work;
