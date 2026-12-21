@@ -33,7 +33,7 @@ function kindOf(m: THREE.MeshLambertMaterial): string {
 }
 
 /** One piece in the root's frame, as plain triangles with a colour at every corner. */
-function flatten(mesh: THREE.Mesh, toRoot: THREE.Matrix4): THREE.BufferGeometry {
+export function flatten(mesh: THREE.Mesh, toRoot: THREE.Matrix4): THREE.BufferGeometry {
   const src = mesh.geometry;
   const g = src.index ? src.toNonIndexed() : src.clone();
   for (const name of Object.keys(g.attributes)) if (name !== 'position' && name !== 'normal' && name !== 'color') g.deleteAttribute(name);

@@ -9,7 +9,7 @@ import { RUINED, type Item } from './cargo';
 import { noTally, opensAt, standingOf, type Company } from './company';
 import { DAWN, KEEP } from './day';
 import { TRADE, openPlaces, rushTip, type Vehicle } from './jobs';
-import { runsOvernight, wagesOf } from './runs';
+import { crewsOf, runsOvernight, wagesOf } from './runs';
 import { FULL, NEEDS, THRIVE, countMornings, isThriving, isWorking, laneKey, overnight, supply, supplyOf, wanting, type Thriving } from './stock';
 import { KEEP_BUILT, WORKS, credit, isBuilt, keeps, type Credit, type WorkId } from './works';
 import type { CrashWhy } from '../vehicle/plane';
@@ -383,7 +383,7 @@ export function closeDay(c: Company): DayLedger {
   lines.push({ label: 'Yard and wages', note: 'Every day', amount: -KEEP });
   const n = Object.keys(c.runs).length;
   const wages = wagesOf(c.runs);
-  if (n) lines.push({ label: 'Regular runs', note: `${n} ${n === 1 ? 'driver' : 'drivers'}`, amount: -wages });
+  if (n) lines.push({ label: 'Regular runs', note: crewsOf(c.runs), amount: -wages });
   const net = lines.reduce((sum, l) => sum + l.amount, 0);
   c.cash -= KEEP + wages;
   const best = net > c.bestDay && net > 0;

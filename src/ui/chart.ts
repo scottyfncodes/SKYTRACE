@@ -9,7 +9,7 @@
 import { VEHICLE_NAME, standingTitle, type Company } from '../freight/company';
 import { NEEDS, THRIVE, daysWord, isThriving, isWorking, stoppedSending, supplyOf, suppliers, type CountryLine, type Supply } from '../freight/stock';
 import { TRADE, VEHICLES, bigState, journey, wayDistance } from '../freight/jobs';
-import { RUN_LANES, runOffer, runWage } from '../freight/runs';
+import { RUN_LANES, runKit, runOffer, runWage } from '../freight/runs';
 import { WORKS, builtCount, workAt, workWords, type Works } from '../freight/works';
 import { BASIN_HALF, PEAK, PLACES, PLACE_BY_ID, WORLD_HALF, type PlaceDef, type PlaceId } from '../world/worldData';
 import { BY, wayTo } from './board';
@@ -170,14 +170,15 @@ export function runSection(id: PlaceId, life: Life, standing: number): string {
     ])}</dl><div class="cp-acts"><button class="chip" type="button" data-run-stop="${id}">Stop the run</button></div>`;
   }
   const from = PLACE_BY_ID[o.from].name;
+  const kit = runKit(o.from, id);
   if (o.carried < RUN_LANES) {
     const left = RUN_LANES - o.carried;
-    return `<h4>Regular run</h4><p class="cp-note">${esc(`Carry ${left} more ${left === 1 ? 'load' : 'loads'} between here and ${from} and you know the run well enough to put a lorry on it.`)}</p>`;
+    return `<h4>Regular run</h4><p class="cp-note">${esc(`Carry ${left} more ${left === 1 ? 'load' : 'loads'} between here and ${from} and you know the run well enough to put ${kit.a} of your own on it.`)}</p>`;
   }
   const short = (life.cash ?? 0) < o.cost;
   return `<h4>Regular run</h4><dl class="cp-rows">${rows([
     { k: 'Would bring', v: esc(`${o.name} from ${from}, a day and a half every night it is working`) },
-    { k: 'Costs', v: esc(`${money(o.cost)} for the lorry, then ${money(o.wage)} a night`) },
+    { k: 'Costs', v: esc(`${money(o.cost)} for ${kit.the}, then ${money(o.wage)} a night`) },
   ])}</dl><div class="cp-acts"><button class="chip" type="button" data-run-hire="${id}"${short ? ' disabled' : ''}>Put on the run</button>${short ? `<span class="cp-note">${esc(`${money(o.cost - (life.cash ?? 0))} short`)}</span>` : ''}</div>`;
 }
 

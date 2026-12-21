@@ -28,7 +28,7 @@ import { $, clock, money } from '../ui/dom';
 import { Hud, LEAN_WARN, THIN, TOUCH, type HudModel } from '../ui/hud';
 import { paintMaps } from '../ui/map';
 import { DISTRICT, countryHtml, drawChart, inValley, pickPlace, placeSheet, placesIn, type ChartView } from '../ui/chart';
-import { countryLine } from '../freight/stock';
+import { countryLine, isWorking } from '../freight/stock';
 import { isBuilt, madeOn } from '../freight/works';
 import { showBill, showLedger, showReceipt } from '../ui/paper';
 import { SCOW, afloat, draughtOf, stepBoat, trimOf as floatsAt, type BoatEnv, type BoatInput, type BoatState } from '../vehicle/boat';
@@ -45,7 +45,8 @@ import { Ground, type GroundKind } from '../world/ground';
 import { buildLandings, type LandingView } from '../world/landingsView';
 import { buildLandmarks, type Landmarks } from '../world/landmarks';
 import { aboard, buildShip, type Ship } from '../world/ship';
-import { endRun, hireRun, runOffer } from '../freight/runs';
+import { Traffic, lanesOf } from '../world/traffic';
+import { RUN_LANES, endRun, hireRun, runKit, runOffer, runWords } from '../freight/runs';
 import { buildProps, updateProps, type WorldProps } from '../world/props';
 import { buildWindows, easeTo, vigours, type WindowView } from '../world/life';
 import { treeTop } from '../world/plants';
@@ -101,6 +102,10 @@ export class FreightGame {
   private shown: Record<PlaceId, number> | null = null;
   private readonly landmarks: Landmarks;
   private readonly ship: Ship;
+  /** The country's lorries and boats, and the outfit's own runs. */
+  private readonly traffic = new Traffic();
+  /** What the traffic was last set from, to set it again only when that changes. */
+  private trafficFrom = '';
   /** When the ship cast off today (this.t), to watch her go: null if she has not, or sailed before a reload. */
   private sailedAt: number | null = null;
   private readonly heron = new HeronMesh();
@@ -242,7 +247,7 @@ export class FreightGame {
     const baked = new THREE.Group();
     rebake([this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group], baked, REBAKE_PATCH);
     this.built = [this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group, baked];
-    scene.add(baked, this.props.group, this.landmarks.group, this.ship.group, this.windows.mesh, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
+    scene.add(baked, this.props.group, this.landmarks.group, this.ship.group, this.traffic.group, this.windows.mesh, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
 
     this.env = {
       height,
@@ -331,6 +336,8 @@ export class FreightGame {
     tap('b-big', () => openChart(($('b-big').dataset.place as PlaceId | undefined) ?? this.company.at));
     tap('c-close', () => {
       $('chart').hidden = true;
+      // (what the chart showed may have been the board's news)
+      if (this.mode === 'board') this.drawBoard();
     });
     // a regular run, put on or taken off from the place's sheet: both cost money for good, so both are asked first
     $('c-place').addEventListener('click', (e) => {
@@ -345,7 +352,7 @@ export class FreightGame {
         if (!o) return;
         this.confirm(
           `A regular run to ${PLACE_BY_ID[to].name}?`,
-          `A lorry and a driver bring ${o.name.toLowerCase()} from ${PLACE_BY_ID[o.from].name} every night it is working. ${money(o.cost)} for the lorry now, and ${money(o.wage)} a night on the ledger.`,
+          `${runWords(o.from, to)} ${o.name.toLowerCase()} from ${PLACE_BY_ID[o.from].name} every night it is working. ${money(o.cost)} for ${runKit(o.from, to).the} now, and ${money(o.wage)} a night on the ledger.`,
           'Put it on',
           'Not now',
           () => {
@@ -476,6 +483,9 @@ export class FreightGame {
     drawChart($<HTMLCanvasElement>('c-map'), { ...this.chart, here: c.at, open, life: c });
     $('c-line').innerHTML = countryHtml(countryLine(c.stock, c.thriving, open), c.works);
     $('c-place').innerHTML = placeSheet(this.chart.selected, c.at, standing, c);
+    // a run known well enough, once seen on its sheet, is no longer news on the board
+    const sel = this.chart.selected;
+    if ((runOffer(sel, c.lanes, standing)?.carried ?? 0) >= RUN_LANES && !c.told.includes(`run:${sel}`)) c.told.push(`run:${sel}`);
     for (const b of document.querySelectorAll<HTMLElement>('#c-view [data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === this.chart.view));
   }
 
@@ -1632,6 +1642,8 @@ export class FreightGame {
     this.ship.update(this.t, this.level, !sailed ? { at: 'quay', aboard: aboard(this.company.works) } : this.sailedAt === null ? { at: 'gone' } : { at: 'sailing', seconds: this.t - this.sailedAt });
     this.windows.update(vig, this.night);
     const f = this.followed();
+    if (this.frames % 30 === 0) this.setTraffic();
+    this.traffic.update(this.paused ? 0 : dt, { you: f, eye: camera.position, level: this.level, t: this.t });
     // (behind the loading card the ground gets most of the frame)
     this.bundle.update(dt, this.t, f, this.booting ? 14 : 4);
     // (a road is not always where the land is: a bridge, a cutting; and a camera does not go under the river)
@@ -1650,6 +1662,16 @@ export class FreightGame {
     this.frames++;
     const every = this.booting ? 8 : this.mode === 'board' ? 6 : 1;
     if (this.frames % every === 0) renderer.render(scene, camera);
+  }
+
+  /** The traffic on the roads and the water, from who is working and the runs the outfit has on. */
+  private setTraffic(): void {
+    const c = this.company;
+    const open = new Set(openPlaces(standingOf(c)));
+    const from = `${Object.keys(c.runs).join()}|${[...open].filter((p) => isWorking(c.stock, p)).join()}|${open.size}`;
+    if (from === this.trafficFrom) return;
+    this.trafficFrom = from;
+    this.traffic.setLanes(lanesOf(c.runs, c.stock, open));
   }
 
   private hudModel(wind: Wind, stops: ReadonlySet<PlaceId>): HudModel {
