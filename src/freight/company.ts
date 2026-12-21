@@ -11,7 +11,8 @@ import { HOME, PLACES, PLACE_BY_ID, type PlaceId } from '../world/worldData';
 import { cells, stow, type HoldSpec, type Item } from './cargo';
 import { DAWN } from './day';
 import { VEHICLES, seedIds, servedBy, serves, type Vehicle } from './jobs';
-import { FULL, freshStock, type LastIn, type Thriving } from './stock';
+import { freshStock, type LastIn, type Thriving } from './stock';
+import { WORK_BY_ID, keepOf, loadWorks, type WorkId, type Works } from './works';
 
 export const SAVE_KEY = 'skytrace.freight.v1';
 
@@ -170,6 +171,8 @@ export interface Company {
   lanes: Record<string, number>;
   /** Mornings in a row each place has woken stocked: three and it is thriving. */
   thriving: Thriving;
+  /** What the big loads have built so far, and the ship's sailings. */
+  works: Works;
 }
 
 /** A day's work as the ledger counts it. Costs are kept as positive sums. */
@@ -186,14 +189,16 @@ export interface Tally {
   wrecks: number;
   /** Places the outfit brought back to work today, in the order it did. */
   back: PlaceId[];
+  /** Works done today: built, or the ship sailed. */
+  done: WorkId[];
 }
-export const noTally = (): Tally => ({ legs: 0, loads: 0, freight: 0, fuel: 0, repairs: 0, lost: 0, wrecks: 0, back: [] });
+export const noTally = (): Tally => ({ legs: 0, loads: 0, freight: 0, fuel: 0, repairs: 0, lost: 0, wrecks: 0, back: [], done: [] });
 
 export const START_CASH = 150;
 
 export function newCompany(): Company {
   const visits = Object.fromEntries(PLACES.map((p) => [p.id, 0])) as Record<PlaceId, number>;
-  return { cash: START_CASH, standingPts: 0, upgrades: { engine: 0, gear: 0, hold: 0, motor: 0, running: 0, bed: 0, screw: 0, hull: 0, deck: 0 }, at: HOME, vehicle: 'heron', visits, taken: [], legs: 0, day: 1, clock: DAWN, today: noTally(), bestDay: 0, streak: 0, items: [], shed: {}, losses: [], wear: 0, delivered: 0, wrecks: 0, earned: 0, bestStreak: 0, greasers: 0, told: [], stock: freshStock(), lastIn: {}, lanes: {}, thriving: {} };
+  return { cash: START_CASH, standingPts: 0, upgrades: { engine: 0, gear: 0, hold: 0, motor: 0, running: 0, bed: 0, screw: 0, hull: 0, deck: 0 }, at: HOME, vehicle: 'heron', visits, taken: [], legs: 0, day: 1, clock: DAWN, today: noTally(), bestDay: 0, streak: 0, items: [], shed: {}, losses: [], wear: 0, delivered: 0, wrecks: 0, earned: 0, bestStreak: 0, greasers: 0, told: [], stock: freshStock(), lastIn: {}, lanes: {}, thriving: {}, works: {} };
 }
 
 /** Deliveries needed for each standing, and what the valley calls you at it. */
@@ -328,7 +333,8 @@ export function loadCompany(s: Store): Company {
     // an outfit saved before there were days starts one now, at dawn
     c.day = Math.max(1, Math.round(num(p.day, 1)));
     c.clock = clamp(Math.round(num(p.clock, DAWN)), DAWN, DAWN + 1440);
-    for (const k of Object.keys(c.today) as (keyof Tally)[]) if (k !== 'back') c.today[k] = Math.max(0, Math.round(num(p.today?.[k], 0)));
+    for (const k of Object.keys(c.today) as (keyof Tally)[]) if (k !== 'back' && k !== 'done') c.today[k] = Math.max(0, Math.round(num(p.today?.[k], 0)));
+    c.today.done = Array.isArray(p.today?.done) ? [...new Set(p.today.done.filter((id) => WORK_BY_ID[id as WorkId]))] : [];
     c.today.back = Array.isArray(p.today?.back) ? [...new Set(p.today.back.filter((id) => PLACE_BY_ID[id as PlaceId]))] : [];
     c.bestDay = Math.max(0, Math.round(num(p.bestDay, 0)));
     c.streak = Math.max(0, Math.round(num(p.streak, 0)));
@@ -358,8 +364,10 @@ export function loadCompany(s: Store): Company {
     c.bestStreak = Math.max(0, num(p.bestStreak, 0));
     c.greasers = Math.max(0, num(p.greasers, 0));
     c.told = Array.isArray(p.told) ? p.told.filter((t) => typeof t === 'string') : [];
+    // (read first: a place with its work done keeps more)
+    c.works = loadWorks(p.works);
     // an outfit saved before the country kept stock wakes to the first morning's
-    for (const pl of PLACES) c.stock[pl.id] = clamp(num(p.stock?.[pl.id], c.stock[pl.id]), 0, FULL);
+    for (const pl of PLACES) c.stock[pl.id] = clamp(num(p.stock?.[pl.id], c.stock[pl.id]), 0, keepOf(pl.id, c.works));
     c.lastIn = {};
     for (const pl of PLACES) {
       const l = p.lastIn?.[pl.id];

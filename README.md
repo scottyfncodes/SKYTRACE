@@ -150,6 +150,21 @@ Every place but home lives on one thing it cannot make for itself. The smelter a
 - **The country line.** The chart's heading says how the whole country stands, in one line and one bar: how many places are working, how many thriving, how many short, and how many have run out.
 - **Milestones.** Five, each a thing the country is rather than a count of work: the first place brought back, the first place thriving, the copper road (mine, Redwater and port all thriving), half the country thriving, and every place open, working and stocked. Each is stamped on the ledger once, the day it is first true, and never more than one a day.
 
+## The works
+
+Every big load is for something, and the outfit builds it. Six works stand round the country, each made of big loads:
+
+- **The new school** at Varrow Village: three loads of stone from the quarry.
+- **The new level** at Blackwater Mine: three loads of props from the sawmill.
+- **A new coble** for the fish camp at Varrow Sands: one, built at Force Foot.
+- **The keel** at Force Foot: two loads of oak from Birk Camp.
+- **The full blast** at Redwater: two loads of rich ore from the mine and a season's coke from the port.
+- **The ship** at Port Varrow: copper from Redwater, the harvest grain from Ashby, the wool clip from Lowmoor and kelp ash from Skerry Light, one of each.
+
+A big load counts toward its work when it is handed over in good order, and the receipt says how far the work has got. The last load builds it. A place with its work built keeps nine days of what it needs instead of six, so it rides out a bad night, thrives more easily and sends its own big load more often, which is how one work feeds the next. Once a work is built its big load is not sent again, and the chart says so. The ship is the exception: when she sails full her hold is empty and the next ship starts loading, so the coast always has something to fill. Redwater on full blast shows from a long way off: its plume stands nearly twice the size and thicker, for as long as the furnace has coke.
+
+The chart's heading counts the works built and the ship's sailings, and each place's sheet says how its work stands. The ledger stamps a work BUILT, or the first sailing SAILED FULL, the day it happens.
+
 ## The weather
 
 The weather moves with the clock, and the same hour of the same day always has the same weather. The board reads it when you leave and the leg is run in it.

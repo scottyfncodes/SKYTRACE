@@ -5,7 +5,7 @@
  * the country fares tells whether the freight matters to it.
  */
 import { TRADE } from '../../src/freight/jobs';
-import { NEEDS, freshStock, isWorking, overnight, sources, supply, supplyOf } from '../../src/freight/stock';
+import { NEEDS, freshStock, isWorking, overnight, sources, supply, supplyOf, type Keeps } from '../../src/freight/stock';
 import { PLACES, type PlaceId } from '../../src/world/worldData';
 
 export interface Run {
@@ -22,8 +22,8 @@ export interface Run {
 const needy = PLACES.filter((p) => NEEDS[p.id]).map((p) => p.id);
 const mass = (from: PlaceId, name: string): number => TRADE[from].find((g) => g.name === name)!.mass;
 
-/** Run the whole country (every place open) for `days`, with an outfit carrying `loads` staple loads a day. */
-export function runCountry(days: number, loads: number): Run {
+/** Run the whole country (every place open) for `days`, with an outfit carrying `loads` staple loads a day. `keeps`: works done. */
+export function runCountry(days: number, loads: number, keeps?: Keeps): Run {
   const stock = freshStock();
   const open = new Set(PLACES.map((p) => p.id));
   const run: Run = { working: [], short: [], longestOut: {}, restored: new Set() };
@@ -54,11 +54,11 @@ export function runCountry(days: number, loads: number): Run {
       for (const to of worst) {
         const src = sources(to, TRADE).find((s) => isWorking(stock, s.from));
         if (!src) continue;
-        supply(stock, to, src.name, mass(src.from, src.name));
+        supply(stock, to, src.name, mass(src.from, src.name), keeps);
         break;
       }
     }
-    overnight(stock, day, open, TRADE);
+    overnight(stock, day, open, TRADE, keeps);
   }
   return run;
 }

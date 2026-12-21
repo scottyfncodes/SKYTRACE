@@ -12,6 +12,7 @@ import { getRoads } from '../world/terrain';
 import { PLACES, PLACE_BY_ID, STRIPS, type PlaceId, type StripId } from '../world/worldData';
 import type { Item, Trait } from './cargo';
 import { NEEDS, isProduct, isThriving, isWorking, suppliers, supplyOf, wantOf, type Thriving } from './stock';
+import { forWork, workAt, type Work, type Works } from './works';
 
 export type Vehicle = 'heron' | 'truck' | 'scow';
 export const VEHICLES: readonly Vehicle[] = ['heron', 'truck', 'scow'];
@@ -248,6 +249,7 @@ export const BIG_PAY = 1.5;
 /** Why a place has no big load to send yet (or the one it has). */
 export type BigState =
   | { kind: 'none' }
+  | { kind: 'done'; work: Work }
   | { kind: 'locked'; goods: Goods }
   | { kind: 'thrive'; goods: Goods; mornings: number }
   | { kind: 'chain'; goods: Goods; stopped: PlaceId[] }
@@ -257,11 +259,14 @@ export type BigState =
  * Has a place a big load to send: it must be thriving, every place that sends it what it runs on must be working
  * (the chain behind it whole), and the outfit trusted with it and with where it goes.
  */
-export function bigState(place: PlaceId, standing: number, stock: Readonly<Record<PlaceId, number>>, thriving: Thriving | undefined): BigState {
+export function bigState(place: PlaceId, standing: number, stock: Readonly<Record<PlaceId, number>>, thriving: Thriving | undefined, works?: Works): BigState {
   const open = new Set(openPlaces(standing));
-  const all = (BIG[place] ?? []).filter((b) => open.has(b.to[0]));
+  const reach = (BIG[place] ?? []).filter((b) => open.has(b.to[0]));
+  // a load for a work that is done is not sent again (the ship's are: there is always a next ship)
+  const all = reach.filter((b) => !spent(works, b));
   const can = all.filter((b) => b.standing <= standing);
-  if (!all.length || !open.has(place)) return { kind: 'none' };
+  if (!open.has(place) || !reach.length) return { kind: 'none' };
+  if (!all.length) return { kind: 'done', work: workAt(reach[0].to[0])! };
   if (!can.length) return { kind: 'locked', goods: all[all.length - 1] };
   // the lowest of the places it could go to
   const goods = [...can].sort((a, b) => (stock[a.to[0]] ?? 0) - (stock[b.to[0]] ?? 0))[0];
@@ -270,6 +275,12 @@ export function bigState(place: PlaceId, standing: number, stock: Readonly<Recor
   if (stopped.length) return { kind: 'chain', goods, stopped };
   return { kind: 'ready', goods, to: goods.to[0] };
 }
+
+/** A big load for a work that wants no more of it. */
+const spent = (works: Works | undefined, b: Goods): boolean => {
+  const w = workAt(b.to[0]);
+  return !!w && b.name in w.needs && !forWork(works, b.to[0], b.name);
+};
 
 const TRAIT_PAY: Record<Trait, number> = { rigid: 1, liquid: 1.25, live: 1.4, fragile: 1.5 };
 
@@ -443,7 +454,7 @@ export const isIdle = (place: PlaceId, stock?: Readonly<Record<PlaceId, number>>
  * and a place that has run out itself has one load fewer to send, and of what
  * other places run on only the last of what it made before it stopped.
  */
-export function offersAt(place: PlaceId, visit: number, standing: number, stock?: Readonly<Record<PlaceId, number>>, thriving?: Thriving): Item[] {
+export function offersAt(place: PlaceId, visit: number, standing: number, stock?: Readonly<Record<PlaceId, number>>, thriving?: Thriving, works?: Works): Item[] {
   if (place === 'airfield' && visit === 0) {
     const t = TRADE.airfield;
     return [makeItem(t[0], place, 'quarry'), makeItem(t[1], place, 'quarry'), makeItem(t[2], place, 'sands')];
@@ -472,7 +483,7 @@ export function offersAt(place: PlaceId, visit: number, standing: number, stock?
   }
   // a thriving place has one more to send: its big load, when the chain behind it is whole
   const thrives = !!stock && isThriving(thriving, place);
-  const big = stock && thrives ? bigState(place, standing, stock, thriving) : null;
+  const big = stock && thrives ? bigState(place, standing, stock, thriving, works) : null;
   const size = boardSize(place) - (idle ? 1 : 0) + (thrives && big?.kind !== 'ready' ? 1 : 0);
   const picked = pool.slice(0, size);
   const rest = pool.slice(size);

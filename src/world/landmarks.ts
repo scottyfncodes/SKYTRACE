@@ -18,7 +18,7 @@ import { clamp, lerp, rng, smoothstep } from '../core/math';
 import { type HeightField, getRoads } from './terrain';
 import { FORCE, PLACE_BY_ID, RIVER_COURSE, STRIP_BY_ID, TARN, keepClear, stripPoint, type PlaceId, type StripDef } from './worldData';
 import { addSolids, solidsOf, type Piece } from './solids';
-import { LAMP_DARK, LAMP_LIT, addWindows, beamOf, lanternOf, furnaceShare, slewShare, smokeShare, windowsOf, type Window } from './life';
+import { LAMP_DARK, LAMP_LIT, addWindows, beamOf, blastOf, lanternOf, furnaceShare, slewShare, smokeShare, windowsOf, type Window } from './life';
 
 /** A place's pieces, gathered to be baked into one mesh. */
 class Kit {
@@ -149,7 +149,7 @@ export interface Landmarks {
    * Move what moves: the sails, the smoke, the falls, the beam, the cranes, the buoys on the day's water,
    * each place's as much as it is working (`vig`, life.ts), over `dt` seconds.
    */
-  update(t: number, level: number, vig?: Readonly<Partial<Record<PlaceId, number>>>, dt?: number): void;
+  update(t: number, level: number, vig?: Readonly<Partial<Record<PlaceId, number>>>, dt?: number, blast?: boolean): void;
   /** 0 by day .. 1 at night: the light and the furnace show. */
   setNight(night: number): void;
 }
@@ -553,7 +553,9 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
     group,
     refused: kit.refused,
     cranes: cranes.map((k) => ({ x: k.x, z: k.z, reach })),
-    update(t, level, vig = {}, dt = 0) {
+    update(t, level, vig = {}, dt = 0, blast = false) {
+      // the full blast: Redwater's plume bigger and higher, and its furnace hotter, while there is coke to burn
+      const full = blastOf(vig.redwater ?? 1, blast);
       sails.rotation.x = t * 0.9;
       falls.update(t);
       buoys.position.y = level - 0.3;
@@ -567,10 +569,12 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
         s.mesh.visible = s.rank < share;
         if (!s.mesh.visible) continue;
         const u = (((t * s.rate + s.phase) % 1) + 1) % 1;
-        s.mesh.position.set(s.base.x + u * s.size * 2.2 + Math.sin(t * 0.5 + s.phase * 6) * 1.5, s.base.y + u * s.size * 3.5, s.base.z + u * s.size * 0.6);
-        const sc = s.size * (0.4 + u * 1.3);
+        const size = s.size * (s.place === 'redwater' ? full : 1);
+        s.mesh.position.set(s.base.x + u * size * 2.2 + Math.sin(t * 0.5 + s.phase * 6) * 1.5, s.base.y + u * size * 3.5, s.base.z + u * size * 0.6);
+        const sc = size * (0.4 + u * 1.3);
         s.mesh.scale.setScalar(sc);
-        (s.mesh.material as THREE.MeshLambertMaterial).opacity = s.peak * (1 - u) * (1 - 0.6 * night) * (s.place ? lerp(0.35, 1, Math.min(v, 1)) : 1);
+        const dense = s.place === 'redwater' ? 1 + (full - 1) * 0.5 : 1;
+        (s.mesh.material as THREE.MeshLambertMaterial).opacity = Math.min(1, s.peak * dense * (1 - u) * (1 - 0.6 * night) * (s.place ? lerp(0.35, 1, Math.min(v, 1)) : 1));
       }
       // the light: the lantern as lit as it has oil to burn, the beam sweeping if it burns at all
       const sv = vig.skerry ?? 1;
@@ -580,7 +584,7 @@ export function buildLandmarks(hf: HeightField, water: THREE.ShaderMaterial): La
       (beam.material as THREE.MeshBasicMaterial).opacity = bo;
       (lamp.material as THREE.MeshBasicMaterial).color.setHex(LAMP_DARK).lerp(lampLit.setHex(LAMP_LIT), lanternOf(sv, t));
       // the furnace mouth, as hot as there is coke to burn
-      const fo = (0.35 + 0.6 * night) * furnaceShare(vig.redwater ?? 1);
+      const fo = Math.min(1, (0.35 + 0.6 * night) * furnaceShare(vig.redwater ?? 1) * full);
       furnace.visible = fo > 0.01;
       (furnace.material as THREE.MeshBasicMaterial).opacity = fo;
       // the cranes swing between the hold and the quay, as fast as there is cargo to load

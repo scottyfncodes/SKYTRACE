@@ -29,6 +29,7 @@ import { Hud, LEAN_WARN, THIN, TOUCH, type HudModel } from '../ui/hud';
 import { paintMaps } from '../ui/map';
 import { DISTRICT, countryHtml, drawChart, inValley, pickPlace, placeSheet, placesIn, type ChartView } from '../ui/chart';
 import { countryLine } from '../freight/stock';
+import { isBuilt } from '../freight/works';
 import { showBill, showLedger, showReceipt } from '../ui/paper';
 import { SCOW, afloat, draughtOf, stepBoat, trimOf as floatsAt, type BoatEnv, type BoatInput, type BoatState } from '../vehicle/boat';
 import { loadSize } from '../vehicle/deckLoad';
@@ -433,7 +434,7 @@ export class FreightGame {
     const standing = standingOf(c);
     const open = new Set(openPlaces(standing));
     drawChart($<HTMLCanvasElement>('c-map'), { ...this.chart, here: c.at, open, life: c });
-    $('c-line').innerHTML = countryHtml(countryLine(c.stock, c.thriving, open));
+    $('c-line').innerHTML = countryHtml(countryLine(c.stock, c.thriving, open), c.works);
     $('c-place').innerHTML = placeSheet(this.chart.selected, c.at, standing, c);
     for (const b of document.querySelectorAll<HTMLElement>('#c-view [data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === this.chart.view));
   }
@@ -657,7 +658,7 @@ export class FreightGame {
     this.readSky();
     this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));
     const place = PLACE_BY_ID[c.at];
-    this.offers = place.standing <= standingOf(c) ? offersAt(c.at, c.visits[c.at], standingOf(c), c.stock, c.thriving) : [];
+    this.offers = place.standing <= standingOf(c) ? offersAt(c.at, c.visits[c.at], standingOf(c), c.stock, c.thriving, c.works) : [];
     // freight taken from this board on an earlier look is the same freight, aboard or set down in the shed
     const held = [...c.items, ...(c.shed[c.at] ?? [])];
     for (const i of c.taken) {
@@ -1582,7 +1583,7 @@ export class FreightGame {
     const vig = this.life(dt);
     updateProps(this.props, this.t, vig);
     if (this.frames % 4 === 0) for (const b of this.built) nearOnly(b, camera.position);
-    this.landmarks.update(this.t, this.level, vig, dt);
+    this.landmarks.update(this.t, this.level, vig, dt, isBuilt(this.company.works, 'blast'));
     this.windows.update(vig, this.night);
     const f = this.followed();
     // (behind the loading card the ground gets most of the frame)

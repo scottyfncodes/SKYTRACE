@@ -81,11 +81,14 @@ export interface LastIn {
   by: Vehicle | 'others';
 }
 
+/** How much each place keeps, where a work done there lets it keep more than FULL (absent: FULL). */
+export type Keeps = Partial<Record<PlaceId, number>>;
+
 /** A load of what a place needs, arrived: its stock goes up. Returns the days it brought (0: not a staple). */
-export function supply(stock: Record<PlaceId, number>, to: PlaceId, name: string, mass: number): number {
+export function supply(stock: Record<PlaceId, number>, to: PlaceId, name: string, mass: number, keeps?: Keeps): number {
   if (!isStaple(to, name)) return 0;
   const before = stock[to] ?? 0;
-  stock[to] = Math.min(FULL, before + daysIn(mass));
+  stock[to] = Math.min(keeps?.[to] ?? FULL, before + daysIn(mass));
   return stock[to] - before;
 }
 
@@ -127,7 +130,7 @@ export const TRICKLE_BRING = 1.5;
  * always goes the same way. Returns the deliveries made by others, for the
  * record.
  */
-export function overnight(stock: Record<PlaceId, number>, day: number, open: ReadonlySet<PlaceId>, trade: Trade): { to: PlaceId; from: PlaceId; name: string }[] {
+export function overnight(stock: Record<PlaceId, number>, day: number, open: ReadonlySet<PlaceId>, trade: Trade, keeps?: Keeps): { to: PlaceId; from: PlaceId; name: string }[] {
   // who is working is read before anyone uses tonight's day: a cart sets out with what was there
   const working = new Set(PLACES.filter((p) => isWorking(stock, p.id)).map((p) => p.id));
   const brought: { to: PlaceId; from: PlaceId; name: string }[] = [];
@@ -143,12 +146,12 @@ export function overnight(stock: Record<PlaceId, number>, day: number, open: Rea
     const live = all.filter((s) => working.has(s.from));
     if (live.length) {
       if (roll < OTHERS) {
-        stock[p.id] = Math.min(FULL, stock[p.id] + OTHERS_BRING);
+        stock[p.id] = Math.min(keeps?.[p.id] ?? FULL, stock[p.id] + OTHERS_BRING);
         brought.push({ to: p.id, ...live[Math.floor(pick * live.length)] });
       }
     } else if (roll < TRICKLE) {
       // (what was put by, from nobody in particular: not on the record)
-      stock[p.id] = Math.min(FULL, stock[p.id] + TRICKLE_BRING);
+      stock[p.id] = Math.min(keeps?.[p.id] ?? FULL, stock[p.id] + TRICKLE_BRING);
     }
   }
   return brought;

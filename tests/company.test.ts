@@ -189,7 +189,8 @@ describe('the save', () => {
     c.legs = 9;
     c.day = 3;
     c.clock = 14 * 60 + 20;
-    c.today = { legs: 2, loads: 3, freight: 410, fuel: 31, repairs: 6, lost: 0, wrecks: 120, back: ['redwater'] };
+    c.today = { legs: 2, loads: 3, freight: 410, fuel: 31, repairs: 6, lost: 0, wrecks: 120, back: ['redwater'], done: ['school'] };
+    c.works = { school: { have: { 'Stone for the new school': 3 }, built: 2, times: 1 }, ship: { have: { 'Copper for the ship': 1 }, built: 1, times: 2 } };
     c.thriving = { port: 4, mine: 1 };
     c.bestDay = 655;
     c.streak = 2;
@@ -260,7 +261,7 @@ describe('the save', () => {
   it('does not trust a day or a clock it cannot make sense of', () => {
     const c = loadCompany(memory(JSON.stringify({ day: -4, clock: 'noon', today: { legs: -2, freight: 'lots' }, bestDay: -50 })));
     expect(c).toMatchObject({ day: 1, clock: 6 * 60, bestDay: 0 });
-    expect(c.today).toEqual({ legs: 0, loads: 0, freight: 0, fuel: 0, repairs: 0, lost: 0, wrecks: 0, back: [] });
+    expect(c.today).toEqual({ legs: 0, loads: 0, freight: 0, fuel: 0, repairs: 0, lost: 0, wrecks: 0, back: [], done: [] });
     // a clock from before dawn is dawn; one past dusk stands, because a leg can end after dark
     expect(loadCompany(memory(JSON.stringify({ clock: 120 }))).clock).toBe(6 * 60);
     expect(loadCompany(memory(JSON.stringify({ clock: 19 * 60 + 10 }))).clock).toBe(19 * 60 + 10);

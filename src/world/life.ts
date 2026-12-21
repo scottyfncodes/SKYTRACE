@@ -69,6 +69,10 @@ export const slewShare = (v: number): number => (v <= 0 ? 0 : 0.2 + 0.8 * clamp(
 
 /** How hot the smelter's furnace mouth glows, as a share of a working one's. */
 export const furnaceShare = (v: number): number => clamp(v, 0, 1);
+/** Redwater on full blast (its work done): the plume this much bigger and the furnace mouth this much hotter. */
+export const BLAST = 1.8;
+/** How much of the full blast shows: all of it while the furnace is stocked, going as it runs short, none when out or not built. */
+export const blastOf = (v: number, built: boolean): number => (built ? 1 + (BLAST - 1) * clamp((v - 0.7) / 0.3, 0, 1) : 1);
 
 /**
  * The light. A working light burns day and night: the lantern glows warm, and its beam sweeps the water

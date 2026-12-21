@@ -251,7 +251,7 @@ describe('the chart\'s sheet', () => {
     c.lastIn.redwater = { day: 3, name: 'Coal sacks', from: 'port', by: 'others' };
     c.lanes[laneKey('port', 'redwater')] = 2;
     const rows = needRows('redwater', c);
-    expect(rows.map((r) => r.k)).toEqual(['Needs', 'From', 'Stopped', 'Last in', 'Carried', 'Big load']);
+    expect(rows.map((r) => r.k)).toEqual(['Needs', 'From', 'Stopped', 'Last in', 'Carried', 'Big load', 'Works']);
     expect(rows[0].v).toContain('Run out');
     expect(rows[1].v).toContain('Port Varrow');
     expect(rows[2].v).toContain('No more copper ingots');
