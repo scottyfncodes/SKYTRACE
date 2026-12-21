@@ -975,6 +975,11 @@ button:focus-visible,
   font: 400 14px/1.3 var(--f-type);
   color: var(--ink);
 }
+.cl-works {
+  margin-top: 4px;
+  font: 600 14px/1.2 var(--f-label);
+  color: var(--ink-2);
+}
 .cl-bar {
   display: flex;
   gap: 2px;

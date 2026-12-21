@@ -9,6 +9,7 @@
 import { VEHICLE_NAME, standingTitle, type Company } from '../freight/company';
 import { NEEDS, THRIVE, daysWord, isThriving, isWorking, stoppedSending, supplyOf, suppliers, type CountryLine, type Supply } from '../freight/stock';
 import { TRADE, VEHICLES, bigState, journey, wayDistance } from '../freight/jobs';
+import { WORKS, builtCount, workAt, workWords, type Works } from '../freight/works';
 import { BASIN_HALF, PEAK, PLACES, PLACE_BY_ID, WORLD_HALF, type PlaceDef, type PlaceId } from '../world/worldData';
 import { BY, wayTo } from './board';
 import { esc, ratingMark } from './dom';
@@ -118,7 +119,7 @@ export function waysBetween(from: PlaceId, to: PlaceId): { direct: string[]; qui
 const whereIn = (district: string): string => `${/Range|coast/.test(district) ? 'on' : 'in'} ${district.replace(/^The /, 'the ').replace(/^Kell/, 'the Kell')}`;
 
 /** The country's stock and record, as the chart reads them. */
-export type Life = Pick<Company, 'stock' | 'lastIn' | 'lanes' | 'day'> & Partial<Pick<Company, 'thriving'>>;
+export type Life = Pick<Company, 'stock' | 'lastIn' | 'lanes' | 'day'> & Partial<Pick<Company, 'thriving' | 'works'>>;
 
 const SUPPLY_WORD: Record<Supply, string> = { out: 'Run out', short: 'Short', stocked: '' };
 const BY_WHOM = { heron: 'by the Heron', truck: 'by the flatbed', scow: 'by the scow', others: 'by another outfit' } as const;
@@ -145,13 +146,16 @@ export function needRows(id: PlaceId, life: Life, standing = 5): { k: string; v:
   if (carried) rows.push({ k: 'Carried', v: esc(`${carried} ${carried === 1 ? 'load' : 'loads'} to and from here by you`) });
   const big = bigWords(id, life, standing);
   if (big) rows.push({ k: 'Big load', v: esc(big) });
+  const work = workAt(id);
+  if (work) rows.push({ k: 'Works', v: `<b>${esc(work.name)}</b>: ${esc(workWords(life.works, work, life.day))}` });
   return rows;
 }
 
 /** Its big load, and what stands between the place and sending it: the chain behind it, or mornings stocked. */
 export function bigWords(id: PlaceId, life: Life, standing: number): string {
-  const b = bigState(id, standing, life.stock, life.thriving);
+  const b = bigState(id, standing, life.stock, life.thriving, life.works);
   if (b.kind === 'none') return '';
+  if (b.kind === 'done') return `None now: ${b.work.name.toLowerCase()} at ${PLACE_BY_ID[b.work.place].name} is done`;
   const what = `${b.goods.name}, ${b.goods.mass} kg for ${PLACE_BY_ID[b.kind === 'ready' ? b.to : b.goods.to[0]].name}`;
   if (b.kind === 'locked') return `${what}, for a ${standingTitle(b.goods.standing)}`;
   if (b.kind === 'ready') return `${what}: on its board`;
@@ -170,11 +174,20 @@ export function countryWords(l: CountryLine): string {
   return `${l.places - l.out} of ${l.places} places working${extra.length ? `, ${extra.join(', ')}` : ''}`;
 }
 
-/** The line, and under it the same places as a strip of ink: thriving, working, short, stopped. */
-export function countryHtml(l: CountryLine): string {
+/** "Works built: 2 of 6. The ship has sailed twice." Nothing until the first load for a work is in. */
+export function worksWords(works: Works | undefined): string {
+  if (!WORKS.some((w) => works?.[w.id])) return '';
+  const sailed = works?.ship?.times ?? 0;
+  const ship = sailed ? ` The ship has sailed full ${sailed === 1 ? 'once' : sailed === 2 ? 'twice' : `${sailed} times`}.` : '';
+  return `Works built: ${builtCount(works)} of ${WORKS.length}.${ship}`;
+}
+
+/** The line, and under it the same places as a strip of ink: thriving, working, short, stopped; then the works. */
+export function countryHtml(l: CountryLine, works?: Works): string {
   if (!l.places) return '';
   const seg = (n: number, kind: string): string => (n ? `<i class="cl-${kind}" style="flex-grow:${n}"></i>` : '');
-  return `<p class="cl-words">${esc(countryWords(l))}</p><div class="cl-bar" aria-hidden="true">${seg(l.thriving, 'thrive')}${seg(l.stocked, 'work')}${seg(l.short, 'short')}${seg(l.out, 'out')}</div>`;
+  const built = worksWords(works);
+  return `<p class="cl-words">${esc(countryWords(l))}</p><div class="cl-bar" aria-hidden="true">${seg(l.thriving, 'thrive')}${seg(l.stocked, 'work')}${seg(l.short, 'short')}${seg(l.out, 'out')}</div>${built ? `<p class="cl-works">${esc(built)}</p>` : ''}`;
 }
 
 /** "a, b and c", "a, b, c and 2 more". */

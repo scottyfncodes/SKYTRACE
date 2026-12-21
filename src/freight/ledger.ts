@@ -10,6 +10,7 @@ import { noTally, opensAt, standingOf, type Company } from './company';
 import { DAWN, KEEP } from './day';
 import { TRADE, openPlaces, rushTip, type Vehicle } from './jobs';
 import { NEEDS, THRIVE, countMornings, isThriving, isWorking, laneKey, overnight, supply, supplyOf, wanting, type Thriving } from './stock';
+import { KEEP_BUILT, WORKS, credit, isBuilt, keeps, type Credit, type WorkId } from './works';
 import type { CrashWhy } from '../vehicle/plane';
 import type { SinkWhy } from '../vehicle/boat';
 import type { WreckWhy } from '../vehicle/truck';
@@ -104,6 +105,8 @@ export interface Receipt {
   supplied?: { what: string; days: number };
   /** The place had run out, and this brought it back to work. */
   restored?: boolean;
+  /** What the big loads in it did for the work here: counted in, or the work done. */
+  works?: Credit[];
 }
 
 /** Fuel: dollars a second in the air, and a second on the road. */
@@ -154,6 +157,7 @@ function handOver(c: Company, at: PlaceId, a: Arrival): Receipt {
   const before = standingOf(c);
   const here = c.items.filter((it) => it.to === at);
   const wasOut = !!NEEDS[at] && !isWorking(c.stock, at);
+  const credits: Credit[] = [];
   c.items = c.items.filter((it) => it.to !== at);
   const { grade } = a;
   const lines: Line[] = [];
@@ -168,7 +172,13 @@ function handOver(c: Company, at: PlaceId, a: Arrival): Receipt {
       good++;
       // the country keeps count: what reached each place, and who has been carrying between them
       const from = it.from as PlaceId;
-      if (supply(c.stock, at, it.name, it.mass) > 0) c.lastIn[at] = { day: c.day, name: it.name, from, by: a.vehicle };
+      // a big load for the work here counts toward it first: done, the place keeps more, and this load fills it
+      const done = credit(c.works, at, it.name, c.day);
+      if (done) {
+        credits.push(done);
+        if (done.done && !c.today.done.includes(done.work.id)) c.today.done.push(done.work.id);
+      }
+      if (supply(c.stock, at, it.name, it.mass, keeps(c.works)) > 0) c.lastIn[at] = { day: c.day, name: it.name, from, by: a.vehicle };
       if (PLACE_BY_ID[from] && from !== at) c.lanes[laneKey(from, at)] = (c.lanes[laneKey(from, at)] ?? 0) + 1;
     }
     lines.push({ label: it.name, note: conditionNote(it.condition), amount: w });
@@ -212,7 +222,7 @@ function handOver(c: Company, at: PlaceId, a: Arrival): Receipt {
   if (restored && !c.today.back.includes(at)) c.today.back.push(at);
   const need = NEEDS[at];
   const supplied = need && c.lastIn[at]?.day === c.day && here.some((it) => it.condition >= 0.5 && need.staples.includes(it.name)) ? { what: need.what, days: c.stock[at] } : undefined;
-  return { place: at, vehicle: a.vehicle, grade, bounces: a.bounces, lines, total, delivered: here.length, streak: c.streak, standing, opened, ...(supplied ? { supplied } : {}), ...(restored ? { restored } : {}) };
+  return { place: at, vehicle: a.vehicle, grade, bounces: a.bounces, lines, total, delivered: here.length, streak: c.streak, standing, opened, ...(supplied ? { supplied } : {}), ...(restored ? { restored } : {}), ...(credits.length ? { works: credits } : {}) };
 }
 
 /** A load fell off the bed: it is paid for like any other lost freight, on the next piece of paper. */
@@ -303,6 +313,8 @@ export interface DayLedger {
   short: PlaceId[];
   /** Places the outfit brought back to work today. */
   back: PlaceId[];
+  /** Works done today: built, or the ship sailed. */
+  done: WorkId[];
   /** Places that wake thriving tomorrow for the first time in this run of mornings. */
   thriving: PlaceId[];
   /** What the country reached today for the first time: at most one a day, the next waiting for the next ledger. */
@@ -326,12 +338,19 @@ const MANY = 8;
  * of how far into a game they come: a place brought back, a place thriving, the copper road running, half the
  * country thriving, and every place in the country open and stocked.
  */
-export function marksReached(c: Pick<Company, 'told' | 'stock' | 'thriving' | 'today' | 'standingPts'>): Mark[] {
+export function marksReached(c: Pick<Company, 'told' | 'stock' | 'thriving' | 'today' | 'standingPts' | 'works'>): Mark[] {
   const open = openPlaces(standingOf(c));
   const needy = open.filter((id) => NEEDS[id]);
   const thriving = needy.filter((id) => isThriving(c.thriving, id));
   const name = (id: PlaceId): string => PLACE_BY_ID[id].name;
+  const works = WORKS.filter((w) => isBuilt(c.works, w.id)).map((w) => ({
+    id: `work:${w.id}`,
+    stamp: w.again ? 'Sailed full' : 'Built',
+    line: `${w.done} ${name(w.place)} keeps ${KEEP_BUILT} days of what it needs now.`,
+    now: true,
+  }));
   const all: (Mark & { now: boolean })[] = [
+    ...works,
     { id: 'back', stamp: 'Brought back', line: c.today.back.length ? `The first place you have brought back to work: ${name(c.today.back[0])}.` : '', now: c.today.back.length > 0 },
     { id: 'thrive', stamp: 'Thriving', line: thriving.length ? `${name(thriving[0])} is thriving: it has woken stocked three mornings running, and has more work on its board.` : '', now: thriving.length > 0 },
     { id: 'copper', stamp: 'The copper road', line: 'Ore to the smelter, copper to the ship: the mine, Redwater and the port are all thriving.', now: COPPER.every((id) => thriving.includes(id)) },
@@ -360,7 +379,7 @@ export function closeDay(c: Company): DayLedger {
   if (best) c.bestDay = net;
   // overnight the country uses a day of everything, and its own carts and boats get through to some of it
   const open = new Set(openPlaces(standingOf(c)));
-  for (const b of overnight(c.stock, c.day, open, TRADE)) c.lastIn[b.to] = { day: c.day, name: b.name, from: b.from, by: 'others' };
+  for (const b of overnight(c.stock, c.day, open, TRADE, keeps(c.works))) c.lastIn[b.to] = { day: c.day, name: b.name, from: b.from, by: 'others' };
   // and the morning counts: a place that wakes stocked has one more morning in a row
   const before: Thriving = { ...c.thriving };
   countMornings(c.thriving, c.stock, open);
@@ -368,7 +387,7 @@ export function closeDay(c: Company): DayLedger {
   // one a day at most: the paper has room for one, and the next is still there tomorrow
   const marks = marksReached(c).slice(0, 1);
   for (const m of marks) c.told.push(`mark:${m.id}`);
-  const ledger: DayLedger = { day: c.day, legs: t.legs, loads: t.loads, lines, net, best: best && c.day > 1, short: wanting(c.stock, open), back: [...t.back], thriving, marks };
+  const ledger: DayLedger = { day: c.day, legs: t.legs, loads: t.loads, lines, net, best: best && c.day > 1, short: wanting(c.stock, open), back: [...t.back], done: [...t.done], thriving, marks };
   c.day++;
   c.clock = DAWN;
   c.today = noTally();

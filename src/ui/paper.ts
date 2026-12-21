@@ -7,6 +7,7 @@ import { WRECK_WORDS, gradeWords, type Bill, type DayLedger, type Line, type Rec
 import { NEEDS, stoppedSending } from '../freight/stock';
 import { TRADE } from '../freight/jobs';
 import { PLACE_BY_ID, type PlaceId } from '../world/worldData';
+import { KEEP_BUILT, WORK_BY_ID, type WorkId } from '../freight/works';
 import { $, esc, money } from './dom';
 
 function lines(rows: readonly Line[]): string {
@@ -52,7 +53,14 @@ export function showReceipt(r: Receipt, c: Company, onward = ''): void {
   $('p-standing').textContent = standingLine(c);
   const keep = r.supplied ? Math.floor(r.supplied.days) : 0;
   const fed = r.supplied ? `${PLACE_BY_ID[r.place].name} has ${r.supplied.what.toLowerCase()} for ${keep === 1 ? 'a day' : `${keep} days`} now.` : '';
-  const more = [fed, r.opened.length ? `Now open to you: ${r.opened.join(', ')}.` : '', onward].filter(Boolean).map(esc);
+  // a work built here says what it bought the place, which is what the supply line would only say again
+  const built = r.works?.some((w) => w.done && (c.works[w.work.id]?.times ?? 1) === 1);
+  const more = [built ? '' : fed, r.opened.length ? `Now open to you: ${r.opened.join(', ')}.` : '', onward].filter(Boolean).map(esc);
+  // what the big loads did for the work here: a step toward it, or the work done (the day's news, said early)
+  for (const w of r.works ?? []) {
+    if (w.done) more.unshift(`<b class="p-back">${esc(w.line)}</b> ${esc(doneWords(w.work.id, c, r.supplied?.what))}`);
+    else more.unshift(esc(w.line));
+  }
   // brought back to work: said first, and louder than the rest
   if (r.restored) {
     const back = backParts(r.place);
@@ -77,6 +85,28 @@ export function showBill(b: Bill, c: Company): void {
   $('p-opened').hidden = true;
   $('p-ok').textContent = `Back to ${PLACE_BY_ID[c.at].name}`;
   $('paper').hidden = false;
+}
+
+/** Under a work done: what it bought the place, and for the ship, how many times she has gone. */
+export function doneWords(id: WorkId, c: Pick<Company, 'works'>, what?: string): string {
+  const w = WORK_BY_ID[id];
+  const keep = `${PLACE_BY_ID[w.place].name} keeps ${KEEP_BUILT} days of ${what ? what.toLowerCase() : 'what it needs'} now.`;
+  const times = c.works[id]?.times ?? 1;
+  if (!w.again || times <= 1) return keep;
+  return `Her ${ordinal(times)} sailing. The next ship is loading.`;
+}
+const ordinal = (n: number): string => (['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth'][n] ?? `${n}th`);
+
+/** The ledger's line for works done today that no milestone has already said (the ship going again). */
+export function doneToday(l: Pick<DayLedger, 'done' | 'marks'>, c: Pick<Company, 'works'>): string {
+  const said = new Set(l.marks.map((m) => m.id));
+  return l.done
+    .filter((id) => !said.has(`work:${id}`))
+    .map((id) => {
+      const w = WORK_BY_ID[id];
+      return w.again ? `${w.done} ${doneWords(id, c)}` : w.done;
+    })
+    .join(' ');
 }
 
 /** What a place brought back to work looks like, and what it sends again: the chain coming back. */
@@ -130,7 +160,7 @@ export function showLedger(l: DayLedger, c: Company, tomorrow: string): void {
   else stamp(l.best ? 'Best day yet' : l.net > 0 ? 'In the black' : 'In the red', '', l.net > 0 ? 'good' : 'bad');
   $('p-standing').textContent = `Tomorrow: ${tomorrow}`;
   // (the stamp says what it is; the line under it says where, in the paper's ordinary green)
-  const said = [...l.marks.map((m) => esc(m.line)), esc(turnWords(l)), esc(shortWords(l.short, c))].filter(Boolean);
+  const said = [...l.marks.map((m) => esc(m.line)), esc(doneToday(l, c)), esc(turnWords(l)), esc(shortWords(l.short, c))].filter(Boolean);
   $('p-opened').hidden = said.length === 0;
   $('p-opened').innerHTML = said.join(' ');
   $('p-ok').textContent = `Start day ${c.day}`;

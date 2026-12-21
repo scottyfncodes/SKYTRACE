@@ -314,7 +314,7 @@ describe('the ledger at dusk', () => {
     c.wear = 12;
     const r = settle(c, flight({ worst: { vs: 0.3, side: 0 } }), 'quarry');
     const fuel = Math.round(60 * FUEL);
-    expect(c.today).toEqual({ legs: 1, loads: 2, freight: 200 + 40 + 240 * GREASER_BONUS, fuel, repairs: 12, lost: 60 * LOSS, wrecks: 0, back: [] });
+    expect(c.today).toEqual({ legs: 1, loads: 2, freight: 200 + 40 + 240 * GREASER_BONUS, fuel, repairs: 12, lost: 60 * LOSS, wrecks: 0, back: [], done: [] });
     // the tally is the receipt, sorted by kind
     expect(c.today.freight - c.today.fuel - c.today.repairs - c.today.lost).toBe(r.total);
   });
