@@ -165,6 +165,8 @@ A big load counts toward its work when it is handed over in good order, and the 
 
 The chart's heading counts the works built and the ship's sailings, and each place's sheet says how its work stands. The ledger stamps a work BUILT, or the first sailing SAILED FULL, the day it happens.
 
+**The country made.** The night the last of the six is built, the ledger is stamped THE COUNTRY MADE, with the day and the loads you delivered to get there, and the title page remembers it. That is the end of the story but not of the game: the ship keeps sailing and the country keeps needing its freight, and *Start a new outfit* on the title page begins again from the first morning.
+
 ## The weather
 
 The weather moves with the clock, and the same hour of the same day always has the same weather. The board reads it when you leave and the leg is run in it.

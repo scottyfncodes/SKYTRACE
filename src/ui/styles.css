@@ -1316,6 +1316,11 @@ button:focus-visible,
 .stamp[hidden] {
   display: none;
 }
+/* a milestone's name is a phrase, not a word: cut smaller, so the total beside it is never under it */
+.stamp.longer {
+  font-size: 18px;
+  letter-spacing: 0.06em;
+}
 .stamp small {
   display: block;
   font: 600 11px/1.3 var(--f-label);

@@ -174,5 +174,11 @@ export function loadWorks(raw: unknown): Works {
   return out;
 }
 
+/** The day the last work was first done, once every one has been (0: not yet): the country made. */
+export function madeOn(works: Works | undefined): number {
+  if (!WORKS.every((w) => isBuilt(works, w.id))) return 0;
+  return Math.max(...WORKS.map((w) => works![w.id]!.built!));
+}
+
 /** The works done so far, and all of them: for the chart's heading. */
 export const builtCount = (works: Works | undefined): number => WORKS.filter((w) => isBuilt(works, w.id)).length;

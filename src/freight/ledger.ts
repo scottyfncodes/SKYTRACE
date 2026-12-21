@@ -338,7 +338,7 @@ const MANY = 8;
  * of how far into a game they come: a place brought back, a place thriving, the copper road running, half the
  * country thriving, and every place in the country open and stocked.
  */
-export function marksReached(c: Pick<Company, 'told' | 'stock' | 'thriving' | 'today' | 'standingPts' | 'works'>): Mark[] {
+export function marksReached(c: Pick<Company, 'told' | 'stock' | 'thriving' | 'today' | 'standingPts' | 'works' | 'day' | 'delivered'>): Mark[] {
   const open = openPlaces(standingOf(c));
   const needy = open.filter((id) => NEEDS[id]);
   const thriving = needy.filter((id) => isThriving(c.thriving, id));
@@ -350,6 +350,13 @@ export function marksReached(c: Pick<Company, 'told' | 'stock' | 'thriving' | 't
     now: true,
   }));
   const all: (Mark & { now: boolean })[] = [
+    // the end of the story, if not of the game: every work built (the ship among them, so she has sailed)
+    {
+      id: 'made',
+      stamp: 'The country made',
+      line: `Every work in the country is built, on day ${c.day}, with ${c.delivered} ${c.delivered === 1 ? 'load' : 'loads'} delivered by you.`,
+      now: WORKS.every((w) => isBuilt(c.works, w.id)),
+    },
     ...works,
     { id: 'back', stamp: 'Brought back', line: c.today.back.length ? `The first place you have brought back to work: ${name(c.today.back[0])}.` : '', now: c.today.back.length > 0 },
     { id: 'thrive', stamp: 'Thriving', line: thriving.length ? `${name(thriving[0])} is thriving: it has woken stocked three mornings running, and has more work on its board.` : '', now: thriving.length > 0 },
@@ -387,6 +394,8 @@ export function closeDay(c: Company): DayLedger {
   // one a day at most: the paper has room for one, and the next is still there tomorrow
   const marks = marksReached(c).slice(0, 1);
   for (const m of marks) c.told.push(`mark:${m.id}`);
+  // the country made says every work at once: none of them is stamped on its own after it
+  if (marks[0]?.id === 'made') for (const w of WORKS) if (!c.told.includes(`mark:work:${w.id}`)) c.told.push(`mark:work:${w.id}`);
   const ledger: DayLedger = { day: c.day, legs: t.legs, loads: t.loads, lines, net, best: best && c.day > 1, short: wanting(c.stock, open), back: [...t.back], done: [...t.done], thriving, marks };
   c.day++;
   c.clock = DAWN;
