@@ -78,7 +78,7 @@ export interface LastIn {
   name: string;
   from: PlaceId;
   /** The outfit's vehicle, or the country's own carts and boats. */
-  by: Vehicle | 'others';
+  by: Vehicle | 'others' | 'run';
 }
 
 /** How much each place keeps, where a work done there lets it keep more than FULL (absent: FULL). */

@@ -190,6 +190,7 @@ The weather moves with the clock, and the same hour of the same day always has t
 - The workshop sells three lines of upgrades for each vehicle. The aeroplane: engine, undercarriage, hold straps. The flatbed: engine (speed up a hill with a load), running gear (mud tyres, then air brakes) and bed (more straps, then drop sides). The scow: engine (a coarse screw, then a second diesel), hull (a steel shoe, then a double bottom) and deck (chain binders, then bulwarks).
 - Deliveries build standing, and standing opens the far country a district at a time: four deliveries for a bush pilot, ten for a mountain pilot, twenty for a trusted hand and thirty-four for an old hand. A far place pays for its distance, so the long legs are where the money is once they are open.
 - The yard and the wages cost $40 a day, charged when the day is closed. The ledger adds up the day, and remembers the best one.
+- Once you have carried three loads between a place and the place that supplies it, you know the run well enough to put a lorry on it. Open the place on the chart: a regular run brings it a day and a half of what it lives on every night its supplier is working. The lorry is paid for up front ($4,500 to $19,500, by distance) and the driver every night on the ledger ($50 to $180). One run to a place; stopping it pays the driver off and gets nothing back for the lorry. Every run in the country together is about $131,000 and $1,345 a night, so there is always something worth saving for.
 
 ![A receipt for the scow: three loads handed over at the Bridge Inn, the beaching stamped ASHORE](docs/screenshots/water-receipt.png)
 
@@ -240,6 +241,7 @@ The rules are pure modules with tests, and the game shell wires them to the scen
 | `src/freight/day.ts` | The working day: the clock, what a leg takes off it, the weather's place in it, the light, the forecast |
 | `src/freight/ledger.ts` | Receipts, landing and stopping grades, lost loads, wreck bills, the day's ledger |
 | `src/freight/stock.ts` | What each place needs, its days of stock, what it uses overnight and what others bring, what a shortage pays |
+| `src/freight/runs.ts` | Regular runs: which run a place could have, what it costs, what it brings overnight, the save |
 | `src/freight/company.ts` | Cash, standing, the three vehicles and their upgrades, freight set down to change over, the day and its tally, the save |
 | `src/world/worldData.ts` | The country as plain data: districts, places, strips, roads, the river's line, landmarks |
 | `src/world/terrainView.ts` | The ground in 400 m tiles: coarse blocks across the whole country, fine tiles near the camera, surveyed on a worker thread nearest first |
