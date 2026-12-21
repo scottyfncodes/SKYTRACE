@@ -11,6 +11,7 @@ import { HOME, PLACES, PLACE_BY_ID, type PlaceId } from '../world/worldData';
 import { cells, stow, type HoldSpec, type Item } from './cargo';
 import { DAWN } from './day';
 import { VEHICLES, seedIds, servedBy, serves, type Vehicle } from './jobs';
+import { loadRuns, type Runs } from './runs';
 import { freshStock, type LastIn, type Thriving } from './stock';
 import { WORK_BY_ID, keepOf, loadWorks, type WorkId, type Works } from './works';
 
@@ -173,6 +174,8 @@ export interface Company {
   thriving: Thriving;
   /** What the big loads have built so far, and the ship's sailings. */
   works: Works;
+  /** The regular runs the outfit pays for, by the place each supplies. */
+  runs: Runs;
 }
 
 /** A day's work as the ledger counts it. Costs are kept as positive sums. */
@@ -198,7 +201,7 @@ export const START_CASH = 150;
 
 export function newCompany(): Company {
   const visits = Object.fromEntries(PLACES.map((p) => [p.id, 0])) as Record<PlaceId, number>;
-  return { cash: START_CASH, standingPts: 0, upgrades: { engine: 0, gear: 0, hold: 0, motor: 0, running: 0, bed: 0, screw: 0, hull: 0, deck: 0 }, at: HOME, vehicle: 'heron', visits, taken: [], legs: 0, day: 1, clock: DAWN, today: noTally(), bestDay: 0, streak: 0, items: [], shed: {}, losses: [], wear: 0, delivered: 0, wrecks: 0, earned: 0, bestStreak: 0, greasers: 0, told: [], stock: freshStock(), lastIn: {}, lanes: {}, thriving: {}, works: {} };
+  return { cash: START_CASH, standingPts: 0, upgrades: { engine: 0, gear: 0, hold: 0, motor: 0, running: 0, bed: 0, screw: 0, hull: 0, deck: 0 }, at: HOME, vehicle: 'heron', visits, taken: [], legs: 0, day: 1, clock: DAWN, today: noTally(), bestDay: 0, streak: 0, items: [], shed: {}, losses: [], wear: 0, delivered: 0, wrecks: 0, earned: 0, bestStreak: 0, greasers: 0, told: [], stock: freshStock(), lastIn: {}, lanes: {}, thriving: {}, works: {}, runs: {} };
 }
 
 /** Deliveries needed for each standing, and what the valley calls you at it. */
@@ -371,8 +374,9 @@ export function loadCompany(s: Store): Company {
     c.lastIn = {};
     for (const pl of PLACES) {
       const l = p.lastIn?.[pl.id];
-      if (l && typeof l.name === 'string' && PLACE_BY_ID[l.from] && (l.by === 'others' || VEHICLES.includes(l.by))) c.lastIn[pl.id] = { day: Math.max(1, Math.round(num(l.day, 1))), name: l.name, from: l.from, by: l.by };
+      if (l && typeof l.name === 'string' && PLACE_BY_ID[l.from] && (l.by === 'others' || l.by === 'run' || VEHICLES.includes(l.by))) c.lastIn[pl.id] = { day: Math.max(1, Math.round(num(l.day, 1))), name: l.name, from: l.from, by: l.by };
     }
+    c.runs = loadRuns(p.runs);
     c.lanes = {};
     if (p.lanes && typeof p.lanes === 'object') for (const [k, n] of Object.entries(p.lanes)) if (/^[a-z]+\|[a-z]+$/.test(k) && k.split('|').every((id) => PLACE_BY_ID[id as PlaceId])) c.lanes[k] = Math.max(0, Math.round(num(n, 0)));
     // an outfit saved before places could thrive starts counting from tomorrow morning

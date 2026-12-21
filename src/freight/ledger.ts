@@ -9,7 +9,8 @@ import { RUINED, type Item } from './cargo';
 import { noTally, opensAt, standingOf, type Company } from './company';
 import { DAWN, KEEP } from './day';
 import { TRADE, openPlaces, rushTip, type Vehicle } from './jobs';
-import { NEEDS, THRIVE, countMornings, isThriving, isWorking, laneKey, overnight, supply, supplyOf, wanting, type Thriving } from './stock';
+import { runsOvernight, wagesOf } from './runs';
+import { FULL, NEEDS, THRIVE, countMornings, isThriving, isWorking, laneKey, overnight, supply, supplyOf, wanting, type Thriving } from './stock';
 import { KEEP_BUILT, WORKS, credit, isBuilt, keeps, type Credit, type WorkId } from './works';
 import type { CrashWhy } from '../vehicle/plane';
 import type { SinkWhy } from '../vehicle/boat';
@@ -380,13 +381,18 @@ export function closeDay(c: Company): DayLedger {
   if (t.lost) lines.push({ label: 'Freight lost', note: 'Paid for', amount: -t.lost });
   if (t.wrecks) lines.push({ label: 'Wrecks and tows', amount: -t.wrecks });
   lines.push({ label: 'Yard and wages', note: 'Every day', amount: -KEEP });
+  const n = Object.keys(c.runs).length;
+  const wages = wagesOf(c.runs);
+  if (n) lines.push({ label: 'Regular runs', note: `${n} ${n === 1 ? 'driver' : 'drivers'}`, amount: -wages });
   const net = lines.reduce((sum, l) => sum + l.amount, 0);
-  c.cash -= KEEP;
+  c.cash -= KEEP + wages;
   const best = net > c.bestDay && net > 0;
   if (best) c.bestDay = net;
   // overnight the country uses a day of everything, and its own carts and boats get through to some of it
   const open = new Set(openPlaces(standingOf(c)));
   for (const b of overnight(c.stock, c.day, open, TRADE, keeps(c.works))) c.lastIn[b.to] = { day: c.day, name: b.name, from: b.from, by: 'others' };
+  // and the outfit's own regular runs get through wherever what they carry is being made
+  for (const b of runsOvernight(c.runs, c.stock, open, keeps(c.works), FULL)) c.lastIn[b.to] = { day: c.day, name: b.name, from: b.from, by: 'run' };
   // and the morning counts: a place that wakes stocked has one more morning in a row
   const before: Thriving = { ...c.thriving };
   countMornings(c.thriving, c.stock, open);

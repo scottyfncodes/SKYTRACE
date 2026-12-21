@@ -9,10 +9,11 @@
 import { VEHICLE_NAME, standingTitle, type Company } from '../freight/company';
 import { NEEDS, THRIVE, daysWord, isThriving, isWorking, stoppedSending, supplyOf, suppliers, type CountryLine, type Supply } from '../freight/stock';
 import { TRADE, VEHICLES, bigState, journey, wayDistance } from '../freight/jobs';
+import { RUN_LANES, runOffer, runWage } from '../freight/runs';
 import { WORKS, builtCount, workAt, workWords, type Works } from '../freight/works';
 import { BASIN_HALF, PEAK, PLACES, PLACE_BY_ID, WORLD_HALF, type PlaceDef, type PlaceId } from '../world/worldData';
 import { BY, wayTo } from './board';
-import { esc, ratingMark } from './dom';
+import { esc, money, ratingMark } from './dom';
 import { ROAD_INK, drawGround, roadPaths, WATER_INK, waterPath } from './map';
 
 export type ChartView = 'country' | 'valley';
@@ -119,10 +120,10 @@ export function waysBetween(from: PlaceId, to: PlaceId): { direct: string[]; qui
 const whereIn = (district: string): string => `${/Range|coast/.test(district) ? 'on' : 'in'} ${district.replace(/^The /, 'the ').replace(/^Kell/, 'the Kell')}`;
 
 /** The country's stock and record, as the chart reads them. */
-export type Life = Pick<Company, 'stock' | 'lastIn' | 'lanes' | 'day'> & Partial<Pick<Company, 'thriving' | 'works'>>;
+export type Life = Pick<Company, 'stock' | 'lastIn' | 'lanes' | 'day'> & Partial<Pick<Company, 'thriving' | 'works' | 'runs' | 'cash'>>;
 
 const SUPPLY_WORD: Record<Supply, string> = { out: 'Run out', short: 'Short', stocked: '' };
-const BY_WHOM = { heron: 'by the Heron', truck: 'by the flatbed', scow: 'by the scow', others: 'by another outfit' } as const;
+const BY_WHOM = { heron: 'by the Heron', truck: 'by the flatbed', scow: 'by the scow', others: 'by another outfit', run: 'on your regular run' } as const;
 const whenWord = (day: number, today: number): string => (day >= today ? 'today' : day === today - 1 ? 'yesterday' : `day ${day}`);
 
 /** What a place lives on, how long it will last, where it comes from, and who brought the last of it. */
@@ -149,6 +150,35 @@ export function needRows(id: PlaceId, life: Life, standing = 5): { k: string; v:
   const work = workAt(id);
   if (work) rows.push({ k: 'Works', v: `<b>${esc(work.name)}</b>: ${esc(workWords(life.works, work, life.day))}` });
   return rows;
+}
+
+/**
+ * A place's regular run, on its sheet: the one running and what it costs a night, or the one you could put on
+ * and what it would cost, or how many more loads along the lane before you know it well enough.
+ */
+export function runSection(id: PlaceId, life: Life, standing: number): string {
+  const o = runOffer(id, life.lanes, standing);
+  if (!o || !life.runs) return '';
+  const rows = (items: { k: string; v: string }[]): string => items.map((r) => `<div><dt>${esc(r.k)}</dt><dd>${r.v}</dd></div>`).join('');
+  const run = life.runs[id];
+  if (run) {
+    const from = PLACE_BY_ID[run.from].name;
+    const stopped = !isWorking(life.stock, run.from);
+    return `<h4>Regular run</h4><dl class="cp-rows">${rows([
+      { k: 'Brings', v: esc(`${run.name} from ${from}, a day and a half every night`) + (stopped ? ` <b class="cp-short">${esc(`Waiting on ${from}`)}</b>` : '') },
+      { k: 'Costs', v: esc(`${money(runWage(run.from, id))} a night, since day ${run.since}`) },
+    ])}</dl><div class="cp-acts"><button class="chip" type="button" data-run-stop="${id}">Stop the run</button></div>`;
+  }
+  const from = PLACE_BY_ID[o.from].name;
+  if (o.carried < RUN_LANES) {
+    const left = RUN_LANES - o.carried;
+    return `<h4>Regular run</h4><p class="cp-note">${esc(`Carry ${left} more ${left === 1 ? 'load' : 'loads'} between here and ${from} and you know the run well enough to put a lorry on it.`)}</p>`;
+  }
+  const short = (life.cash ?? 0) < o.cost;
+  return `<h4>Regular run</h4><dl class="cp-rows">${rows([
+    { k: 'Would bring', v: esc(`${o.name} from ${from}, a day and a half every night it is working`) },
+    { k: 'Costs', v: esc(`${money(o.cost)} for the lorry, then ${money(o.wage)} a night`) },
+  ])}</dl><div class="cp-acts"><button class="chip" type="button" data-run-hire="${id}"${short ? ' disabled' : ''}>Put on the run</button>${short ? `<span class="cp-note">${esc(`${money(o.cost - (life.cash ?? 0))} short`)}</span>` : ''}</div>`;
 }
 
 /** Its big load, and what stands between the place and sending it: the chain behind it, or mornings stocked. */
@@ -215,6 +245,7 @@ export function placeSheet(id: PlaceId, here: PlaceId, standing: number, life?: 
     ${p.standing > standing ? `<p class="cp-lock">Opens to a ${esc(standingTitle(p.standing))}</p>` : ''}
     <dl class="cp-rows">${rows(f.ways.map((w) => ({ k: w.by, v: esc(w.text) })))}</dl>
     ${life && NEEDS[id] ? `<dl class="cp-rows need">${rows(needRows(id, life, standing))}</dl>` : ''}
+    ${life && NEEDS[id] ? runSection(id, life, standing) : ''}
     ${from}
     <dl class="cp-rows trade">${rows([...(f.sends.length ? [{ k: 'Sends', v: list(f.sends, 6) }] : []), ...(f.takes.length ? [{ k: 'Takes', v: list(f.takes, 6) }] : [])])}</dl>`;
 }

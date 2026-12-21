@@ -45,6 +45,7 @@ import { Ground, type GroundKind } from '../world/ground';
 import { buildLandings, type LandingView } from '../world/landingsView';
 import { buildLandmarks, type Landmarks } from '../world/landmarks';
 import { aboard, buildShip, type Ship } from '../world/ship';
+import { endRun, hireRun, runOffer } from '../freight/runs';
 import { buildProps, updateProps, type WorldProps } from '../world/props';
 import { buildWindows, easeTo, vigours, type WindowView } from '../world/life';
 import { treeTop } from '../world/plants';
@@ -330,6 +331,38 @@ export class FreightGame {
     tap('b-big', () => openChart(($('b-big').dataset.place as PlaceId | undefined) ?? this.company.at));
     tap('c-close', () => {
       $('chart').hidden = true;
+    });
+    // a regular run, put on or taken off from the place's sheet: both cost money for good, so both are asked first
+    $('c-place').addEventListener('click', (e) => {
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-run-hire], [data-run-stop]');
+      if (!b || b.disabled) return;
+      this.audio.click();
+      const c = this.company;
+      const standing = standingOf(c);
+      if (b.dataset.runHire) {
+        const to = b.dataset.runHire as PlaceId;
+        const o = runOffer(to, c.lanes, standing);
+        if (!o) return;
+        this.confirm(
+          `A regular run to ${PLACE_BY_ID[to].name}?`,
+          `A lorry and a driver bring ${o.name.toLowerCase()} from ${PLACE_BY_ID[o.from].name} every night it is working. ${money(o.cost)} for the lorry now, and ${money(o.wage)} a night on the ledger.`,
+          'Put it on',
+          'Not now',
+          () => {
+            if (hireRun(c, to, standing)) this.audio.cash();
+            this.save();
+            this.drawChart();
+            this.drawBoard();
+          },
+        );
+      } else {
+        const to = b.dataset.runStop as PlaceId;
+        this.confirm(`Stop the run to ${PLACE_BY_ID[to].name}?`, 'The driver is paid off and the lorry goes for nothing. Putting it on again costs the lorry again.', 'Stop it', 'Keep it', () => {
+          endRun(c, to);
+          this.save();
+          this.drawChart();
+        });
+      }
     });
     $('c-view').addEventListener('click', (e) => {
       const view = (e.target as HTMLElement).closest<HTMLElement>('[data-view]')?.dataset.view as ChartView | undefined;
