@@ -5,10 +5,12 @@
  * uses a day's worth every night, and only freight brings more: the
  * country's own carts and boats now and then, and whatever the outfit
  * carries. A place running short pays more for what it needs, and a place
- * that has run out sends less, because it has stopped working. Pure, tested.
+ * that has run out has stopped working: it makes nothing that another place
+ * runs on, so the shortage travels down the chain (no ore from the mine, no
+ * copper from the smelter, no cargo for the ship). Pure, tested.
  */
 import { rng } from '../core/math';
-import { PLACES, type PlaceId } from '../world/worldData';
+import { HOME, PLACES, type PlaceId } from '../world/worldData';
 import type { Vehicle } from './jobs';
 
 export interface Need {
@@ -59,8 +61,8 @@ export function wantOf(stock: Readonly<Record<PlaceId, number>> | undefined, to:
   return WANT_PAY[supplyOf(stock[to] ?? FULL)];
 }
 
-/** Days of keep a load brings: half a day for a mail sack, three for a tonne and a quarter of coke. */
-export const daysIn = (mass: number): number => 0.5 + Math.min(mass, 1600) / 500;
+/** Days of keep a load brings: about a day for a sack of mail, three for 800 kg, five for a tonne and a half of coke. */
+export const daysIn = (mass: number): number => 1 + Math.min(mass, 1600) / 400;
 
 /** Every place's stock on the first morning: some places are already getting low. */
 export function freshStock(): Record<PlaceId, number> {
@@ -89,6 +91,15 @@ export function supply(stock: Record<PlaceId, number>, to: PlaceId, name: string
 
 type Trade = Readonly<Record<PlaceId, readonly { name: string; to: readonly PlaceId[] }[]>>;
 
+/** Is this load something another place runs on (a product), rather than an empty, a return or a repair? */
+export const isProduct = (goods: { name: string; to: readonly PlaceId[] }): boolean => goods.to.some((d) => isStaple(d, goods.name));
+
+/** Is a place working: anything without a need, or with some of it left. */
+export const isWorking = (stock: Readonly<Record<PlaceId, number>>, place: PlaceId): boolean => !NEEDS[place] || supplyOf(stock[place] ?? FULL) !== 'out';
+
+/** What a place that has run out has stopped sending, by name. */
+export const stoppedSending = (place: PlaceId, trade: Trade): string[] => [...new Set(trade[place].filter(isProduct).map((g) => g.name))];
+
 /** Every load in the country's trade that keeps a place going, and where it comes from. */
 export function sources(to: PlaceId, trade: Trade): { from: PlaceId; name: string }[] {
   const need = NEEDS[to];
@@ -99,18 +110,26 @@ export function sources(to: PlaceId, trade: Trade): { from: PlaceId; name: strin
 /** The places that send what a place needs. */
 export const suppliers = (to: PlaceId, trade: Trade): PlaceId[] => [...new Set(sources(to, trade).map((s) => s.from))];
 
-/** How often the country's own carts and boats get through to a place on a given night. */
-export const OTHERS = 0.3;
+/** How often the country's own carts and boats get through to a place on a given night, from a supplier that is working. */
+export const OTHERS = 0.24;
 /** What they bring when they do (days). */
 export const OTHERS_BRING = 3;
+/** When every supplier has stopped, a little still gets through now and then, out of what was put by. */
+export const TRICKLE = 0.15;
+export const TRICKLE_BRING = 1.5;
 
 /**
  * Overnight: every open place uses a day of what it needs, and the
- * country's own carts and boats get through to some of them. Who gets what is
- * fixed by the day, so a night always goes the same way. Returns the
- * deliveries made by others, for the record.
+ * country's own carts and boats get through to some of them, but only from a
+ * place that is working: a mine that has stopped sends no ore. When all of a
+ * place's suppliers have stopped, a little still gets through now and then,
+ * so nothing is lost for good. Who gets what is fixed by the day, so a night
+ * always goes the same way. Returns the deliveries made by others, for the
+ * record.
  */
 export function overnight(stock: Record<PlaceId, number>, day: number, open: ReadonlySet<PlaceId>, trade: Trade): { to: PlaceId; from: PlaceId; name: string }[] {
+  // who is working is read before anyone uses tonight's day: a cart sets out with what was there
+  const working = new Set(PLACES.filter((p) => isWorking(stock, p.id)).map((p) => p.id));
   const brought: { to: PlaceId; from: PlaceId; name: string }[] = [];
   const r = rng(7121 + day * 613);
   for (const p of PLACES) {
@@ -119,10 +138,17 @@ export function overnight(stock: Record<PlaceId, number>, day: number, open: Rea
     const pick = r();
     if (!need || !open.has(p.id)) continue;
     stock[p.id] = Math.max(0, (stock[p.id] ?? 0) - 1);
-    if (roll < OTHERS) {
-      stock[p.id] = Math.min(FULL, stock[p.id] + OTHERS_BRING);
-      const all = sources(p.id, trade);
-      if (all.length) brought.push({ to: p.id, ...all[Math.floor(pick * all.length)] });
+    // the country's carts go between its own places: what comes in through the airfield comes only if the outfit carries it
+    const all = sources(p.id, trade).filter((s) => s.from !== HOME);
+    const live = all.filter((s) => working.has(s.from));
+    if (live.length) {
+      if (roll < OTHERS) {
+        stock[p.id] = Math.min(FULL, stock[p.id] + OTHERS_BRING);
+        brought.push({ to: p.id, ...live[Math.floor(pick * live.length)] });
+      }
+    } else if (roll < TRICKLE) {
+      // (what was put by, from nobody in particular: not on the record)
+      stock[p.id] = Math.min(FULL, stock[p.id] + TRICKLE_BRING);
     }
   }
   return brought;

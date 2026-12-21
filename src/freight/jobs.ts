@@ -11,7 +11,7 @@ import { waterDistance } from '../world/river';
 import { getRoads } from '../world/terrain';
 import { PLACES, PLACE_BY_ID, STRIPS, type PlaceId, type StripId } from '../world/worldData';
 import type { Item, Trait } from './cargo';
-import { NEEDS, supplyOf, wantOf } from './stock';
+import { NEEDS, isProduct, supplyOf, wantOf } from './stock';
 
 export type Vehicle = 'heron' | 'truck' | 'scow';
 export const VEHICLES: readonly Vehicle[] = ['heron', 'truck', 'scow'];
@@ -383,7 +383,7 @@ export const openStrips = (standing: number): StripId[] => STRIPS.filter((s) => 
 export const BOARD = 4;
 export const boardSize = (place: PlaceId): number => BOARD + servedBy(place).length - 1;
 
-/** A place that has run out of what it needs has stopped working, and has less to send. */
+/** A place that has run out of what it needs has stopped working: it has less to send, and nothing another place runs on. */
 export const isIdle = (place: PlaceId, stock?: Readonly<Record<PlaceId, number>>): boolean => !!stock && !!NEEDS[place] && supplyOf(stock[place]) === 'out';
 
 /**
@@ -393,7 +393,8 @@ export const isIdle = (place: PlaceId, stock?: Readonly<Record<PlaceId, number>>
  * the very first board at the airfield is an easy one. With the country's
  * stock: a load that can go to a place that has run out of it goes there,
  * there is always one load for a place that is short where the trade has one,
- * and a place that has run out itself has one load fewer to send.
+ * and a place that has run out itself has one load fewer to send, and of what
+ * other places run on only the last of what it made before it stopped.
  */
 export function offersAt(place: PlaceId, visit: number, standing: number, stock?: Readonly<Record<PlaceId, number>>): Item[] {
   if (place === 'airfield' && visit === 0) {
@@ -416,7 +417,13 @@ export function offersAt(place: PlaceId, visit: number, standing: number, stock?
     const j = Math.floor(r() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];
   }
-  const size = boardSize(place) - (isIdle(place, stock) ? 1 : 0);
+  const idle = isIdle(place, stock);
+  if (idle) {
+    // stopped: the empties and the repairs still go, and the last of what it made, and nothing more of it
+    const last = pool.findIndex((p) => isProduct(p.goods));
+    for (let i = pool.length - 1; i >= 0; i--) if (i !== last && isProduct(pool[i].goods)) pool.splice(i, 1);
+  }
+  const size = boardSize(place) - (idle ? 1 : 0);
   const picked = pool.slice(0, size);
   const rest = pool.slice(size);
   // swap loads off the end of the board for ones that fit a need, never taking a place another need is counting on
@@ -442,7 +449,8 @@ export function offersAt(place: PlaceId, visit: number, standing: number, stock?
   if (ways.length > 1) for (const v of ways) ensure((p) => serves(v, p.to) && (v !== 'heron' || p.goods.mass <= HEAVY), 2);
   ensure((p) => wantOf(stock, p.to, p.goods.name) > 0, 1);
   if (place !== 'airfield' && !picked.some((p) => p.to === 'airfield')) {
-    const home = pool.find((p) => p.goods.to.includes('airfield'));
+    // (a place that has stopped sends an empty home, not more of what it no longer makes)
+    const home = pool.find((p) => p.goods.to.includes('airfield') && !(idle && isProduct(p.goods))) ?? pool.find((p) => p.goods.to.includes('airfield'));
     let slot = picked.length - 1;
     while (slot >= 0 && held.has(slot)) slot--;
     if (home && slot >= 0) picked[slot] = { goods: home.goods, to: 'airfield' };

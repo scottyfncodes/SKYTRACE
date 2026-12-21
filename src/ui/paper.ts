@@ -4,7 +4,8 @@
  */
 import { standingOf, standingTitle, toNextStanding, type Company } from '../freight/company';
 import { WRECK_WORDS, gradeWords, type Bill, type DayLedger, type Line, type Receipt } from '../freight/ledger';
-import { NEEDS } from '../freight/stock';
+import { NEEDS, stoppedSending } from '../freight/stock';
+import { TRADE } from '../freight/jobs';
 import { PLACE_BY_ID, type PlaceId } from '../world/worldData';
 import { $, esc, money } from './dom';
 
@@ -76,7 +77,12 @@ export function showBill(b: Bill, c: Company): void {
 /** "Running short: Redwater of ore and fuel for the furnace, ..." (the worst three). */
 export function shortWords(short: readonly PlaceId[], c: Pick<Company, 'stock'>): string {
   if (!short.length) return '';
-  const say = short.slice(0, 3).map((id) => `${PLACE_BY_ID[id].name}${c.stock[id] < 0.5 ? ' is out of' : ' is short of'} ${NEEDS[id]!.what.toLowerCase()}`);
+  const say = short.slice(0, 3).map((id) => {
+    const out = c.stock[id] < 0.5;
+    // a place that has run out has stopped sending what others run on: say what, so the chain can be followed
+    const stopped = out ? stoppedSending(id, TRADE)[0] : undefined;
+    return `${PLACE_BY_ID[id].name}${out ? ' is out of' : ' is short of'} ${NEEDS[id]!.what.toLowerCase()}${stopped ? ` and has stopped sending ${stopped.toLowerCase()}` : ''}`;
+  });
   const rest = short.length - say.length;
   return `${say.join('; ')}${rest > 0 ? `; and ${rest} more ${rest === 1 ? 'place' : 'places'}` : ''}. They pay over the odds for it.`;
 }
