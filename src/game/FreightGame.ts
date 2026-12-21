@@ -45,6 +45,7 @@ import { Ground, type GroundKind } from '../world/ground';
 import { buildLandings, type LandingView } from '../world/landingsView';
 import { buildLandmarks, type Landmarks } from '../world/landmarks';
 import { aboard, buildShip, type Ship } from '../world/ship';
+import { PHRASES, ambienceOf } from '../world/soundscape';
 import { Traffic, lanesOf } from '../world/traffic';
 import { RUN_LANES, endRun, hireRun, runKit, runOffer, runWords } from '../freight/runs';
 import { buildProps, updateProps, type WorldProps } from '../world/props';
@@ -1521,6 +1522,8 @@ export class FreightGame {
     showLedger(ledger, c, outlook(c.day, c.legs));
     window.setTimeout(() => this.audio.stamp(), 330);
     if (ledger.net > 0) window.setTimeout(() => this.audio.cash(), 760);
+    // and the few notes the day closes on: home after a good one, short of it after a poor one, the long way round once the country is made
+    window.setTimeout(() => this.audio.theme(PHRASES[ledger.marks[0]?.id === 'made' ? 'made' : ledger.net >= 0 ? 'good' : 'poor']), 650);
   }
 
   /** What the freight still aboard needs next, where it can be had here. */
@@ -1634,6 +1637,8 @@ export class FreightGame {
     this.yards.update(this.t, this.driving ? stops : NOWHERE, camera.position);
     this.landings.update(this.t, this.sailing ? stops : NOWHERE, camera.position);
     const vig = this.life(dt);
+    // the place you stand at, heard; on a trip only the rain (the engine says the rest)
+    this.audio.ambience(trip ? null : ambienceOf(c.at, vig[c.at] ?? 1, this.sky.rain, this.night, wind.speed), this.sky.rain, this.paused ? 0 : dt);
     updateProps(this.props, this.t, vig);
     if (this.frames % 4 === 0) for (const b of this.built) nearOnly(b, camera.position);
     this.landmarks.update(this.t, this.level, vig, dt, isBuilt(this.company.works, 'blast'));

@@ -1,10 +1,11 @@
 /**
  * Everything you hear, synthesised: the aeroplane's engine, the truck's and
  * the scow's, the air, the tyres, the water, the stall horn, and the knocks, thumps and stamps of
- * freight work. No audio
- * files. Starts on the first tap (browsers require it).
+ * freight work; the place you stand at (its air and water, its birds, its work, the rain); and the
+ * few notes the day closes on. No audio files. Starts on the first tap (browsers require it).
  */
 import { clamp } from './math';
+import type { Ambience, Phrase } from '../world/soundscape';
 
 export interface EngineSound {
   throttle: number;
@@ -102,6 +103,180 @@ export class Audio {
     return { gain, filter };
   }
 
+  // ---- the place you stand at ------------------------------------------------------------------------------------
+
+  private amb: {
+    bus: GainNode;
+    air: { gain: GainNode; filter: BiquadFilterNode };
+    water: { gain: GainNode; filter: BiquadFilterNode };
+    /** How far the water swells and falls. */
+    swell: GainNode;
+    rain: { gain: GainNode; filter: BiquadFilterNode };
+    hum: { osc: OscillatorNode; gain: GainNode };
+  } | null = null;
+
+  private ambient(): NonNullable<Audio['amb']> | null {
+    if (this.amb) return this.amb;
+    if (!this.ctx || !this.master) return null;
+    const ctx = this.ctx;
+    const bus = ctx.createGain();
+    bus.gain.value = 1;
+    bus.connect(this.master);
+    const loop = (type: BiquadFilterType, freq: number, q = 1): { gain: GainNode; filter: BiquadFilterNode } => {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const filter = ctx.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = freq;
+      filter.Q.value = q;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      src.connect(filter).connect(gain).connect(bus);
+      src.start(0, Math.random() * 1.5);
+      return { gain, filter };
+    };
+    const air = loop('bandpass', 320, 0.6);
+    // water against a beach or a quay: low, and swelling and falling as it comes in
+    const water = loop('lowpass', 420);
+    const swell = ctx.createOscillator();
+    swell.frequency.value = 0.13;
+    const depth = ctx.createGain();
+    depth.gain.value = 0;
+    swell.connect(depth).connect(water.gain.gain);
+    swell.start();
+    // rain on everything: a soft wide hiss, not a sharp one
+    const rain = loop('bandpass', 2400, 0.35);
+    // a machine's note: a saw through a low filter, never louder than the place's air
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 40;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 160;
+    const hg = ctx.createGain();
+    hg.gain.value = 0;
+    osc.connect(lp).connect(hg).connect(bus);
+    osc.start();
+    this.amb = { bus, air, water, swell: depth, rain, hum: { osc, gain: hg } };
+    return this.amb;
+  }
+
+  /**
+   * The place's sound, every frame: `a` what it sounds like now (null: nothing but the rain, as on a trip, where
+   * the engine says everything else), `rain` 0..1 in any case.
+   */
+  ambience(a: Ambience | null, rain: number, dt: number): void {
+    const amb = this.ambient();
+    if (!amb || !this.ctx) return;
+    const t = this.ctx.currentTime;
+    const set = (p: AudioParam, v: number, k = 0.8): void => {
+      p.setTargetAtTime(v, t, k);
+    };
+    set(amb.rain.gain.gain, clamp(rain, 0, 1) * 0.08, 0.6);
+    set(amb.air.gain.gain, (a?.air ?? 0) * 0.11);
+    set(amb.water.gain.gain, (a?.water ?? 0) * 0.1);
+    set(amb.swell.gain, (a?.water ?? 0) * 0.05);
+    set(amb.hum.gain.gain, (a?.hum ?? 0) * 0.05, 0.6);
+    if (a?.humHz) set(amb.hum.osc.frequency, a.humHz, 0.3);
+    if (!a || dt <= 0) return;
+    // the things that happen now and then, at their own rate
+    const now = (rate: number): boolean => Math.random() < rate * Math.min(dt, 0.1);
+    if (now(a.gulls)) this.gull();
+    if (now(a.birds)) this.bird();
+    if (now(a.knocks)) this.knock();
+    if (now(a.saws)) this.saw();
+  }
+
+  /** A gull: a falling cry, twice. */
+  private gull(): void {
+    const f = 1500 + Math.random() * 400;
+    for (let i = 0; i < 2 + Math.floor(Math.random() * 2); i++) this.tone(f, 0.22, 0.022, 'triangle', f * 0.72, i * 0.27, this.amb!.bus);
+  }
+  /** A small bird in a hedge: a few quick notes. */
+  private bird(): void {
+    const f = 2800 + Math.random() * 1600;
+    const n = 2 + Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) this.tone(f * (1 + (i % 2) * 0.12), 0.06, 0.012, 'sine', f * 1.25, i * 0.085, this.amb!.bus);
+  }
+  /** Somebody at work: a hammer, a wagon's buffers, a chain dropped. */
+  private knock(): void {
+    const f = 140 + Math.random() * 160;
+    this.tone(f, 0.12, 0.05, 'sine', f * 0.6, 0, this.amb!.bus);
+    this.burst(0.05, 1200 + Math.random() * 800, 0.03, 'bandpass', this.amb!.bus);
+  }
+  /** A saw going through a log: it bites, sings, and comes out. */
+  private saw(): void {
+    if (!this.ctx || !this.noise) return;
+    const t = this.ctx.currentTime;
+    const dur = 1.4 + Math.random();
+    const src = this.ctx.createBufferSource();
+    src.buffer = this.noise;
+    const f = this.ctx.createBiquadFilter();
+    f.type = 'bandpass';
+    f.frequency.setValueAtTime(1700, t);
+    f.frequency.linearRampToValueAtTime(2300, t + dur);
+    f.Q.value = 6;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.05, t + 0.3);
+    g.gain.setValueAtTime(0.05, t + dur - 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(f).connect(g).connect(this.amb!.bus);
+    src.start(t, Math.random());
+    src.stop(t + dur + 0.05);
+  }
+
+  // ---- the day's last notes --------------------------------------------------------------------------------------
+
+  /** A few soft notes as the ledger comes up: a reed and a low string under the first and the last. */
+  theme(phrase: Phrase): void {
+    if (!this.ctx || !this.master) return;
+    const ctx = this.ctx;
+    const start = ctx.currentTime + 0.55;
+    const beat = 0.42;
+    // a little room for them to ring in
+    const out = ctx.createGain();
+    out.gain.value = 1;
+    const echo = ctx.createDelay(1);
+    echo.delayTime.value = 0.28;
+    const back = ctx.createGain();
+    back.gain.value = 0.28;
+    out.connect(this.master);
+    out.connect(echo).connect(back).connect(echo);
+    back.connect(this.master);
+    const key = 196; // G
+    let at = start;
+    phrase.forEach(([semi, beats], i) => {
+      const f = key * 2 ** (semi / 12);
+      const len = beats * beat;
+      this.note(f, at, len * 1.1, 0.05, 'triangle', out);
+      this.note(f * 2, at, len * 0.9, 0.012, 'sine', out);
+      if (i === 0 || i === phrase.length - 1) this.note((key * 2 ** ((i === 0 ? 0 : phrase[phrase.length - 1][0] % 12) / 12)) / 2, at, len + beat, 0.035, 'sine', out);
+      at += len;
+    });
+    // (the room is let go once the last note has rung out)
+    window.setTimeout(() => out.disconnect(), (at - ctx.currentTime + 2) * 1000);
+  }
+
+  private note(f: number, at: number, len: number, vol: number, type: OscillatorType, to: AudioNode): void {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.value = f;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 1400;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(vol, at + 0.05);
+    g.gain.setTargetAtTime(vol * 0.6, at + 0.05, len * 0.3);
+    g.gain.setTargetAtTime(0.0001, at + len * 0.85, 0.12);
+    o.connect(lp).connect(g).connect(to);
+    o.start(at);
+    o.stop(at + len + 0.8);
+  }
+
   setEnabled(on: boolean): void {
     this.on = on;
     if (this.master && this.ctx) this.master.gain.setTargetAtTime(on ? 0.8 : 0, this.ctx.currentTime, 0.05);
@@ -175,7 +350,7 @@ export class Audio {
     this.horn?.gain.gain.setTargetAtTime(0, t, 0.02);
   }
 
-  private burst(dur: number, freq: number, vol: number, type: BiquadFilterType = 'lowpass'): void {
+  private burst(dur: number, freq: number, vol: number, type: BiquadFilterType = 'lowpass', to?: AudioNode): void {
     if (!this.ctx || !this.noise || !this.master) return;
     const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
@@ -187,12 +362,12 @@ export class Audio {
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(vol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    src.connect(f).connect(g).connect(this.master);
+    src.connect(f).connect(g).connect(to ?? this.master);
     src.start(t, Math.random());
     src.stop(t + dur + 0.02);
   }
 
-  private tone(freq: number, dur: number, vol: number, type: OscillatorType = 'sine', to = freq, delay = 0): void {
+  private tone(freq: number, dur: number, vol: number, type: OscillatorType = 'sine', to = freq, delay = 0, out?: AudioNode): void {
     if (!this.ctx || !this.master) return;
     const t = this.ctx.currentTime + delay;
     const o = this.ctx.createOscillator();
@@ -203,7 +378,7 @@ export class Audio {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(vol, t + 0.008);
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g).connect(this.master);
+    o.connect(g).connect(out ?? this.master);
     o.start(t);
     o.stop(t + dur + 0.02);
   }
