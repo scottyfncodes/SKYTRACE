@@ -130,7 +130,7 @@ export const TRICKLE_BRING = 1.5;
  * always goes the same way. Returns the deliveries made by others, for the
  * record.
  */
-export function overnight(stock: Record<PlaceId, number>, day: number, open: ReadonlySet<PlaceId>, trade: Trade, keeps?: Keeps): { to: PlaceId; from: PlaceId; name: string }[] {
+export function overnight(stock: Record<PlaceId, number>, day: number, open: ReadonlySet<PlaceId>, trade: Trade, keeps?: Keeps, cold?: { use: number; carts: number }): { to: PlaceId; from: PlaceId; name: string }[] {
   // who is working is read before anyone uses tonight's day: a cart sets out with what was there
   const working = new Set(PLACES.filter((p) => isWorking(stock, p.id)).map((p) => p.id));
   const brought: { to: PlaceId; from: PlaceId; name: string }[] = [];
@@ -140,16 +140,17 @@ export function overnight(stock: Record<PlaceId, number>, day: number, open: Rea
     const roll = r();
     const pick = r();
     if (!need || !open.has(p.id)) continue;
-    stock[p.id] = Math.max(0, (stock[p.id] ?? 0) - 1);
+    // (a winter night uses more, and the carts get through less: see winter.ts)
+    stock[p.id] = Math.max(0, (stock[p.id] ?? 0) - (cold?.use ?? 1));
     // the country's carts go between its own places: what comes in through the airfield comes only if the outfit carries it
     const all = sources(p.id, trade).filter((s) => s.from !== HOME);
     const live = all.filter((s) => working.has(s.from));
     if (live.length) {
-      if (roll < OTHERS) {
+      if (roll < OTHERS * (cold?.carts ?? 1)) {
         stock[p.id] = Math.min(keeps?.[p.id] ?? FULL, stock[p.id] + OTHERS_BRING);
         brought.push({ to: p.id, ...live[Math.floor(pick * live.length)] });
       }
-    } else if (roll < TRICKLE) {
+    } else if (roll < TRICKLE * (cold?.carts ?? 1)) {
       // (what was put by, from nobody in particular: not on the record)
       stock[p.id] = Math.min(keeps?.[p.id] ?? FULL, stock[p.id] + TRICKLE_BRING);
     }

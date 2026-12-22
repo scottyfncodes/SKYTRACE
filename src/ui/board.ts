@@ -9,7 +9,8 @@ import { TRAIT, cells, itemAt, payload, strapsUsed, trimOf, trimState, trimWords
 import { UPGRADES, VEHICLE_NAME, boatTuneOf, canSwitch, holdOf, nextUpgrade, shedAt, standingOf, standingTitle, truckTuneOf, tuneOf, type Company, type UpgradeId } from '../freight/company';
 import { DUSK, canLeave, dayShare, eta, forecast, hhmm } from '../freight/day';
 import { SURFACE, SURFACE_WORD, departure, groundWord } from '../freight/field';
-import { bigWaiting, directWays, distance, fairRun, firstStop, journey, nextStop, roadStop, serves, wayDistance, type Vehicle } from '../freight/jobs';
+import { bigWaiting, openPlaces, directWays, distance, fairRun, firstStop, journey, nextStop, roadStop, serves, wayDistance, type Vehicle } from '../freight/jobs';
+import { isWinter, winterNote } from '../freight/winter';
 import { loadOf } from '../freight/works';
 import { sound, waterEnv } from '../freight/pilotage';
 import { stretches, survey } from '../freight/route';
@@ -230,7 +231,9 @@ export function renderBoard(m: BoardModel): void {
   // the full wording where the header has room for it, the figure alone where it has not
   // (and on the narrowest header the unit goes too: the place's name comes before it)
   $('b-wind').innerHTML = `<span class="w-long">${windWords(m.sky)}</span><span class="w-short">${windWords(m.sky, true).replace(/ km\/h(, gusting)?/, '<span class="unit">$&</span>')}</span>`;
-  $('b-sky').textContent = rainWord(m.sky) || (m.sky.haze > 0.3 ? 'Haze' : 'Dry');
+  // (in winter what comes down is snow)
+  const rain = rainWord(m.sky);
+  $('b-sky').textContent = (rain && isWinter(c.winter, c.day) ? rain.replace('Rain', 'Snow').replace('rain', 'snow').replace('Showers', 'Flurries') : rain) || (m.sky.haze > 0.3 ? 'Haze' : 'Dry');
   // the day, how much of it is left, and what the sky will do with the rest
   const coming = forecast(c.day, c.clock, c.legs);
   // (said in full where there is room: "Sky, rain by 12:00" over "Dry"; the forecast alone where there is not)
@@ -268,10 +271,17 @@ export function renderBoard(m: BoardModel): void {
   else list.innerHTML = `<li class="offers-empty">Nothing more waiting here. Move on: every outstation has something for home.</li>`;
 
   // where the best work in the country is waiting, when it is not here and none is aboard
-  const big = waiting.some(({ it }) => it.big) || c.items.some((it) => it.big) ? null : bigWaiting(p.id, level, c.stock, c.thriving, c.works);
+  // (through the warning and the winter, the winter comes first: what is coming, and the place least ready for it)
+  const wn = winterNote(c.winter, c.day, c.stock, c.runs, new Set(openPlaces(level)));
+  const big = wn || waiting.some(({ it }) => it.big) || c.items.some((it) => it.big) ? null : bigWaiting(p.id, level, c.stock, c.thriving, c.works);
   const note = $('b-big');
-  note.hidden = !big;
-  if (big) {
+  note.hidden = !big && !wn;
+  note.classList.toggle('winter', !!wn);
+  if (wn) {
+    note.dataset.place = wn.place ?? p.id;
+    note.innerHTML = `<b>${esc(wn.head)}</b><span>${esc(wn.sub)}</span>`;
+    note.setAttribute('aria-label', `${wn.head}. ${wn.sub}. Open the chart${wn.place ? ` at ${PLACE_BY_ID[wn.place].name}` : ''}`);
+  } else if (big) {
     const from = PLACE_BY_ID[big.from].name;
     note.dataset.place = big.from;
     note.innerHTML = `<b>Big load at ${esc(from)}</b><span>${esc(big.goods.name)}</span>`;

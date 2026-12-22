@@ -12,6 +12,7 @@
  * numbers into meshes, a few each frame, nearest first.
  */
 import * as THREE from 'three';
+import { snowy } from './snow';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { clamp } from '../core/math';
 import { adoptPlants, planted, plantsOf, type Plant } from './plants';
@@ -252,10 +253,16 @@ function shapes() {
     leafy,
     hedge: new THREE.IcosahedronGeometry(0.5, 0).translate(0, 0.4, 0),
     boulder: new THREE.DodecahedronGeometry(1, 0),
-    treeMat: new THREE.MeshLambertMaterial({ vertexColors: true }),
-    leafyMat: new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }),
-    flatMat: new THREE.MeshLambertMaterial({ flatShading: true }),
+    // (each holds the winter's snow on what faces the sky: a fir's cone at a slant, a broadleaf's crown less)
+    treeMat: carrying(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.42),
+    leafyMat: carrying(new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), 0.6),
+    flatMat: carrying(new THREE.MeshLambertMaterial({ flatShading: true }), 0.55),
   };
+}
+
+function carrying<M extends THREE.Material>(m: M, hold: number): M {
+  snowy(m, hold);
+  return m;
 }
 
 const m4 = new THREE.Matrix4();
@@ -292,7 +299,7 @@ export class TerrainView {
   private readonly tiles: Tile[] = [];
   private readonly blocks: Block[] = [];
   private readonly groves: Grove[] = [];
-  private readonly material = new THREE.MeshLambertMaterial({ vertexColors: true });
+  private readonly material = carrying(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.72);
   private readonly kinds = shapes();
   private readonly surveyor: Surveyor;
   private asking = 0;

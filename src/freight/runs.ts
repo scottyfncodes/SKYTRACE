@@ -132,10 +132,11 @@ export const wagesOf = (runs: Runs): number => Object.entries(runs).reduce((sum,
  * Overnight, after the country has used its day: each regular run whose supplier is working brings its place a
  * day and a half, as far as the place keeps. Returns what came, for the record.
  */
-export function runsOvernight(runs: Runs, stock: Record<PlaceId, number>, open: ReadonlySet<PlaceId>, keeps: Partial<Record<PlaceId, number>>, full: number): { to: PlaceId; from: PlaceId; name: string }[] {
+export function runsOvernight(runs: Runs, stock: Record<PlaceId, number>, open: ReadonlySet<PlaceId>, keeps: Partial<Record<PlaceId, number>>, full: number, kept: readonly PlaceId[] = []): { to: PlaceId; from: PlaceId; name: string }[] {
   const out: { to: PlaceId; from: PlaceId; name: string }[] = [];
   for (const [to, r] of Object.entries(runs) as [PlaceId, Run | undefined][]) {
-    if (!r || !open.has(to) || !open.has(r.from) || !isWorking(stock, r.from)) continue;
+    // (`kept`: runs the weather keeps in tonight, in winter)
+    if (!r || kept.includes(to) || !open.has(to) || !open.has(r.from) || !isWorking(stock, r.from)) continue;
     stock[to] = Math.min(keeps[to] ?? full, (stock[to] ?? 0) + RUN_BRING);
     out.push({ to, from: r.from, name: r.name });
   }

@@ -11,7 +11,8 @@ import { DAWN, KEEP } from './day';
 import { TRADE, openPlaces, rushTip, type Vehicle } from './jobs';
 import { crewsOf, runsOvernight, wagesOf } from './runs';
 import { FULL, NEEDS, THRIVE, countMornings, isThriving, isWorking, laneKey, overnight, supply, supplyOf, wanting, type Thriving } from './stock';
-import { KEEP_BUILT, WORKS, credit, isBuilt, keeps, type Credit, type WorkId } from './works';
+import { COLD, CARTS, WARN, countCold, endWinter, firstWinter, keepsOf, nightOf, runsKept, seasonOf, type Night, type WinterPast } from './winter';
+import { KEEP_BUILT, WORKS, credit, isBuilt, madeOn, type Credit, type WorkId } from './works';
 import type { CrashWhy } from '../vehicle/plane';
 import type { SinkWhy } from '../vehicle/boat';
 import type { WreckWhy } from '../vehicle/truck';
@@ -179,7 +180,7 @@ function handOver(c: Company, at: PlaceId, a: Arrival): Receipt {
         credits.push(done);
         if (done.done && !c.today.done.includes(done.work.id)) c.today.done.push(done.work.id);
       }
-      if (supply(c.stock, at, it.name, it.mass, keeps(c.works)) > 0) c.lastIn[at] = { day: c.day, name: it.name, from, by: a.vehicle };
+      if (supply(c.stock, at, it.name, it.mass, keepsOf(c.works, c.winter)) > 0) c.lastIn[at] = { day: c.day, name: it.name, from, by: a.vehicle };
       if (PLACE_BY_ID[from] && from !== at) c.lanes[laneKey(from, at)] = (c.lanes[laneKey(from, at)] ?? 0) + 1;
     }
     lines.push({ label: it.name, note: conditionNote(it.condition), amount: w });
@@ -320,6 +321,24 @@ export interface DayLedger {
   thriving: PlaceId[];
   /** What the country reached today for the first time: at most one a day, the next waiting for the next ledger. */
   marks: Mark[];
+  /** The winter, once there is one: how tonight went, or how long until the snow. */
+  winter?: WinterNight;
+}
+
+/** What the ledger says about the winter at the close of a day. */
+export interface WinterNight {
+  /** The snow is due in this many days (absent: it is winter, or past). */
+  coming?: number;
+  /** A winter night: which night it was of how many, its weather, and the runs it kept in. */
+  night?: number;
+  weather?: Night;
+  kept?: PlaceId[];
+  /** Places that ran out this winter for the first time this morning. */
+  cold?: PlaceId[];
+  /** That was the last night: the winter as it went. */
+  spring?: WinterPast;
+  /** Which winter it was (1: the first). */
+  count?: number;
 }
 
 /** A milestone: something the country is, reached once and put on the ledger the day it was. */
@@ -368,6 +387,18 @@ export function marksReached(c: Pick<Company, 'told' | 'stock' | 'thriving' | 't
   return all.filter((m) => m.now && !c.told.includes(`mark:${m.id}`)).map(({ id, stamp, line }) => ({ id, stamp, line }));
 }
 
+/** A list in words: "Kell", "Kell and Birk", "Kell, Birk and Skerry Light". */
+export const andList = (names: readonly string[]): string => (names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names[0] ?? '');
+
+/** The stamp the first morning of spring takes: the winter kept, or how it went. `n`: which winter it was. */
+export function springMark(p: WinterPast, n: number): Mark {
+  const which = n === 1 ? 'the winter' : `winter ${n}`;
+  if (!p.cold.length) return { id: 'spring', stamp: 'The winter kept', line: `Spring. Not one place in the country ran out all through ${which}.` };
+  const names = andList(p.cold.map((id) => PLACE_BY_ID[id].name));
+  const count = ['', 'One place', 'Two places', 'Three places', 'Four places', 'Five places', 'Six places', 'Seven places', 'Eight places', 'Nine places'][p.cold.length] ?? `${p.cold.length} places`;
+  return { id: 'spring', stamp: 'Spring', line: `The winter is over. ${count} ran out in it: ${names}.` };
+}
+
 /**
  * Close the day: charge its keep, add it up, and turn to the next dawn. The
  * outfit sleeps where it stopped with what it has aboard; every board in the
@@ -388,21 +419,38 @@ export function closeDay(c: Company): DayLedger {
   c.cash -= KEEP + wages;
   const best = net > c.bestDay && net > 0;
   if (best) c.bestDay = net;
-  // overnight the country uses a day of everything, and its own carts and boats get through to some of it
+  // overnight the country uses a day of everything (two in winter), and its own carts and boats get through to some of it
   const open = new Set(openPlaces(standingOf(c)));
-  for (const b of overnight(c.stock, c.day, open, TRADE, keeps(c.works))) c.lastIn[b.to] = { day: c.day, name: b.name, from: b.from, by: 'others' };
-  // and the outfit's own regular runs get through wherever what they carry is being made
-  for (const b of runsOvernight(c.runs, c.stock, open, keeps(c.works), FULL)) c.lastIn[b.to] = { day: c.day, name: b.name, from: b.from, by: 'run' };
+  const season = seasonOf(c.winter, c.day);
+  const cold = season.kind === 'winter';
+  const weather = cold ? nightOf(c.day) : undefined;
+  const kept = weather ? runsKept(c.runs, weather) : [];
+  const keep = keepsOf(c.works, c.winter);
+  for (const b of overnight(c.stock, c.day, open, TRADE, keep, cold ? { use: COLD, carts: CARTS } : undefined)) c.lastIn[b.to] = { day: c.day, name: b.name, from: b.from, by: 'others' };
+  // and the outfit's own regular runs get through wherever what they carry is being made, unless the weather keeps them in
+  for (const b of runsOvernight(c.runs, c.stock, open, keep, FULL, kept)) c.lastIn[b.to] = { day: c.day, name: b.name, from: b.from, by: 'run' };
   // and the morning counts: a place that wakes stocked has one more morning in a row
   const before: Thriving = { ...c.thriving };
   countMornings(c.thriving, c.stock, open);
   const thriving = [...open].filter((id) => (c.thriving[id] ?? 0) === THRIVE && (before[id] ?? 0) < THRIVE);
-  // one a day at most: the paper has room for one, and the next is still there tomorrow
-  const marks = marksReached(c).slice(0, 1);
+  // the winter: who went cold this morning, and whether that was the last night of it
+  let winter: WinterNight | undefined;
+  if (c.winter && season.kind === 'winter') {
+    winter = { night: season.night, weather, kept, cold: countCold(c.winter, c.stock, open), count: c.winter.past.length + 1 };
+    if (season.left === 0) winter.spring = endWinter(c.winter);
+  }
+  // one a day at most: the paper has room for one, and the next is still there tomorrow; spring takes it from any other
+  const spring = winter?.spring ? springMark(winter.spring, c.winter!.past.length) : undefined;
+  const marks = spring ? [spring] : marksReached(c).slice(0, 1);
   for (const m of marks) c.told.push(`mark:${m.id}`);
   // the country made says every work at once: none of them is stamped on its own after it
   if (marks[0]?.id === 'made') for (const w of WORKS) if (!c.told.includes(`mark:work:${w.id}`)) c.told.push(`mark:work:${w.id}`);
-  const ledger: DayLedger = { day: c.day, legs: t.legs, loads: t.loads, lines, net, best: best && c.day > 1, short: wanting(c.stock, open), back: [...t.back], done: [...t.done], thriving, marks };
+  // and once it is made, the first winter is due
+  if (!c.winter && madeOn(c.works)) c.winter = firstWinter(c.day);
+  // (counted as the board counted it this morning: "in a day" is tomorrow, the first winter day)
+  const ahead = seasonOf(c.winter, c.day);
+  if (ahead.kind === 'coming' && ahead.in <= WARN && !winter) winter = { coming: ahead.in, count: c.winter!.past.length + 1 };
+  const ledger: DayLedger = { day: c.day, legs: t.legs, loads: t.loads, lines, net, best: best && c.day > 1, short: wanting(c.stock, open), back: [...t.back], done: [...t.done], thriving, marks, ...(winter ? { winter } : {}) };
   c.day++;
   c.clock = DAWN;
   c.today = noTally();

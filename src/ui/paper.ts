@@ -3,12 +3,14 @@
  * a slip of paper with a rubber stamp on it.
  */
 import { standingOf, standingTitle, toNextStanding, type Company } from '../freight/company';
-import { WRECK_WORDS, gradeWords, type Bill, type DayLedger, type Line, type Receipt } from '../freight/ledger';
+import { WRECK_WORDS, andList, gradeWords, type Bill, type DayLedger, type Line, type Receipt } from '../freight/ledger';
 import { NEEDS, stoppedSending } from '../freight/stock';
 import { TRADE } from '../freight/jobs';
 import { PLACE_BY_ID, type PlaceId } from '../world/worldData';
 import { KEEP_BUILT, WORK_BY_ID, type WorkId } from '../freight/works';
 import { saying } from '../freight/people';
+import { LENGTH, keptOf, nightWords, seasonOf } from '../freight/winter';
+import { madeOn } from '../freight/works';
 import { $, esc, money } from './dom';
 
 function lines(rows: readonly Line[]): string {
@@ -152,9 +154,33 @@ export function shortWords(short: readonly PlaceId[], c: Pick<Company, 'stock'>)
   return `${say.join('; ')}${rest > 0 ? `; and ${rest} more ${rest === 1 ? 'place' : 'places'}` : ''}. They pay over the odds for it.`;
 }
 
+/**
+ * The ledger's word on the winter: when the snow is due, or how tonight went ("Winter, night 3 of 8. Gales
+ * tonight: the boats stay in. The runs to Skerry Light and Birk Camp stayed in. Table Mesa has run out.").
+ */
+export function winterWords(l: Pick<DayLedger, 'winter'>): string {
+  const w = l.winter;
+  if (!w) return '';
+  if (w.coming) return `The ${(w.count ?? 1) > 1 ? '' : 'first '}snow is due ${w.coming === 1 ? 'tomorrow' : `in ${w.coming} days`}. Every place wants to be full when it comes.`;
+  // (spring's own line says how the whole winter went)
+  if (!w.night || w.spring) return '';
+  const names = (ids: readonly PlaceId[]): string => andList(ids.map((id) => PLACE_BY_ID[id].name));
+  const tonight = w.weather ? nightWords(w.weather) : '';
+  return [
+    `Winter, night ${w.night} of ${LENGTH}.`,
+    tonight ? `${tonight}.` : '',
+    w.kept?.length ? `${w.kept.length === 1 ? 'The run' : 'The runs'} to ${names(w.kept)} stayed in.` : '',
+    w.cold?.length ? `${names(w.cold)} ${w.cold.length === 1 ? 'has' : 'have'} run out.` : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
 /** The day added up. `tomorrow`: the outlook for the day that follows it. */
 export function showLedger(l: DayLedger, c: Company, tomorrow: string): void {
   $('p-kind').textContent = 'Ledger';
+  // (the ledger is nobody's words: the last receipt's signature does not carry over onto it)
+  $('p-said').hidden = true;
   $('p-title').textContent = `Day ${l.day}`;
   const hand = c.cash < 0 ? `${money(-c.cash)} in the red` : `${money(c.cash)} in hand`;
   $('p-sub').textContent = l.legs ? `Closed with ${hand}` : `Nothing left the yard. ${hand}`;
@@ -163,13 +189,52 @@ export function showLedger(l: DayLedger, c: Company, tomorrow: string): void {
   $('p-stamp').hidden = false;
   // a milestone takes the stamp: it is what the day will be remembered for
   const mark = l.marks[0];
-  if (mark) stamp(mark.stamp, '', 'good');
+  if (mark) stamp(mark.stamp, '', mark.id === 'spring' && l.winter?.spring?.cold.length ? '' : 'good');
   else stamp(l.best ? 'Best day yet' : l.net > 0 ? 'In the black' : 'In the red', '', l.net > 0 ? 'good' : 'bad');
   $('p-standing').textContent = `Tomorrow: ${tomorrow}`;
   // (the stamp says what it is; the line under it says where, in the paper's ordinary green)
-  const said = [...l.marks.map((m) => esc(m.line)), esc(doneToday(l, c)), esc(turnWords(l)), esc(shortWords(l.short, c))].filter(Boolean);
+  // (in winter the winter is said first after a milestone: it is what the day was about)
+  const said = [...l.marks.map((m) => esc(m.line)), esc(winterWords(l)), esc(doneToday(l, c)), esc(turnWords(l)), esc(shortWords(l.short.filter((id) => !l.winter?.cold?.includes(id) && !l.winter?.spring?.cold.includes(id)), c))].filter(Boolean);
   $('p-opened').hidden = said.length === 0;
   $('p-opened').innerHTML = said.join(' ');
   $('p-ok').textContent = `Start day ${c.day}`;
+  $('paper').hidden = false;
+}
+
+/**
+ * The outfit's book: the last page of the story, after the first spring's ledger. What the outfit did from the
+ * first morning, how the country was made, and how its first winter went; then play carries on.
+ */
+export function showBook(c: Company): void {
+  const w = c.winter;
+  const first = w?.past[0];
+  const kept = !!first && keptOf(first);
+  const made = madeOn(c.works);
+  const sailed = c.works.ship?.times ?? 0;
+  const runs = Object.keys(c.runs).length;
+  const stores = w?.stores.length ?? 0;
+  const row = (k: string, note: string, v: string): string => `<tr><th scope="row">${esc(k)}</th><td class="note">${esc(note)}</td><td class="amt">${esc(v)}</td></tr>`;
+  $('p-kind').textContent = 'The outfit\'s book';
+  $('p-title').textContent = `Day 1 to day ${c.day}`;
+  $('p-sub').textContent = 'From the first morning to the first spring';
+  $('p-lines').innerHTML = [
+    row('The country made', 'Every work built', made ? `Day ${made}` : ''),
+    row('Delivered', `${c.legs} ${c.legs === 1 ? 'leg' : 'legs'}`, `${c.delivered} ${c.delivered === 1 ? 'load' : 'loads'}`),
+    row('The ship', 'Sailed full from Port Varrow', sailed === 1 ? 'Once' : sailed === 2 ? 'Twice' : `${sailed} times`),
+    row('The network', 'Regular runs, winter stores', `${runs} ${runs === 1 ? 'run' : 'runs'}, ${stores} ${stores === 1 ? 'store' : 'stores'}`),
+    row('The first winter', first ? (kept ? 'Not one place ran out' : andList(first.cold.map((id) => PLACE_BY_ID[id].name))) : '', first ? (kept ? 'Kept' : `${first.cold.length} ran out`) : ''),
+  ].join('');
+  total('Earned', c.earned);
+  $('p-stamp').hidden = false;
+  stamp(kept ? 'The winter kept' : 'Spring', '', kept ? 'good' : '');
+  const said = $('p-said');
+  said.hidden = false;
+  said.innerHTML = `<q>${esc(kept ? 'We came through it, every one of us. Same again next year?' : 'We came through it, most of us. Next winter we\u2019ll be ready.')}</q><span>${esc('Edie Marsh, at the desk')}</span>`;
+  // (the book is the whole story: what the valley calls you is on the title, not here)
+  $('p-standing').textContent = '';
+  const next = w ? seasonOf(w, c.day) : null;
+  $('p-opened').hidden = !next || next.kind !== 'coming';
+  $('p-opened').textContent = next && next.kind === 'coming' ? `The next winter is due on day ${next.from}. Keep it, and it goes in the book.` : '';
+  $('p-ok').textContent = 'Carry on';
   $('paper').hidden = false;
 }

@@ -11,6 +11,7 @@ import { NEEDS, THRIVE, daysWord, isThriving, isWorking, stoppedSending, supplyO
 import { TRADE, VEHICLES, bigState, journey, wayDistance } from '../freight/jobs';
 import { PEOPLE } from '../freight/people';
 import { RUN_LANES, runKit, runOffer, runWage } from '../freight/runs';
+import { STORE, keepAt, storeCost, winterWay } from '../freight/winter';
 import { WORKS, builtCount, workAt, workWords, type Works } from '../freight/works';
 import { BASIN_HALF, PEAK, PLACES, PLACE_BY_ID, WORLD_HALF, type PlaceDef, type PlaceId } from '../world/worldData';
 import { BY, wayTo } from './board';
@@ -121,7 +122,7 @@ export function waysBetween(from: PlaceId, to: PlaceId): { direct: string[]; qui
 const whereIn = (district: string): string => `${/Range|coast/.test(district) ? 'on' : 'in'} ${district.replace(/^The /, 'the ').replace(/^Kell/, 'the Kell')}`;
 
 /** The country's stock and record, as the chart reads them. */
-export type Life = Pick<Company, 'stock' | 'lastIn' | 'lanes' | 'day'> & Partial<Pick<Company, 'thriving' | 'works' | 'runs' | 'cash'>>;
+export type Life = Pick<Company, 'stock' | 'lastIn' | 'lanes' | 'day'> & Partial<Pick<Company, 'thriving' | 'works' | 'runs' | 'cash' | 'winter'>>;
 
 const SUPPLY_WORD: Record<Supply, string> = { out: 'Run out', short: 'Short', stocked: '' };
 const BY_WHOM = { heron: 'by the Heron', truck: 'by the flatbed', scow: 'by the scow', others: 'by another outfit', run: 'on your regular run' } as const;
@@ -183,6 +184,26 @@ export function runSection(id: PlaceId, life: Life, standing: number): string {
   ])}</dl><div class="cp-acts"><button class="chip" type="button" data-run-hire="${id}"${short ? ' disabled' : ''}>Put on the run</button>${short ? `<span class="cp-note">${esc(`${money(o.cost - (life.cash ?? 0))} short`)}</span>` : ''}</div>`;
 }
 
+/**
+ * A place's winter, on its sheet once the country is made: how it is kept going on a winter night, and its winter
+ * store, built (and how much it keeps now) or to be built (and what it costs).
+ */
+export function storeSection(id: PlaceId, life: Life): string {
+  const w = life.winter;
+  if (!w || !NEEDS[id]) return '';
+  const rows = (items: { k: string; v: string }[]): string => items.map((r) => `<div><dt>${esc(r.k)}</dt><dd>${r.v}</dd></div>`).join('');
+  const keep = keepAt(id, life.works, w);
+  const way = { k: 'In winter', v: esc(winterWay(id, life.runs ?? {})) };
+  if (w.stores.includes(id)) return `<h4>Winter store</h4><dl class="cp-rows">${rows([way, { k: 'Store', v: esc(`Built. It keeps ${keep} days now, ${STORE} more than before`) }])}</dl>`;
+  const cost = storeCost(id);
+  const short = (life.cash ?? 0) < cost;
+  return `<h4>Winter store</h4><dl class="cp-rows">${rows([
+    way,
+    { k: 'Would keep', v: esc(`${keep + STORE} days instead of ${keep}, once you fill it`) },
+    { k: 'Costs', v: esc(money(cost)) },
+  ])}</dl><div class="cp-acts"><button class="chip" type="button" data-store="${id}"${short ? ' disabled' : ''}>Build the store</button>${short ? `<span class="cp-note">${esc(`${money(cost - (life.cash ?? 0))} short`)}</span>` : ''}</div>`;
+}
+
 /** Its big load, and what stands between the place and sending it: the chain behind it, or mornings stocked. */
 export function bigWords(id: PlaceId, life: Life, standing: number): string {
   const b = bigState(id, standing, life.stock, life.thriving, life.works);
@@ -215,11 +236,11 @@ export function worksWords(works: Works | undefined): string {
 }
 
 /** The line, and under it the same places as a strip of ink: thriving, working, short, stopped; then the works. */
-export function countryHtml(l: CountryLine, works?: Works): string {
+export function countryHtml(l: CountryLine, works?: Works, winter = ''): string {
   if (!l.places) return '';
   const seg = (n: number, kind: string): string => (n ? `<i class="cl-${kind}" style="flex-grow:${n}"></i>` : '');
   const built = worksWords(works);
-  return `<p class="cl-words">${esc(countryWords(l))}</p><div class="cl-bar" aria-hidden="true">${seg(l.thriving, 'thrive')}${seg(l.stocked, 'work')}${seg(l.short, 'short')}${seg(l.out, 'out')}</div>${built ? `<p class="cl-works">${esc(built)}</p>` : ''}`;
+  return `<p class="cl-words">${esc(countryWords(l))}</p><div class="cl-bar" aria-hidden="true">${seg(l.thriving, 'thrive')}${seg(l.stocked, 'work')}${seg(l.short, 'short')}${seg(l.out, 'out')}</div>${built ? `<p class="cl-works">${esc(built)}</p>` : ''}${winter ? `<p class="cl-works cl-winter">${esc(winter)}</p>` : ''}`;
 }
 
 /** "a, b and c", "a, b, c and 2 more". */
@@ -248,6 +269,7 @@ export function placeSheet(id: PlaceId, here: PlaceId, standing: number, life?: 
     <dl class="cp-rows">${rows([...f.ways.map((w) => ({ k: w.by, v: esc(w.text) })), { k: 'Ask for', v: esc(`${PEOPLE[id].name}, ${PEOPLE[id].role}`) }])}</dl>
     ${life && NEEDS[id] ? `<dl class="cp-rows need">${rows(needRows(id, life, standing))}</dl>` : ''}
     ${life && NEEDS[id] ? runSection(id, life, standing) : ''}
+    ${life && NEEDS[id] ? storeSection(id, life) : ''}
     ${from}
     <dl class="cp-rows trade">${rows([...(f.sends.length ? [{ k: 'Sends', v: list(f.sends, 6) }] : []), ...(f.takes.length ? [{ k: 'Takes', v: list(f.takes, 6) }] : [])])}</dl>`;
 }

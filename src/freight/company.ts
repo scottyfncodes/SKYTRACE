@@ -13,7 +13,8 @@ import { DAWN } from './day';
 import { VEHICLES, seedIds, servedBy, serves, type Vehicle } from './jobs';
 import { loadRuns, type Runs } from './runs';
 import { freshStock, type LastIn, type Thriving } from './stock';
-import { WORK_BY_ID, keepOf, loadWorks, type WorkId, type Works } from './works';
+import { keepAt, loadWinter, type Winter } from './winter';
+import { WORK_BY_ID, loadWorks, madeOn, type WorkId, type Works } from './works';
 
 export const SAVE_KEY = 'skytrace.freight.v1';
 
@@ -176,6 +177,8 @@ export interface Company {
   works: Works;
   /** The regular runs the outfit pays for, by the place each supplies. */
   runs: Runs;
+  /** The winters, once the country is made: when the next is due, how this one is going, the stores built. */
+  winter?: Winter;
 }
 
 /** A day's work as the ledger counts it. Costs are kept as positive sums. */
@@ -370,7 +373,9 @@ export function loadCompany(s: Store): Company {
     // (read first: a place with its work done keeps more)
     c.works = loadWorks(p.works);
     // an outfit saved before the country kept stock wakes to the first morning's
-    for (const pl of PLACES) c.stock[pl.id] = clamp(num(p.stock?.[pl.id], c.stock[pl.id]), 0, keepOf(pl.id, c.works));
+    // (and a made country has its winters: an outfit saved before them is given the full warning from now)
+    c.winter = loadWinter(p.winter, madeOn(c.works), c.day);
+    for (const pl of PLACES) c.stock[pl.id] = clamp(num(p.stock?.[pl.id], c.stock[pl.id]), 0, keepAt(pl.id, c.works, c.winter));
     c.lastIn = {};
     for (const pl of PLACES) {
       const l = p.lastIn?.[pl.id];
