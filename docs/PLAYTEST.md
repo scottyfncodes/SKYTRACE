@@ -16,7 +16,7 @@ It asks a different question from [Section 10 of FREIGHT.md](FREIGHT.md#10-on-a-
 
 For example: `Kell landing | the stick stopped answering when my thumb slid off it | keep steering | stopped me`. Or: `receipt | couldn't read the quote in sunlight | read it | annoyed me`. Feelings count as findings: `day 2 | bored, nothing new to do | something to aim for | annoyed me`.
 
-**What this session can't cover.** An evening reaches the first day or two of a game that runs six to nine hours to the country made and the winter after it. The late game is checked by script, not by hand; this session is about whether the first hours are good enough that anyone would get there.
+**What this session can't cover.** An evening reaches the first day or two of a game that runs six to nine hours to the country made and the winter after it. The late game is checked by script, and by section 5 below with a made-up outfit, not by playing up to it. This session is mostly about whether the first hours are good enough that anyone would get there.
 
 ---
 
@@ -57,7 +57,17 @@ By now a few places should be short of something, and the chart should show runs
 - Did you see anyone else on the roads or the water? Did it make the country feel bigger, or did you not notice?
 - Did you find the regular runs on your own, or only from the note on the board? Did you hire one? Was it worth it?
 
-## 5. How it felt
+## 5. The winter (optional, about twenty minutes)
+
+If there is time left, open https://scottyfncodes.github.io/SKYTRACE/?try=winter. It is an outfit a month in, with the country made and the first snow two nights away. Nothing in it is saved, and your own outfit is left as it was (the title says so). Play the two days and the eight winter nights through to spring and the page after it.
+
+- Did the board's note tell you what to do about the snow? Did you open the chart from it?
+- Did you buy a store or a run, or neither? Was it a real choice, or obvious?
+- Did the ledger make each winter night feel different from an ordinary day? Did you read the weather line?
+- Did the snow on the hills read as snow on the phone? Did it make the strips or roads harder to see?
+- Spring: did the stamp and the page after it feel like an ending? Would you carry on?
+
+## 6. How it felt
 
 Answer after you put the phone down.
 

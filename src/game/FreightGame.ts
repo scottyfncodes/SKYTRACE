@@ -30,7 +30,7 @@ import { paintMaps } from '../ui/map';
 import { DISTRICT, countryHtml, drawChart, inValley, pickPlace, placeSheet, placesIn, type ChartView } from '../ui/chart';
 import { countryLine, isWorking } from '../freight/stock';
 import { isBuilt, madeOn } from '../freight/works';
-import { showBill, showLedger, showReceipt } from '../ui/paper';
+import { showBill, showBook, showLedger, showReceipt } from '../ui/paper';
 import { SCOW, afloat, draughtOf, stepBoat, trimOf as floatsAt, type BoatEnv, type BoatInput, type BoatState } from '../vehicle/boat';
 import { loadSize } from '../vehicle/deckLoad';
 import { HeronMesh } from '../vehicle/heronMesh';
@@ -46,8 +46,11 @@ import { buildLandings, type LandingView } from '../world/landingsView';
 import { buildLandmarks, type Landmarks } from '../world/landmarks';
 import { aboard, buildShip, type Ship } from '../world/ship';
 import { PHRASES, ambienceOf } from '../world/soundscape';
+import { SNOW, settleSnow } from '../world/snow';
 import { Traffic, lanesOf } from '../world/traffic';
 import { RUN_LANES, endRun, hireRun, runKit, runOffer, runWords } from '../freight/runs';
+import { trialWinter } from '../freight/trial';
+import { STORE, buildStore, isWinter, keptOf, storeCost, winterLine } from '../freight/winter';
 import { buildProps, updateProps, type WorldProps } from '../world/props';
 import { buildWindows, easeTo, vigours, type WindowView } from '../world/life';
 import { treeTop } from '../world/plants';
@@ -208,6 +211,12 @@ export class FreightGame {
   private qaDrive: Partial<TruckInput> | null = null;
   private qaSail: Partial<BoatInput> | null = null;
   private hired = false;
+  /** The first spring's ledger is up: the outfit's book comes after it. */
+  private book = false;
+  /** Trying the winter: nothing is saved. */
+  private readonly trial: boolean;
+  /** The lying snow last frame (-1: not drawn yet, so it is set, not eased). */
+  private snowAt = -1;
   /** The way a hired helmsman is following, and the landing it ends on. */
   private laid: { to: LandingDef; way: { x: number; z: number }[] } | null = null;
   /** The time of day under way (minutes after midnight), and whether dusk has been called on this leg. */
@@ -248,7 +257,7 @@ export class FreightGame {
     const baked = new THREE.Group();
     rebake([this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group], baked, REBAKE_PATCH);
     this.built = [this.props.group, country, roads, this.yards.group, this.landings.group, this.strips.group, baked];
-    scene.add(baked, this.props.group, this.landmarks.group, this.ship.group, this.traffic.group, this.windows.mesh, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, ...this.spilled);
+    scene.add(baked, this.props.group, this.landmarks.group, this.ship.group, this.traffic.group, this.windows.mesh, country, roads, this.yards.group, this.landings.group, this.strips.group, this.heron.group, this.rig.group, this.scow.group, this.foam.mesh, this.shadow.mesh, this.rigShadow.mesh, this.dust.group, this.rain.mesh, this.rain.flakes, ...this.spilled);
 
     this.env = {
       height,
@@ -268,7 +277,9 @@ export class FreightGame {
     };
 
     this.prefs = loadPrefs(localStorage);
-    this.company = loadCompany(localStorage);
+    // (?try=winter: a made country two nights before the snow, in memory only; the real outfit is left alone)
+    this.trial = new URLSearchParams(location.search).get('try') === 'winter';
+    this.company = this.trial ? trialWinter() : loadCompany(localStorage);
     this.readSky();
     const home = PLACE_BY_ID[HOME];
     this.plane = this.parkedAt(home.strip!);
@@ -342,12 +353,26 @@ export class FreightGame {
     });
     // a regular run, put on or taken off from the place's sheet: both cost money for good, so both are asked first
     $('c-place').addEventListener('click', (e) => {
-      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-run-hire], [data-run-stop]');
+      const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-run-hire], [data-run-stop], [data-store]');
       if (!b || b.disabled) return;
       this.audio.click();
       const c = this.company;
       const standing = standingOf(c);
-      if (b.dataset.runHire) {
+      if (b.dataset.store) {
+        const at = b.dataset.store as PlaceId;
+        this.confirm(
+          `A winter store at ${PLACE_BY_ID[at].name}?`,
+          `It lets ${PLACE_BY_ID[at].name} keep ${STORE} more days of what it needs, for good. It is only room: it fills with what ${c.runs[at] ? 'you and its run bring' : 'you carry there, as it has no run'}. ${money(storeCost(at))} now.`,
+          'Build it',
+          'Not now',
+          () => {
+            if (buildStore(c, at)) this.audio.cash();
+            this.save();
+            this.drawChart();
+            this.drawBoard();
+          },
+        );
+      } else if (b.dataset.runHire) {
         const to = b.dataset.runHire as PlaceId;
         const o = runOffer(to, c.lanes, standing);
         if (!o) return;
@@ -435,6 +460,11 @@ export class FreightGame {
     });
     tap('p-ok', () => {
       this.audio.click();
+      if (this.book) {
+        this.book = false;
+        showBook(this.company);
+        return;
+      }
       $('paper').hidden = true;
       this.enterBoard();
     });
@@ -482,7 +512,7 @@ export class FreightGame {
     const standing = standingOf(c);
     const open = new Set(openPlaces(standing));
     drawChart($<HTMLCanvasElement>('c-map'), { ...this.chart, here: c.at, open, life: c });
-    $('c-line').innerHTML = countryHtml(countryLine(c.stock, c.thriving, open), c.works);
+    $('c-line').innerHTML = countryHtml(countryLine(c.stock, c.thriving, open), c.works, winterLine(c.winter, c.day));
     $('c-place').innerHTML = placeSheet(this.chart.selected, c.at, standing, c);
     // a run known well enough, once seen on its sheet, is no longer news on the board
     const sel = this.chart.selected;
@@ -511,6 +541,7 @@ export class FreightGame {
   }
 
   private save(): void {
+    if (this.trial) return;
     saveCompany(this.company, localStorage);
   }
 
@@ -596,6 +627,8 @@ export class FreightGame {
     const c = this.company;
     this.clock = c.clock;
     this.sky = skyAt(c.day, c.clock, c.legs);
+    // (the snow fell in the night, or melted: it is there, or gone, when the day is read, not drifting in)
+    this.snowAt = -1;
     this.level = levelAt(c.day, c.clock, c.legs);
     this.setLight(c.clock);
     const wind = meanWind(this.sky);
@@ -689,7 +722,10 @@ export class FreightGame {
     const facts = $('title-facts');
     facts.hidden = !returning;
     const made = madeOn(c.works);
-    facts.textContent = `${money(c.cash)} in hand. ${c.delivered} ${c.delivered === 1 ? 'load' : 'loads'} delivered. ${standingTitle(standingOf(c))}.${made && c.told.includes('mark:made') ? ` The country made on day ${made}.` : ''}`;
+    const winters = c.winter?.past ?? [];
+    const keptN = winters.filter(keptOf).length;
+    const record = !winters.length ? '' : winters.length === 1 ? (keptN ? ' The winter kept.' : ' Through its first winter.') : ` Winters kept: ${keptN} of ${winters.length}.`;
+    facts.textContent = `${this.trial ? 'Trying the winter: nothing here is saved, and your own outfit is as you left it. ' : ''}${money(c.cash)} in hand. ${c.delivered} ${c.delivered === 1 ? 'load' : 'loads'} delivered. ${standingTitle(standingOf(c))}.${made && c.told.includes('mark:made') ? ` The country made on day ${made}.` : ''}${record}`;
     $('btn-new').hidden = !returning;
     $('title').hidden = false;
     this.bundle.setVisibility(1 - this.sky.haze, wetness(this.sky));
@@ -1520,10 +1556,13 @@ export class FreightGame {
     this.park();
     this.save();
     showLedger(ledger, c, outlook(c.day, c.legs));
+    // the first spring ends the story: its ledger is followed by the outfit's book
+    if (ledger.winter?.spring && c.winter?.past.length === 1) this.book = true;
     window.setTimeout(() => this.audio.stamp(), 330);
     if (ledger.net > 0) window.setTimeout(() => this.audio.cash(), 760);
     // and the few notes the day closes on: home after a good one, short of it after a poor one, the long way round once the country is made
-    window.setTimeout(() => this.audio.theme(PHRASES[ledger.marks[0]?.id === 'made' ? 'made' : ledger.net >= 0 ? 'good' : 'poor']), 650);
+    const kept = ledger.marks[0]?.id === 'spring' && !ledger.winter?.spring?.cold.length;
+    window.setTimeout(() => this.audio.theme(PHRASES[ledger.marks[0]?.id === 'made' || kept ? 'made' : ledger.net >= 0 ? 'good' : 'poor']), 650);
   }
 
   /** What the freight still aboard needs next, where it can be had here. */
@@ -1638,7 +1677,10 @@ export class FreightGame {
     this.landings.update(this.t, this.sailing ? stops : NOWHERE, camera.position);
     const vig = this.life(dt);
     // the place you stand at, heard; on a trip only the rain (the engine says the rest)
-    this.audio.ambience(trip ? null : ambienceOf(c.at, vig[c.at] ?? 1, this.sky.rain, this.night, wind.speed), this.sky.rain, this.paused ? 0 : dt);
+    // (snow falls without a sound, and the small birds keep quiet all winter)
+    const cold = isWinter(c.winter, c.day);
+    const hiss = cold ? 0 : this.sky.rain;
+    this.audio.ambience(trip ? null : ambienceOf(c.at, vig[c.at] ?? 1, cold ? 1 : this.sky.rain, this.night, wind.speed), hiss, this.paused ? 0 : dt);
     updateProps(this.props, this.t, vig);
     if (this.frames % 4 === 0) for (const b of this.built) nearOnly(b, camera.position);
     this.landmarks.update(this.t, this.level, vig, dt, isBuilt(this.company.works, 'blast'));
@@ -1661,7 +1703,12 @@ export class FreightGame {
       this.cam.update(camera, f, dt, floor, { orbit: { x: f.x, y: f.y + 0.6, z: f.z, r: this.sailing ? 19 : this.driving ? 15 : 21, t: this.t, a0: -f.yaw + 2.5 } });
     }
     if (trip) this.setLight(this.clock);
-    this.rain.update(dt, this.sky.rain, camera.position, wind);
+    // winter: snow lies on the high ground and falls where it would have rained (and the rain's hiss goes quiet)
+    const winter = isWinter(this.company.winter, this.company.day);
+    if (this.snowAt < 0) SNOW.value = winter ? 1 : 0;
+    settleSnow(winter ? 1 : 0, dt);
+    this.snowAt = SNOW.value;
+    this.rain.update(dt, this.sky.rain, camera.position, wind, winter);
     // the board covers the valley, and the loading card covers everything: draw it now and then, not sixty times a
     // second (often enough while loading that the shaders are ready when the card goes)
     this.frames++;

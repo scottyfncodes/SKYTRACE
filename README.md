@@ -165,7 +165,17 @@ A big load counts toward its work when it is handed over in good order, and the 
 
 Wherever you are, the board names the nearest big load that is ready for a work somewhere else (*Big load at Harrow Quarry*, and what it is); tap it for the chart, open at that place. On the big load's own tag, *Load 2 of 3* says which of its work's loads it is. The chart's heading counts the works built and the ship's sailings, and each place's sheet says how its work stands. The ledger stamps a work BUILT, or the first sailing SAILED FULL, the day it happens.
 
-**The country made.** The night the last of the six is built, the ledger is stamped THE COUNTRY MADE, with the day and the loads you delivered to get there, and the title page remembers it. That is the end of the story but not of the game: the ship keeps sailing and the country keeps needing its freight, and *Start a new outfit* on the title page begins again from the first morning.
+**The country made.** The night the last of the six is built, the ledger is stamped THE COUNTRY MADE, with the day and the loads you delivered to get there, and the title page remembers it. It also says the first snow is due in ten days.
+
+## The winter
+
+Once the country is made, it has winters, and the winter tests what you have built. For eight nights every place uses a day and a half of what it needs, the country's own carts get through half as often, boats stay in on a night of gales and nothing flies to the high strips on a night of snow. A regular run by road comes every night; one by water or air does not come in its weather. Snow lies on the fells and falls in place of the rain.
+
+- **Ten days' warning.** The board counts down to the snow and names the place least ready for it; tap it for the chart. Each place's sheet says how it is kept going in winter: by road every night, by water but not in gales, by air but not in snow, or only by what you carry.
+- **Winter stores.** Bought from a place's sheet, $2,500 at the village to $7,000 at Skerry Light. A store lets a place keep seven more days of what it needs, for good. It is only room: it fills with what you and its run bring. Full, it sees a place through a winter on its own.
+- **Every evening** the ledger says which night it was, what the weather did, which runs stayed in, and who ran out.
+- **Spring.** The morning after the eighth night is stamped THE WINTER KEPT if not one place ran out, or SPRING with the places that did. The first spring ends the story, kept or not, with the outfit's book: the day the country was made, what it carried, the ship's sailings, the runs and stores, the first winter and what it earned. Then *Carry on*: the next winter is due twenty days later, and the title page keeps the record (*Winters kept: 2 of 3*). *Start a new outfit* on the title page begins again from the first morning.
+- **To try it** without playing a month: open the game with `?try=winter` on the address. It is an outfit a month in with the first snow two nights away, kept in memory only; your own outfit is left as it was.
 
 ## The weather
 
@@ -245,6 +255,9 @@ The rules are pure modules with tests, and the game shell wires them to the scen
 | `src/freight/ledger.ts` | Receipts, landing and stopping grades, lost loads, wreck bills, the day's ledger |
 | `src/freight/stock.ts` | What each place needs, its days of stock, what it uses overnight and what others bring, what a shortage pays |
 | `src/freight/runs.ts` | Regular runs: which run a place could have, what it costs, what it brings overnight, the save |
+| `src/freight/winter.ts` | The winter: when it comes, its nights and their weather, which runs get through, winter stores, the record, and what the board, chart and ledger say |
+| `src/freight/trial.ts` | `?try=winter`: a made country two nights before the snow, never saved |
+| `src/world/snow.ts` | Snow lying on the high ground (a colour in the terrain's and trees' shaders) and how it settles |
 | `src/world/soundscape.ts` | What each place sounds like (its air, water, birds and work, by how well it is kept, the rain and the hour), and the notes the day closes on |
 | `src/freight/people.ts` | The person at every place who signs for the freight, and what they say on the receipt |
 | `src/freight/company.ts` | Cash, standing, the three vehicles and their upgrades, freight set down to change over, the day and its tally, the save |
@@ -265,4 +278,4 @@ Adding `?qa` to the URL exposes `window.__freight` for scripted checks in a brow
 
 ## Where it is going
 
-Three vehicle classes: planes, trucks and boats, on one cargo model, with terrain, weather and payload as the difficulty. One of each is in: the bush plane, the six-wheel flatbed and the beaching landing craft. They share a working day that ends in a ledger, in a country of eighteen places that opens a district at a time. Regular runs put your own lorries, boats and aeroplanes on the lanes you have proved. Next, and last, is the winter: a late game after the country is made, and the end of the story at the first spring. Then real-phone tuning, from the play-test. The direction, the roadmap and what each phase has to prove are in [docs/FREIGHT.md](docs/FREIGHT.md).
+Three vehicle classes: planes, trucks and boats, on one cargo model, with terrain, weather and payload as the difficulty. One of each is in: the bush plane, the six-wheel flatbed and the beaching landing craft. They share a working day that ends in a ledger, in a country of eighteen places that opens a district at a time. Regular runs put your own lorries, boats and aeroplanes on the lanes you have proved, and once the country is made its winters test them, with the end of the story at the first spring. Next is tuning on real phones, from the play-test. The direction, the roadmap and what each phase has to prove are in [docs/FREIGHT.md](docs/FREIGHT.md).

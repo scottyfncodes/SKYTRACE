@@ -1302,6 +1302,10 @@ button:focus-visible,
   letter-spacing: 0.04em;
   color: var(--ink-2);
 }
+.p-standing:empty {
+  /* the outfit's book has no line for it: no gap where it would be */
+  display: none;
+}
 .p-standing {
   font-size: 15px;
   color: var(--ink-2);
