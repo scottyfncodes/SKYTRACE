@@ -160,9 +160,10 @@ Each phase is one or two merged pull requests and leaves a playable build on the
 | **2. Trucks** (built) | The flatbed on the existing roads. Surfaces, grades, rain and mud, rollover. Jobs that go plane then truck. | Does the same cargo feel like a different problem on wheels? |
 | **3. Boats** (built) | The landing craft on the existing river and lake. Current, river level, draught, chop. Three-vehicle jobs. The working day and the dusk ledger, moved here from Phase 2. | Is choosing the vehicle a decision worth making? |
 | **4. The Country** (built) | The 8 km map in four districts round the valley, opened by standing. Weather that bites hardest on high ground and open sea. Rated strips and roads, route choices, landmarks, a chart and a map that follows you. Moving fronts and the Pelican were left out on purpose (see below). | Do terrain and weather carry the difficulty on their own? |
-| **5. The Network** | Proven routes run by hired crews. Build projects that change the map. The Albatross carrying a truck. A second truck and a second boat. Seasons. | Do you want one more day? |
+| **5. The Network** (folded into 6, 7 and the regular runs) | Proven routes run by hired crews became the regular runs; build projects became the works (Phase 7); seasons become the winter (Phase 8). The Albatross and a second truck and boat are dropped: the game is finished with one vehicle of each class. | Do you want one more day? |
 | **6. The chains** (built) | What became of Phase 5's economy: chains that fail and recover, places that show it, thriving places and their big loads, the country line and the ledger's milestones. | Is a country worth keeping running? |
 | **7. The works** (built) | Build projects, as the economy makes them: six works built from big loads, each changing what its place keeps, the ship sailing again and again. | Does the freight build something? |
+| **8. The winter** (next) | The late game and the ending: after the country is made, a winter the outfit's network has to carry the country through, winter stores to buy and fill, and the first spring as the end of the story. Proposed in full below. | Is there something worth doing after the country is made, and does it end? |
 
 ### Phase 1 as built
 
@@ -368,6 +369,39 @@ Away from the engine, the country was silent. Now the place you stand at, at the
 - **Levels.** Everything is synthesised (no audio files) and goes through the one master, so the sound setting silences it with the rest. Measured in the production build: a place's sound sits between 0.004 and 0.017 RMS, the day's notes about 0.02, well under the engine and never clipping.
 - **How it is checked.** Every place has a setting; every working place a sound of its work; a stopped place has no work in its sound and keeps its air; the work rises with how well a place is kept; water only where there is water; gulls by the sea; birds by day and quieter in the rain; more air high and windy; every level within 0..1; the good and made phrases end on the home note and the poor one does not, each within its length. In the browser, levels measured at nine places and states and for the three phrases, with no errors.
 
+### Phase 8, proposed: the winter
+
+**The problem, measured.** The pacing script makes the country on day 25 to 50. After that every work is built, a careful outfit has all seventeen runs by about day 50 to 80, every place stays working with nobody carrying for it, and cash climbs from about $10,000 to $240,000 by day 150 with nothing to spend it on. THE COUNTRY MADE is a stamp on a ledger, and the next morning is the same as the one before. The country no longer needs the player, and the game never says it is over.
+
+**Ideas weighed and dropped.**
+
+- *A bigger aeroplane, a second lorry, an upgrade tier.* Something expensive to buy, with no decision in it: the money goes, and nothing about the country changes.
+- *A seventh work, or a railway.* More of what the player has just finished, with new geometry to build, and still no ending.
+- *Contracts that never end.* Keeps the money moving and has no conclusion.
+- *Snow closing the high roads.* Tried against the map: the highest road in the country tops out at 101 m. A snowline that closes anything closes the port road and with it half the trade. The geography doesn't support it.
+- *A winter the player wins by flying.* Measured: one leg moves a day or two of stock to one place, against seventeen places using a day and a half a night. Hand-carrying cannot carry a country through a winter. Whatever wins it has to be built beforehand.
+
+**The idea.** The country has been made in a working summer. Then the winter comes, and it tests the network the player has built: the runs, the works' deeper stores, and how full every place is when the snow comes. It is the original roadmap's "seasons", and it uses only what is already there: the stock and the nights, the runs, the weather the country already has, the three vehicles.
+
+**The loop.**
+
+1. *The warning.* The night the country is made, the ledger says the first snow is due in ten days. From then the board and the chart count down.
+2. *Getting ready (10 days).* Two things to spend on, and one thing to do. Regular runs as before. A **winter store** at any place that lives on something: it lets the place keep six more days of what it needs, and costs $2,000 plus a dollar a metre from the airfield, to the nearest $500 ($2,500 at the village to $7,000 at Skerry Light). A store is only room: it is filled by freight, the outfit's own and the runs', like any other stock. And the thing to do: get every place full before the snow.
+3. *The winter (8 nights).* Every place uses a day and a half a night. The country's own carts get through half as often. On a night of gales the boats stay in; on a night of snow nothing flies to the high strips; so a run by water or by air does not come that night. Lorries keep going. The weather is the country's own, read at dusk, and the board says what tonight will be.
+4. *Spring.* The first morning after the eighth night the ledger is stamped: THE WINTER KEPT if not one place ran out, and otherwise SPRING, naming the places that did.
+
+**The decisions it makes.** Which places a run cannot protect: High Corrie and Table Mesa are only reached by air, and their runs stop in snow; Skerry Light, Birk and Lowmoor are reached by water and stop in gales. Whether to buy a run (dear, and works all year) or a store (cheaper, and only good if you fill it). Where to spend the last ten days' flying: a store at Corrie is filled four hundred kilograms at a time. What the measured arithmetic says: a place full to a store comes through on its own; a full place with no store needs about one lorry load in the winter; a place that starts the winter low goes cold.
+
+**The numbers, from the pacing script.** Three scripted players at 0.65, 0.8 and 1.0 of a fair run, from the first morning: a plain one, a careful one that carries to the neediest place, and one that also buys stores. Every one loses two to five places in the first winter, nearly always those with no run or a run by air. The careful one keeps the second winter at every pace (the one that also buys stores loses one place at the fastest pace); the plain one keeps it at 0.8 and loses three or five at the other two. Money is tight in the run-up: between about $5,000 and $30,000 in hand at the first snow, against $12,000 to $20,500 for each missing run. The scripts are weak planners (they only take what is on the board in front of them), so these are a floor for a player reading the chart, not a forecast.
+
+**How it ends.** The first spring is the end of the story, kept or not: after its ledger, a last page, the outfit's book. The day it started and the day the country was made, the loads it carried, the ships that sailed, its runs and stores, and how the winter went. Then "Carry on". The title page says how the outfit's winters have gone. The game goes on afterwards: the next winter comes twenty days after spring, and THE WINTER KEPT is there to be won as often as the player cares to. That is the long-term objective for anyone who keeps playing: a clean winter, and then another.
+
+**What it keeps.** Nothing changes before the country is made: the early and middle game, the balance the tests hold, and the pacing are untouched, and stores cannot be bought before the warning. An outfit saved after the country was made gets its ten days' warning from the next time it is opened.
+
+**What it costs to build.** No new meshes. Snow on the high ground is a change to the terrain's colour in its shader, and snowfall reuses the rain. Rules in one new pure module, three small hooks in the night, a few lines on the board, the chart, the ledger and the title, and the end page.
+
+**What is honestly still open.** After two or three winters an outfit has every run and every store it wants, and cash gathers again. By then the story has ended and the winter has been kept. I'd rather the game end cleanly than invent a sink for money nobody needs.
+
 ## 9. Risks
 
 - **Landing a plane on a touchscreen.** Phase 1 has a landing assist (on by default, in Settings), a ground shadow and a beam on the threshold. It has been flown by script and in a desktop browser with touch emulation; it still needs hands on real phones to tune.
@@ -378,9 +412,9 @@ Away from the engine, the country was silent. Now the place you stand at, at the
 
 ## 10. On a real iPhone
 
-Everything above was checked by script, by keyboard and in a desktop browser at phone size, with touch emulated and the CPU slowed. That is a proxy. It does not tell you how a thumb finds the lever, how hot the phone gets, how Safari's toolbars eat the screen, or how fast a real GPU draws the country. These are the checks to make on an iPhone, in Safari, with the live link, and with `?perf` added to it for the numbers.
+Everything above was checked by script, by keyboard and in a desktop browser at phone size, with touch emulated and the CPU slowed. That is a proxy, and nothing in this section is ticked on the strength of it. It does not tell you how a thumb finds the lever, how hot the phone gets, how Safari's toolbars eat the screen, how the sound carries through a phone's speaker, or how fast a real GPU draws the country. Whether the game is any good in real hands is a separate question, for [the play-test sheet](PLAYTEST.md); this list is whether it works. These are the checks to make on an iPhone, in Safari, with the live link, and with `?perf` added to it for the numbers.
 
-**Before you start.** Note the model and iOS version. Do one run with Low Power Mode off and one with it on. Hold the phone in landscape; check portrait on the board and the chart too.
+**Before you start.** Note the model and iOS version. Do one run with Low Power Mode off and one with it on. Hold the phone in landscape; check portrait on the board and the chart too. Take the ringer switch off silent: on an iPhone it silences the game too.
 
 **Controls and touch targets**
 
@@ -409,9 +443,17 @@ Everything above was checked by script, by keyboard and in a desktop browser at 
 
 - [ ] Time from tapping the link to a playable title, on Wi-Fi and on mobile data. `ready` in the readout.
 - [ ] Frame rate and the slowest frame at the board, at home, over the badlands, over the coast and on the river. Write down `fps` and `worst`.
-- [ ] Draw calls and triangles over the coast and over the quarry, the heaviest views: the proxy figures are 219 and 213 calls.
+- [ ] Draw calls and triangles over the coast and over the quarry, the heaviest views: the proxy figures, last measured with the traffic in, are about 222 at the port and 216 at the quarry.
 - [ ] Ten minutes of play: does the phone get hot, does the frame rate fall, does memory keep climbing, does Safari reload the page?
 - [ ] Leave the game for the home screen and come back: it should be where you left it, not a blank screen or a reload. Do it once mid-flight and once after a few minutes away, when Safari is likelier to have dropped the WebGL context.
+
+**Sound, through the phone's own speaker**
+
+- [ ] The engine of each vehicle can be heard and changes with the throttle, without being harsh at full power.
+- [ ] Standing at the port, the quarry and Redwater, the place's own sound (water and gulls, the crusher, the furnace) is there but under the engine and the paperwork chimes. At a place that has run out, its work is quiet.
+- [ ] The few notes at the dusk ledger are heard, and are not cut off by the stamp or the till.
+- [ ] The sound setting silences everything at once, and the game's sound stops when the phone is locked or Safari is left.
+- [ ] Rain is a soft hiss, not a harsh one.
 
 **Complete journeys**
 

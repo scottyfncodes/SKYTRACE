@@ -6,7 +6,17 @@ It asks a different question from [Section 10 of FREIGHT.md](FREIGHT.md#10-on-a-
 
 **Link:** https://scottyfncodes.github.io/SKYTRACE/ (add `?perf` only for Section 10's numbers; leave it off for this).
 
+**Before you start.** Turn the ringer switch on the side of the phone off silent. On an iPhone the silent switch also silences the game's sound, and nothing in the game can tell you so. Set the volume to where you would normally play.
+
 **How to play it.** Start a new outfit (on the title, "Start a new outfit", if you have played before). Don't read the README first. Play the way you would if a friend had sent you the link. Keep a note on the phone open and write one line whenever something below happens. Short and honest beats complete.
+
+**How to write a line.** One finding per line, in this shape, so each line can become an issue without asking you anything:
+
+> where | what happened | what you expected | stopped me / annoyed me / noticed it
+
+For example: `Kell landing | the stick stopped answering when my thumb slid off it | keep steering | stopped me`. Or: `receipt | couldn't read the quote in sunlight | read it | annoyed me`. Feelings count as findings: `day 2 | bored, nothing new to do | something to aim for | annoyed me`.
+
+**What this session can't cover.** An evening reaches the first day or two of a game that runs six to nine hours to the country made and the winter after it. The late game is checked by script, not by hand; this session is about whether the first hours are good enough that anyone would get there.
 
 ---
 
@@ -31,7 +41,7 @@ Play on until the ledger at dusk.
 
 ## 3. The second vehicle
 
-Play until you have driven or sailed something other than the aeroplane. The flatbed and the scow wait at the places they can reach; freight that needs them is on the board there.
+Play until you have driven or sailed something other than the aeroplane. The flatbed and the scow are at the airfield from the first morning: the switch above the load sheet (Heron, Flatbed, Scow) shows each one's freight. Elsewhere only the vehicles that can reach a place are there.
 
 - How did you find out it was there? Did you go looking for it, or did the freight lead you to it?
 - The first drive: was the road readable? Did you know where you were going without the chart?
@@ -61,4 +71,6 @@ Answer after you put the phone down.
 
 ## What to send back
 
-Paste the note into a message, as it is. Add the phone model, iOS version, and whether it was on Wi-Fi or mobile data. Screenshots of anything that looked wrong are worth more than a description. Anything that felt wrong is a finding, even if you can't say why; that's what this session is for.
+Paste the note into a message, as it is. Add the phone model, iOS version, and whether it was on Wi-Fi or mobile data. Screenshots of anything that looked wrong are worth more than a description (press the side button and volume up together). Anything that felt wrong is a finding, even if you can't say why; that's what this session is for.
+
+What happens to it: each "stopped me" line becomes an issue fixed before anything new is built; each "annoyed me" line becomes an issue; "noticed it" lines are grouped. Section 10's boxes you tick go into the next pull request with the phone's model. Nothing here is marked done on the strength of a desktop browser.
